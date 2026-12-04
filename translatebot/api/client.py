@@ -1,6 +1,210 @@
-"""STUB (kickoff): re-exports from translatebot._legacy. Task 2 replaces this file with the real code."""
-from translatebot._legacy import (  # noqa: F401
-    TranslationAPIClient,
-)
+"""Translation API client: sends batches to the model endpoint, with retries and rate-limit cooldowns."""
 
-__all__ = ['TranslationAPIClient']
+import asyncio
+import json
+import time
+from typing import Any, Awaitable, Callable, Collection, Dict, List, Optional, Set
+
+import aiohttp
+
+from translatebot.config import logger, CHARS_PER_TOKEN, MAX_INPUT_CHARS, cfg
+from translatebot.text import _truncate
+from translatebot.prompts import BATCH_PROMPT, SINGLE_PROMPT, render_prompt
+from translatebot.cache import TranslationResult
+from translatebot.api.parsing import ERROR_COOLDOWN, RATE_LIMIT_COOLDOWN, MAX_RATE_LIMIT_COOLDOWN, MAX_COOLDOWN_WAIT, TranslationItem, _prompt_budget, fit_to_budget, APIError, _retry_after, _extract_json, _result_from_entry, _is_whole_skip, _parse_batch, _log_request_failure
+from translatebot.api.keys import ApiKey, ApiKeyStore
+
+
+class TranslationAPIClient:
+    """Spreads calls across the configured API keys.
+
+    Each key makes one call at a time and waits its own `interval` after the previous call finished.
+    Across all keys, calls start at least API_CALL_INTERVAL_SECONDS apart. A failed call moves on to
+    the next key; failing keys cool down, and keys rejected with 401/403 are disabled.
+    """
+
+    def __init__(self, keys: ApiKeyStore, on_alert: Callable[[str], Awaitable[None]]):
+        self.keys = keys
+        self.on_alert = on_alert
+        self._changed = asyncio.Condition()
+        self._next_start = 0.0
+
+    async def keys_changed(self) -> None:
+        async with self._changed:
+            self._changed.notify_all()
+
+    async def acquire(self, tried: Collection[str] = ()) -> Optional[ApiKey]:
+        """Wait for the key that can start a call soonest and claim it. None if no key is usable soon."""
+        async with self._changed:
+            while True:
+                usable = [k for k in self.keys.keys if not k.disabled_reason and k.name not in tried]
+                idle = [k for k in usable if not k.busy]
+                if not idle:
+                    if not usable:
+                        return None
+                    await self._changed.wait()
+                    continue
+                best = min(idle, key=ApiKey.ready_at)
+                now = time.monotonic()
+                if best.cooldown_until - now > MAX_COOLDOWN_WAIT and len(idle) == len(usable):
+                    return None
+                start = max(best.ready_at(), self._next_start)
+                if start > now:
+                    try:
+                        await asyncio.wait_for(self._changed.wait(), timeout=start - now)
+                    except asyncio.TimeoutError:
+                        pass
+                    continue
+                best.busy = True
+                self._next_start = now + cfg.API_CALL_INTERVAL_SECONDS
+                return best
+
+    async def release(self, key: ApiKey, used: bool = True) -> None:
+        """Free a claimed key. A key that never made its call keeps its previous `finished_at`."""
+        async with self._changed:
+            key.busy = False
+            if used:
+                key.finished_at = time.monotonic()
+            self._changed.notify_all()
+
+    async def complete(self, messages: List[Dict[str, str]], temperature: float, key: Optional[ApiKey] = None) -> str:
+        """Chat completion on `key` (already claimed) or the next available key, failing over on errors."""
+        tried: Set[str] = set()
+        error: Exception = APIError("no API key available")
+        while True:
+            key = key or await self.acquire(tried)
+            if key is None:
+                raise error
+            tried.add(key.name)
+            try:
+                return await self._request(key, messages, temperature)
+            except Exception as exc:
+                error, key = exc, None
+
+    async def _request(self, key: ApiKey, messages: List[Dict[str, str]], temperature: float) -> str:
+        payload: Dict[str, Any] = {"model": key.model, "temperature": temperature, "messages": messages}
+        if cfg.ENABLE_REASONING:
+            payload["reasoning"] = {"effort": cfg.REASONING_EFFORT, "exclude": True}
+        headers = {"Content-Type": "application/json"}
+        if key.api_key:
+            headers["Authorization"] = f"Bearer {key.api_key}"
+
+        key.calls += 1
+        try:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=90)) as session:
+                async with session.post(key.url, json=payload, headers=headers) as response:
+                    if response.status != 200:
+                        logger.warning("API key %s got HTTP %s: %s", key.name, response.status, (await response.text())[:300])
+                        raise APIError(f"HTTP {response.status}", response.status, _retry_after(response.headers))
+                    data = await response.json(content_type=None)
+            try:
+                content = str(data["choices"][0]["message"]["content"] or "")
+            except (KeyError, IndexError, TypeError):
+                logger.warning("API key %s returned an unexpected response: %s", key.name, str(data)[:300])
+                raise APIError("unexpected response shape") from None
+        except Exception as exc:
+            await self._record_failure(key, exc)
+            raise
+        finally:
+            await self.release(key)
+        key.strikes, key.alerted = 0, False
+        return content
+
+    async def _record_failure(self, key: ApiKey, exc: Exception) -> None:
+        key.failures += 1
+        key.last_error = "timed out" if isinstance(exc, asyncio.TimeoutError) else str(exc)[:200]
+        status = getattr(exc, "status", None)
+        if status in (401, 403):
+            key.disabled_reason = f"HTTP {status}"
+            logger.error("API key %s was rejected (%s) and is now disabled", key.name, status)
+            await self.on_alert(
+                f"🔑 API key `{key.name}` was rejected (HTTP {status}) and has been disabled. "
+                "Remove and re-add it with `/apikey`."
+            )
+            return
+        if status == 429:
+            key.strikes += 1
+            backoff = min(RATE_LIMIT_COOLDOWN * 2 ** (key.strikes - 1), MAX_RATE_LIMIT_COOLDOWN)
+            cooldown = max(getattr(exc, "retry_after", None) or 0.0, backoff)
+            if cooldown >= MAX_RATE_LIMIT_COOLDOWN and not key.alerted:
+                key.alerted = True
+                await self.on_alert(
+                    f"🔑 API key `{key.name}` keeps getting rate-limited and has probably hit its limit. "
+                    f"It's cooling down for {int(cooldown // 60)} min at a time."
+                )
+        else:
+            cooldown = ERROR_COOLDOWN
+        key.cooldown_until = time.monotonic() + cooldown
+        logger.warning("API key %s failed (%s); cooling down for %ds", key.name, key.last_error, cooldown)
+
+    async def translate_batch(
+        self, items: List[TranslationItem], target_language: str, glossary_terms: Optional[List[str]],
+        key: Optional[ApiKey] = None,
+    ) -> List[TranslationResult]:
+        """One result per item, in order. Items already in the target language come back skipped."""
+        system_prompt = render_prompt(BATCH_PROMPT, target_language, glossary_terms)
+        payload_items = [
+            {"id": index, "text": text, "context": context}
+            for index, (text, context) in enumerate(fit_to_budget(items, _prompt_budget(system_prompt)))
+        ]
+        try:
+            content = await self.complete([
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": json.dumps({"messages": payload_items}, ensure_ascii=False)},
+            ], temperature=0.2, key=key)
+        except Exception as exc:
+            _log_request_failure(exc)
+            return [TranslationResult("", failed=True) for _ in items]
+        return _parse_batch(content, items, target_language)
+
+    async def translate_single(
+        self, text: str, target_language: str, glossary_terms: Optional[List[str]],
+        context: str = "", query: str = "",
+    ) -> TranslationResult:
+        """Forced translation of one text, optionally answering `query` about it."""
+        system_prompt = render_prompt(SINGLE_PROMPT, target_language, glossary_terms)
+        [(fitted_text, fitted_context)] = fit_to_budget([TranslationItem(text, context)], _prompt_budget(system_prompt))
+        user_payload = {"text": fitted_text, "context": fitted_context, "query": _truncate(query, 500)}
+        try:
+            content = await self.complete([
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": json.dumps(user_payload, ensure_ascii=False)},
+            ], temperature=0.2)
+        except Exception as exc:
+            _log_request_failure(exc)
+            return TranslationResult("", failed=True)
+
+        if _is_whole_skip(content):
+            return TranslationResult(text, skipped=True)
+        data = _extract_json(content)
+        if isinstance(data, list):
+            data = next((entry for entry in data if isinstance(entry, dict)), None)
+        if not isinstance(data, dict):
+            logger.error("Could not parse single-translation JSON from model output: %s", content[:300])
+            return TranslationResult("", failed=True)
+        return _result_from_entry(data, text, target_language)
+
+    async def chat(self, prompt: str, system_prompt: str, history: List[Dict[str, str]]) -> str:
+        """Plain-text chat completion for /ask, keeping as much recent history as fits."""
+        prompt = _truncate(prompt, MAX_INPUT_CHARS)
+        budget = max(500, cfg.MAX_CONTEXT_TOKENS * CHARS_PER_TOKEN - len(system_prompt) - len(prompt))
+        kept: List[Dict[str, str]] = []
+        used = 0
+        for turn in reversed(history):
+            used += len(turn["content"])
+            if used > budget:
+                break
+            kept.insert(0, turn)
+
+        try:
+            content = await self.complete(
+                [{"role": "system", "content": system_prompt}, *kept, {"role": "user", "content": prompt}],
+                temperature=0.7,
+            )
+        except asyncio.TimeoutError:
+            logger.error("Ask API request timed out")
+            return "⚠️ Request timed out. Try again in a moment."
+        except Exception as exc:
+            _log_request_failure(exc)
+            return f"⚠️ Request failed: {exc}"
+        return content.strip() or "⚠️ Empty response from the model."
