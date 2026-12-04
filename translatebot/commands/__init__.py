@@ -1,6 +1,13 @@
-"""STUB (kickoff): re-exports from translatebot._legacy. Task 3 replaces this file with the real code."""
-from translatebot._legacy import (  # noqa: F401
-    register_commands,
-)
+"""Slash and context-menu commands: register_commands wires every command group onto the bot."""
 
-__all__ = ['register_commands']
+from translatebot.bot.core import TranslateBot
+from translatebot.commands import admin, apikey, ask, glossary, moderation, translate
+
+
+def register_commands(bot: TranslateBot) -> None:
+    admin.register(bot)
+    apikey.register(bot)
+    ask.register(bot)
+    moderation.register(bot)
+    glossary.register(bot)
+    translate.register(bot)
