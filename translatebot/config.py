@@ -1,6 +1,9 @@
 """Configuration: environment, logging, constants and the editable settings table.
 
-Split out of the original main.py (lines 33-232). Kickoff-owned scaffold; changes go through the plan.
+Importing this module has side effects, in this order: it reads `.env` (`load_dotenv`), configures logging and
+reads the module-level constants below from the environment. The editable settings in `SETTINGS` are not read
+at import time; `load_config()` fills `cfg` from them at startup, and `/config` changes single values on `cfg`.
+
 Paths: BASE_DIR is the repository root. ENV_FILE and DATA_DIR can be redirected with the
 TRANSLATOR_ENV_FILE and TRANSLATOR_DATA_DIR environment variables (tests do this).
 """
@@ -21,8 +24,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 ENV_FILE = Path(os.getenv("TRANSLATOR_ENV_FILE") or BASE_DIR / ".env")
 DATA_DIR = Path(os.getenv("TRANSLATOR_DATA_DIR") or BASE_DIR / "data")
 
-
-DetectorFactory.seed = 0
+DetectorFactory.seed = 0  # langdetect is randomised by default; a fixed seed makes detection repeatable
 load_dotenv(ENV_FILE)
 
 logging.basicConfig(
@@ -34,9 +36,11 @@ logger = logging.getLogger("translate_bot")
 
 
 def _id_set(env_name: str) -> Set[int]:
+    """The comma-separated integers in an environment variable (empty or unset: no IDs)."""
     return {int(part) for part in (os.getenv(env_name) or "").split(",") if part.strip()}
 
 
+# Fixed at startup from the environment. Changing them means editing .env and restarting.
 TOKEN = os.getenv("DISCORD_BOT_TOKEN") or ""
 MASTER_PASSWORD = os.getenv("MASTER_PASSWORD") or ""
 OWNER_USER_ID = int(os.getenv("OWNER_USER_ID") or "0")
@@ -48,6 +52,7 @@ RANGE_TRANSLATE_COOLDOWN = float(os.getenv("RANGE_TRANSLATE_COOLDOWN_SECONDS") o
 PASSWORD_ATTEMPT_COOLDOWN = float(os.getenv("PASSWORD_ATTEMPT_COOLDOWN_SECONDS") or "10")
 RANGE_QUEUE_MAX = int(os.getenv("RANGE_QUEUE_MAX") or "3")
 
+# Fixed limits (not configurable)
 CHARS_PER_TOKEN = 4
 MAX_TRACKED_MESSAGES = 5000
 MAX_INPUT_CHARS = 4000
@@ -64,13 +69,14 @@ STATS_SAVE_INTERVAL = 60
 
 _OFF_WORDS = {"", "none", "off", "disabled", "disable", "false"}
 _PERSONALITY_RESET_WORDS = {"", "none", "off", "neutral", "default"}
-_CUSTOM_EMOJI_RE = re.compile(r"^<a?:\w+:(\d+)>$")
+_CUSTOM_EMOJI_RE = re.compile(r"^<a?:\w+:(\d+)>$")  # <:name:id> or animated <a:name:id>; group 1 is the id
 
-
+# The language profiles shipped with langdetect ("en", "fr", "zh-cn", ...), the codes the bot can detect.
 LANGDETECT_CODES = set(os.listdir(PROFILES_DIRECTORY))
 
 
 def _base_language(code: str) -> str:
+    """'zh-CN' -> 'zh'."""
     return code.strip().lower().split("-")[0]
 
 
@@ -80,6 +86,7 @@ def same_language(a: str, b: str) -> bool:
 
 
 def _language_code(raw: str) -> str:
+    """A langdetect profile name ('zh-cn') or a bare base language ('zh'), lowercased."""
     value = raw.strip().lower()
     if value not in LANGDETECT_CODES and value not in {_base_language(code) for code in LANGDETECT_CODES}:
         raise ValueError("must be a language code like 'en', 'fr', 'ja' or 'zh-cn'")
@@ -87,6 +94,7 @@ def _language_code(raw: str) -> str:
 
 
 def _text(required: bool = False, lower: bool = False) -> Callable[[str], str]:
+    """Parser for free text: stripped, optionally lowercased, optionally required."""
     def parse(raw: str) -> str:
         value = raw.strip().lower() if lower else raw.strip()
         if required and not value:
@@ -97,6 +105,7 @@ def _text(required: bool = False, lower: bool = False) -> Callable[[str], str]:
 
 def _number(kind: type, minimum: Optional[float] = None, maximum: Optional[float] = None,
             positive: bool = False) -> Callable[[str], Any]:
+    """Parser for an int or float (`kind`), checked against `positive` and the `minimum`/`maximum` bounds."""
     def parse(raw: str) -> Any:
         try:
             value = kind(raw.strip())
@@ -113,6 +122,7 @@ def _number(kind: type, minimum: Optional[float] = None, maximum: Optional[float
 
 
 def _choice(*options: str) -> Callable[[str], str]:
+    """Parser that accepts one of `options` (case-insensitive) and returns it lowercased."""
     def parse(raw: str) -> str:
         value = raw.strip().lower()
         if value not in options:
@@ -122,10 +132,12 @@ def _choice(*options: str) -> Callable[[str], str]:
 
 
 def _flag(raw: str) -> bool:
+    """True for 1/true/yes/on; anything else, a typo included, is False."""
     return raw.strip().lower() in ("1", "true", "yes", "on")
 
 
 def _optional_id(raw: str) -> Optional[int]:
+    """A Discord ID, or None when blank, '0' or an off-word ('none', 'off', ...)."""
     value = raw.strip()
     if value.lower() in _OFF_WORDS or value == "0":
         return None
@@ -135,6 +147,7 @@ def _optional_id(raw: str) -> Optional[int]:
 
 
 def _personality(raw: str) -> str:
+    """The tone for translation notes with whitespace collapsed; '' (no personality) for a reset word."""
     value = " ".join(raw.split())
     if value.lower() in _PERSONALITY_RESET_WORDS:
         return ""
@@ -144,6 +157,7 @@ def _personality(raw: str) -> str:
 
 
 def _force_emoji(raw: str) -> str:
+    """The emoji that triggers a forced translation; '' turns the feature off."""
     value = raw.strip()
     if value.lower() in _OFF_WORDS:
         return ""
@@ -156,6 +170,9 @@ def _force_emoji(raw: str) -> str:
 
 @dataclass(frozen=True)
 class Setting:
+    """One editable setting. `key` is both the .env variable and the attribute on `cfg`; `parse` turns the raw
+    text into the value (raising ValueError with a user-facing reason). `blank_means_default` is False only
+    where a blank value is meaningful (FORCE_TRANSLATE_EMOJI: blank turns it off)."""
     key: str
     default: str
     parse: Callable[[str], Any]
@@ -164,6 +181,7 @@ class Setting:
     blank_means_default: bool = True
 
 
+# Order matters: it is the order /config lists them and load_config reports errors in.
 SETTINGS: Dict[str, Setting] = {setting.key: setting for setting in [
     Setting("TARGET_LANGUAGE", "en", _language_code, invalidates_cache=True),
     Setting("BATCH_WINDOW_SECONDS", "5", _number(float, positive=True)),
@@ -183,10 +201,13 @@ SETTINGS: Dict[str, Setting] = {setting.key: setting for setting in [
     Setting("FORCE_TRANSLATE_EMOJI", "\U0001F310", _force_emoji, blank_means_default=False),
 ]}
 
+# The loaded values of SETTINGS, one attribute per key. Empty until load_config() runs; always read it
+# through this one object (never copy a value out of it into a module constant).
 cfg = SimpleNamespace()
 
 
 def config_problems() -> List[str]:
+    """Problems that involve several settings at once (each setting is already valid on its own)."""
     problems = []
     if cfg.MAX_BATCH_AGE_SECONDS < cfg.BATCH_WINDOW_SECONDS:
         problems.append("MAX_BATCH_AGE_SECONDS must be >= BATCH_WINDOW_SECONDS")
@@ -196,6 +217,10 @@ def config_problems() -> List[str]:
 
 
 def load_config() -> List[str]:
+    """Fill `cfg` from the environment. Returns the problems found (empty means the config is usable).
+
+    A setting that fails to parse keeps its previous value. Cross-setting problems are only reported once
+    every individual setting and the required secrets are valid."""
     errors = []
     for setting in SETTINGS.values():
         raw = os.getenv(setting.key)
@@ -215,5 +240,6 @@ def load_config() -> List[str]:
 
 
 def display_setting(setting: Setting) -> str:
+    """The current value of a setting as /config shows it."""
     value = getattr(cfg, setting.key)
     return "(not set)" if value in (None, "") else str(value)
