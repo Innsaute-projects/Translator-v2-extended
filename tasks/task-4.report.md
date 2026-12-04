@@ -23,8 +23,7 @@ rules. A `FakeDiscord` world drives the bot only through public seams (handlers,
 - `attach(bot)` sets instance attributes for discord.py's lookup methods (get_channel, fetch_channel,
   get_partial_messageable, get_guild, get_user, fetch_user): the gateway cache is Discord's side, not translatebot internals.
 - `flow_bot` changes cfg (BATCH_WINDOW_SECONDS 0.01, API_CALL_INTERVAL_SECONDS 0) and key intervals in memory (0); conftest restores cfg.
-- Standard world adds user 206, guild 333 (not activated), channels 3000/4000/5000, thread 3100. Event helpers
-  await handlers directly; `command()` re-raises after the tree error handler answered.
+- Standard world adds user 206, guild 333 (inactive), more channels; `command()` re-raises after the error handler.
 ## Open issues / for other tasks
 - Bot bug seen (CM, `commands.helpers._readable_channel`): private thread + user without manage_threads calls
   `channel.get_member`, which discord.Thread lacks: /translate with such a link raises AttributeError (confirmed with
