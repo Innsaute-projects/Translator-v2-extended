@@ -429,15 +429,18 @@ class TranslateBot(commands.Bot):
                 await self.api.release(key, used=False)
 
     async def _notify_deleted(self, pendings: Sequence[PendingMessage]) -> None:
-        for pending in pendings:
-            for interaction in pending.interactions:
-                await _followup(interaction, content="That message was deleted before it could be translated.")
+        await self._tell_requesters(pendings, "That message was deleted before it could be translated.")
 
     async def _fail_all(self, pendings: List[PendingMessage], log_text: str) -> None:
         await self.notify_log_channel(log_text)
+        await self._tell_requesters(pendings, "❌ Something went wrong while translating that. Please try again in a moment.")
+
+    @staticmethod
+    async def _tell_requesters(pendings: Sequence[PendingMessage], content: str) -> None:
+        """Send `content` privately to everyone who asked for these translations (auto-translations have nobody)."""
         for pending in pendings:
             for interaction in pending.interactions:
-                await _followup(interaction, content="❌ Something went wrong while translating that. Please try again in a moment.")
+                await _followup(interaction, content=content)
 
     # --- posting ---
 
@@ -483,8 +486,7 @@ class TranslateBot(commands.Bot):
             return
         if result.failed:
             logger.warning("Translation failed for message %s; not posting it.", pending.message.id)
-            for interaction in pending.interactions:
-                await _followup(interaction, content="❌ Couldn't translate that right now. Please try again in a moment.")
+            await self._tell_requesters([pending], "❌ Couldn't translate that right now. Please try again in a moment.")
             return
         if result.skipped:
             for interaction in pending.interactions:

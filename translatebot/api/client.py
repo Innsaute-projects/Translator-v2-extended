@@ -156,6 +156,15 @@ class TranslationAPIClient:
         key.cooldown_until = time.monotonic() + cooldown
         logger.warning("API key %s failed (%s); cooling down for %ds", key.name, key.last_error, cooldown)
 
+    async def _complete_translation(
+        self, system_prompt: str, user_payload: Dict[str, Any], key: Optional[ApiKey] = None,
+    ) -> str:
+        """A translation call: the system prompt, then the payload as JSON in the user message, at temperature 0.2."""
+        return await self.complete([
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": json.dumps(user_payload, ensure_ascii=False)},
+        ], temperature=0.2, key=key)
+
     async def translate_batch(
         self, items: List[TranslationItem], target_language: str, glossary_terms: Optional[List[str]],
         key: Optional[ApiKey] = None,
@@ -167,10 +176,7 @@ class TranslationAPIClient:
             for index, (text, context) in enumerate(fit_to_budget(items, _prompt_budget(system_prompt)))
         ]
         try:
-            content = await self.complete([
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": json.dumps({"messages": payload_items}, ensure_ascii=False)},
-            ], temperature=0.2, key=key)
+            content = await self._complete_translation(system_prompt, {"messages": payload_items}, key=key)
         except Exception as exc:
             _log_request_failure(exc)
             return [TranslationResult("", failed=True) for _ in items]
@@ -185,10 +191,7 @@ class TranslationAPIClient:
         [(fitted_text, fitted_context)] = fit_to_budget([TranslationItem(text, context)], _prompt_budget(system_prompt))
         user_payload = {"text": fitted_text, "context": fitted_context, "query": _truncate(query, 500)}
         try:
-            content = await self.complete([
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": json.dumps(user_payload, ensure_ascii=False)},
-            ], temperature=0.2)
+            content = await self._complete_translation(system_prompt, user_payload)
         except Exception as exc:
             _log_request_failure(exc)
             return TranslationResult("", failed=True)
