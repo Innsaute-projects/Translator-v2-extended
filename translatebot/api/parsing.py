@@ -51,6 +51,8 @@ def fit_to_budget(items: Sequence[TranslationItem], budget: int) -> List[Tuple[s
     fitted = []
     for item in items:
         share = int(budget * item.size / total)
+        # Each item gets a share of the budget by its size. The text keeps at least 70% of that share, so the
+        # context is what shrinks first.
         text = _truncate(item.text, max(share - len(item.context), int(share * 0.7)))
         fitted.append((text, _truncate(item.context, max(0, share - len(text)))))
     return fitted
@@ -143,6 +145,20 @@ def _is_whole_skip(content: str) -> bool:
     return isinstance(data, str) and _is_skip(data)
 
 
+def _entries_by_id(entries: Sequence[dict], single: bool) -> dict:
+    """Entries keyed by their integer "id" (entries without a usable id are dropped; a repeated id keeps the
+    last). With a lone item and a lone entry the id is not trusted: the entry belongs to item 0."""
+    if single:
+        return {0: entries[0]}
+    by_id = {}
+    for entry in entries:
+        try:
+            by_id[int(entry["id"])] = entry
+        except (KeyError, TypeError, ValueError):
+            continue
+    return by_id
+
+
 def _parse_batch(content: str, items: Sequence[TranslationItem], target_language: str) -> List[TranslationResult]:
     """One result per item, in order. An unparseable reply fails every item; an item the model left out is skipped."""
     if _is_whole_skip(content):
@@ -153,16 +169,7 @@ def _parse_batch(content: str, items: Sequence[TranslationItem], target_language
         logger.error("Could not parse translation JSON from model output: %s", content[:300])
         return [TranslationResult("", failed=True) for _ in items]
 
-    if len(items) == 1 and len(entries) == 1:
-        by_id = {0: entries[0]}
-    else:
-        by_id = {}
-        for entry in entries:
-            try:
-                by_id[int(entry["id"])] = entry
-            except (KeyError, TypeError, ValueError):
-                continue
-
+    by_id = _entries_by_id(entries, single=len(items) == 1 and len(entries) == 1)
     results = []
     for index, item in enumerate(items):
         entry = by_id.get(index)

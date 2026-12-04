@@ -43,7 +43,9 @@ def _is_shorthand(cleaned: str) -> bool:
 def detect_foreign_language(text: str) -> Optional[str]:
     """The detected language code if `text` confidently isn't in the target language, else None."""
     cleaned = _clean_for_detection(text)
-    if len(cleaned) < cfg.MIN_TEXT_LENGTH or not any(ch.isalpha() for ch in cleaned) or _is_shorthand(cleaned):
+    if len(cleaned) < cfg.MIN_TEXT_LENGTH:
+        return None
+    if not any(ch.isalpha() for ch in cleaned) or _is_shorthand(cleaned):
         return None
     try:
         probabilities = detect_langs(cleaned)
@@ -71,12 +73,15 @@ def _emoji_key(emoji: str) -> str:
     return f"custom:{match.group(1)}" if match else emoji.replace("\ufe0f", "")
 
 
+_SECONDS_PER_UNIT = {"s": 1, "m": 60, "h": 3600, "d": 86400}
+
+
 def _parse_duration(raw: str) -> Optional[float]:
     """Seconds for '30s', '5m', '2h' or '7d' (a whole number and one unit), else None."""
     match = re.fullmatch(r"(\d+)([smhd])", raw.strip().lower())
     if not match:
         return None
-    return int(match.group(1)) * {"s": 1, "m": 60, "h": 3600, "d": 86400}[match.group(2)]
+    return int(match.group(1)) * _SECONDS_PER_UNIT[match.group(2)]
 
 
 def _parse_message_link(link: str) -> Optional[Tuple[Optional[int], int]]:
