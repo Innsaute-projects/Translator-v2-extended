@@ -16,15 +16,15 @@ rules. A `FakeDiscord` world drives the bot only through public seams (handlers,
 - `tests/flow/test_flows.py` (11): the five required flows plus unactivated guild ignored, /password, reaction + delete,
   Translate context menu, settle/context, group/choice/autocomplete commands. `tests/flow/test_fakes.py` (8): the fakes.
 ## Checks
-- `check.sh tests/flow` PASS twice (19 passed); `check.sh` PASS (25 passed, 1 skipped); check-scope UNCHANGED;
-  pyflakes clean. No existing tests updated. Scope: tests/fakes/**, tests/flow/**, tasks/task-4.*, tasks/scope/task-4.txt.
+- First round: flow PASS x2, check PASS, scope UNCHANGED, pyflakes clean; no existing tests updated. Scope: tests/fakes/**, tests/flow/**, tasks/task-4.*, tasks/scope/task-4.txt.
 - 429 numbers hand-computed: backoff min(60*2^0, 600)=60, cooldown max(Retry-After 5, 60)=60 s; asserted 55 < left <= 60.
 ## Assumptions
-- `attach(bot)` sets instance attributes for discord.py's lookup methods (get_channel, fetch_channel,
-  get_partial_messageable, get_guild, get_user, fetch_user): the gateway cache is Discord's side, not translatebot internals.
-- `flow_bot` changes cfg (BATCH_WINDOW_SECONDS 0.01, API_CALL_INTERVAL_SECONDS 0) and key intervals in memory (0); conftest restores cfg.
-- Standard world adds user 206, guild 333 (inactive), more channels; `command()` re-raises after the error handler.
-## Open issues / for other tasks
+- Seams (accepted by main): attach() shadows discord.py lookups on the bot; flow_bot sets cfg timings and key intervals.
+## Open issues
 - Bot bug seen (CM, `commands.helpers._readable_channel`): private thread + user without manage_threads calls
   `channel.get_member`, which discord.Thread lacks: /translate with such a link raises AttributeError (confirmed with
   the fakes). Not fixed, no finding written. Fake gaps: end of tests/fakes/README.md.
+## Review fix 1 (verify CONCERNS 3)
+- stop() cancels and awaits every task begun since start(); settle() ignores aiohttp web_protocol tasks and waits on
+  new `fake_model.in_flight`; attach(bot, model=). README: attach() is the only way in. New tests/flow/test_teardown.py
+  (4). check.sh tests/flow PASS x2 (23), check.sh PASS (29 passed, 1 skipped), scope UNCHANGED.

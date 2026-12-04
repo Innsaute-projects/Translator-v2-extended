@@ -38,7 +38,8 @@ class FakeDiscord:
         self.channels: Dict[int, Any] = {}  # every text channel and thread, by id (archived threads too)
         self.bot: Any = None
         self._clock = EPOCH
-        self._bot_tasks: set = set()
+        self.model: Any = None  # the FakeModel passed to attach(); settle() waits for its requests in flight
+        self._pre_start: set = set()
         self._baseline: set = set()
         self.bot_user = self.user(BOT_USER_ID, "TranslateBot", bot=True)
         self.state.user = self.bot_user
@@ -134,9 +135,13 @@ class FakeDiscord:
 
     # --- the bot ---
 
-    def attach(self, bot: Any) -> Any:
-        """Route the bot's Discord lookups (get_channel, fetch_channel, get_guild, ...) to this world."""
-        self.bot = bot
+    def attach(self, bot: Any, model: Any = None) -> Any:
+        """Route the bot's Discord lookups (get_channel, fetch_channel, get_guild, ...) to this world.
+
+        Only these lookups reach the world: code that reads Discord state another way (bot.guilds,
+        bot._connection, ...) sees nothing until they are added here. `model` lets settle() see its requests.
+        """
+        self.bot, self.model = bot, model
         bot.get_channel = self.get_channel
         bot.fetch_channel = self.fetch_channel
         bot.get_partial_messageable = self.get_partial_messageable
@@ -167,18 +172,20 @@ class FakeDiscord:
 
         Its command sync fails offline (no application id) and logs that; nothing is sent anywhere.
         """
-        before = asyncio.all_tasks()
+        self._pre_start = set(asyncio.all_tasks())
         await self.bot.setup_hook()
-        self._bot_tasks = asyncio.all_tasks() - before
         self._baseline = set(asyncio.all_tasks())
 
     async def stop(self) -> None:
-        """Close the bot and cancel the loops start() began."""
+        """Close the bot, then cancel and await every task created since start() (loops, batch windows,
+        dispatched calls, the fake model's connections), so nothing outlives the test."""
         await self.bot.close()
-        for task in self._bot_tasks:
+        current = asyncio.current_task()
+        leftover = [t for t in asyncio.all_tasks() if t is not current and t not in self._pre_start]
+        for task in leftover:
             task.cancel()
-        await asyncio.gather(*self._bot_tasks, return_exceptions=True)
-        self._bot_tasks = set()
+        await asyncio.gather(*leftover, return_exceptions=True)
+        self._pre_start, self._baseline = set(), set()
 
     # --- events (each awaits the bot's handler directly, so an exception reaches the test;
     #     on Discord, discord.py would log it and carry on) ---
@@ -328,20 +335,23 @@ class FakeDiscord:
             await asyncio.sleep(0.005)
 
     async def settle(self, quiet: float = 0.05, timeout: float = 5.0) -> None:
-        """Wait until no task started after start() has run for `quiet` seconds (batch windows, sends, API calls).
-
+        """Wait until, for `quiet` seconds, no task newer than start() runs and the attached model has no request
+        in flight. The fake model server's own connection tasks are ignored (keep-alive would hold them open).
         The dispatcher loop itself is not watched: work it holds while waiting for a key counts as idle.
         """
         loop = asyncio.get_running_loop()
         deadline, quiet_since = loop.time() + timeout, None
         current = asyncio.current_task()
         while True:
-            busy = [t for t in asyncio.all_tasks() if t is not current and t not in self._baseline and not t.done()]
+            busy: List[Any] = [t for t in asyncio.all_tasks() if t is not current and t not in self._baseline
+                               and not t.done() and not _is_model_server_task(t)]
+            if self.model is not None and self.model.in_flight:
+                busy.append(f"{self.model.in_flight} model request(s) in flight")
             now = loop.time()
             if busy:
                 quiet_since = None
                 if now > deadline:
-                    raise AssertionError(f"still busy after {timeout}s: {[t.get_coro() for t in busy]}")
+                    raise AssertionError(f"still busy after {timeout}s: {[getattr(t, 'get_coro', lambda: t)() for t in busy]}")
             elif quiet_since is None:
                 quiet_since = now
             elif now - quiet_since >= quiet:
@@ -353,3 +363,9 @@ class FakeDiscord:
     def sent_to(self, target: Any, kind: Optional[str] = None) -> List[Sent]:
         """Everything the bot sent to one channel, user or interaction (optionally of one kind)."""
         return [s for s in self.sent if s.target is target and (kind is None or s.kind == kind)]
+
+
+def _is_model_server_task(task: asyncio.Task) -> bool:
+    """aiohttp's server-side connection and request tasks (the fake model's side, not the bot's)."""
+    code = getattr(task.get_coro(), "cr_code", None)
+    return code is not None and code.co_filename.replace("\\", "/").endswith("aiohttp/web_protocol.py")

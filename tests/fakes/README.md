@@ -20,8 +20,9 @@ general, 4001 translate-on. Guild 333 Gamma (not activated; members 100, 205, 20
 `thread(parent, id, name, private=, archived=, members=[ids])`, `message(channel, author, text, reply_to=)` (history
 only, no event), `interaction(user, channel=None, permissions=None)` (channel None = DM). Lookups: `guilds`,
 `channels`, `users` dicts, `member_of(guild_id, user_id)`, plus the real `guild.get_member/get_channel_or_thread`.
-`attach(bot)` routes `bot.get_channel/fetch_channel/get_partial_messageable/get_guild/get_user/fetch_user` to the
-world; `start()`/`stop()` run `setup_hook` / close it (`flow_bot` does all three).
+`attach(bot, model=)` routes `bot.get_channel/fetch_channel/get_partial_messageable/get_guild/get_user/fetch_user`
+to the world; these are the only way in: bot code that reads `bot.guilds` or other lookups needs attach() extended.
+`start()` runs `setup_hook`; `stop()` closes the bot and cancels every task begun since start() (`flow_bot` does all).
 **Events** (await the handler directly, so exceptions reach the test): `say(channel, author, text, reply_to=)`,
 `edit(message, text)`, `delete(*messages)` (raw single or bulk event), `react(message, member, emoji="🌐")`.
 **Commands**: `command("glossaryadd" | "apikey add", interaction, **options)` checks option names, required
@@ -44,8 +45,8 @@ Permissions: members get `MEMBER_PERMISSIONS`; admins and guild owners get all; 
 single). Unscripted requests get 500 and fail the test (`strict = False` to allow). `requests[i]`: `.api_key`,
 `.body`, `.system`, `.user`, `.payload` (user JSON). `attach(bot, interval=)` points `bot.keys` here (memory only);
 `url` is what `/apikey add` takes. Only paths ending `/chat/completions` answer (others 404).
-**Waiting**: `await until(predicate, timeout=3)`; `await settle()` = no task newer than `start()` for 50 ms
-(a dispatcher waiting on a key cooldown counts as idle).
+**Waiting**: `await until(predicate, timeout=3)`; `await settle()` = for 50 ms no task newer than `start()` and
+`fake_model.in_flight == 0` (model server's own connection tasks ignored; a dispatcher waiting on a cooldown is idle).
 **isinstance checks in translatebot** and how they hold: `discord.abc.Messageable` (context.gather_context,
 bot.core notify_log_channel / on_raw_reaction_add / _post_translations, commands.helpers._readable_channel):
 FakeTextChannel and FakeThread subclass `discord.TextChannel` / `discord.Thread`. `discord.Member`

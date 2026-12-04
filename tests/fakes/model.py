@@ -82,6 +82,7 @@ class FakeModel:
     _script: Deque[Reply] = field(default_factory=deque)
     _runner: Optional[web.AppRunner] = None
     port: int = 0
+    in_flight: int = 0  # requests being answered right now (settle() waits for them)
 
     @property
     def url(self) -> str:
@@ -137,6 +138,13 @@ class FakeModel:
             self._runner = None
 
     async def _handle(self, http_request: web.Request) -> web.Response:
+        self.in_flight += 1
+        try:
+            return await self._answer(http_request)
+        finally:
+            self.in_flight -= 1
+
+    async def _answer(self, http_request: web.Request) -> web.Response:
         raw = await http_request.text()
         try:
             body: Any = json.loads(raw)

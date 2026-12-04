@@ -3,7 +3,8 @@
 - fake_model:   a running FakeModel (local OpenAI-style server); fails the test if it got an unscripted request.
 - fake_discord: a FakeDiscord holding the standard world (mirrors fixtures/data); no bot attached yet.
 - flow_bot:     make_bot() attached to both: keys point at fake_model with interval 0, BATCH_WINDOW_SECONDS 0.01,
-                API_CALL_INTERVAL_SECONDS 0, setup_hook run (dispatcher live). Closed and its loops cancelled afterwards.
+                API_CALL_INTERVAL_SECONDS 0, setup_hook run (dispatcher live). Closed afterwards, every task it began
+                cancelled before fake_model stops.
 """
 import pytest
 
@@ -33,7 +34,7 @@ async def flow_bot(make_bot, fake_discord, fake_model):
     cfg.BATCH_WINDOW_SECONDS = 0.01  # cfg is restored after every test by tests/conftest.py
     cfg.API_CALL_INTERVAL_SECONDS = 0.0
     bot = make_bot()
-    fake_discord.attach(bot)
+    fake_discord.attach(bot, model=fake_model)
     fake_model.attach(bot, interval=0.0)
     await fake_discord.start()
     yield bot
