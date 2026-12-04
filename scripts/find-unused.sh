@@ -4,6 +4,6 @@
 #   scripts/find-unused.sh [path ...]     default: translatebot/
 cd "$(dirname "$0")/.."
 [ $# -eq 0 ] && set -- translatebot/
-.venv/bin/vulture "$@" --min-confidence 60 --exclude "translatebot/_legacy.py" \
+.venv/bin/vulture "$@" --min-confidence 60 \
   --ignore-decorators "@bot.tree.*,@*.command,@*.error,@app_commands.*,@*.autocomplete" \
   --ignore-names "on_*,setup_hook,seed,message_content,members" || true
