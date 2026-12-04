@@ -1,0 +1,1 @@
+{"keys": [{"name": "key1", "url": "http://127.0.0.1:9/v1/chat/completions", "api_key": "test-key-1", "model": "test-model", "interval": 5.0}, {"name": "key2", "url": "http://127.0.0.1:9/v1/chat/completions", "api_key": "test-key-2", "model": "test-model", "interval": 0.0}]}

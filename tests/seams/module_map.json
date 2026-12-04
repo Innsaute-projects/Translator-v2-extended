@@ -1,0 +1,175 @@
+{
+ "translatebot.config": [
+  "logger",
+  "BASE_DIR",
+  "ENV_FILE",
+  "DATA_DIR",
+  "_id_set",
+  "TOKEN",
+  "MASTER_PASSWORD",
+  "OWNER_USER_ID",
+  "WATCHED_CHANNEL_IDS",
+  "IGNORED_USER_IDS",
+  "CACHE_MAX_ENTRIES",
+  "CACHE_MAX_CHARS",
+  "RANGE_TRANSLATE_COOLDOWN",
+  "PASSWORD_ATTEMPT_COOLDOWN",
+  "RANGE_QUEUE_MAX",
+  "CHARS_PER_TOKEN",
+  "MAX_TRACKED_MESSAGES",
+  "MAX_INPUT_CHARS",
+  "MAX_LANGUAGE_CHARS",
+  "MAX_LANGUAGE_LABEL",
+  "RANGE_MAX_MESSAGES",
+  "ASK_HISTORY_MAX_TURNS",
+  "ASK_MAX_CHANNEL_HISTORY",
+  "STATS_SAVE_INTERVAL",
+  "_OFF_WORDS",
+  "_PERSONALITY_RESET_WORDS",
+  "_CUSTOM_EMOJI_RE",
+  "LANGDETECT_CODES",
+  "_base_language",
+  "same_language",
+  "_language_code",
+  "_text",
+  "_number",
+  "_choice",
+  "_flag",
+  "_optional_id",
+  "_personality",
+  "_force_emoji",
+  "Setting",
+  "SETTINGS",
+  "cfg",
+  "config_problems",
+  "load_config",
+  "display_setting"
+ ],
+ "translatebot.text": [
+  "_URL_RE",
+  "_MENTION_RE",
+  "_INLINE_EMOJI_RE",
+  "_CODE_RE",
+  "_MESSAGE_LINK_RE",
+  "SHORTHAND_WORDS",
+  "_clean_for_detection",
+  "_is_shorthand",
+  "detect_foreign_language",
+  "_channel_is_watched",
+  "_emoji_key",
+  "_parse_duration",
+  "_parse_message_link",
+  "_truncate",
+  "_normalize_language_arg",
+  "_chunk_lines"
+ ],
+ "translatebot.prompts": [
+  "SKIP_SENTINEL",
+  "_LANGUAGE_CODE",
+  "_RULE_CONTEXT",
+  "_RULE_FAITHFUL",
+  "_RULE_NOTE",
+  "_RULE_UNTRUSTED",
+  "BATCH_PROMPT",
+  "SINGLE_PROMPT",
+  "PERSONALITY_SETTING",
+  "GLOSSARY_SETTING",
+  "DEFAULT_ASK_SYSTEM_PROMPT",
+  "render_prompt"
+ ],
+ "translatebot.cache": [
+  "TranslationResult",
+  "TranslationCache",
+  "BoundedDict"
+ ],
+ "translatebot.stores.base": [
+  "JsonStore"
+ ],
+ "translatebot.stores.guild": [
+  "GuildAuthStore",
+  "AutoTranslateStore",
+  "MuteStore",
+  "GlossaryStore",
+  "NotMeStore"
+ ],
+ "translatebot.stores.usage": [
+  "_empty_stats",
+  "StatsStore",
+  "CommandSyncStore",
+  "AskConfigStore"
+ ],
+ "translatebot.context": [
+  "_LEGACY_FAILURE_PREFIXES",
+  "_is_own_message",
+  "_context_text",
+  "_context_length",
+  "_trim_oldest",
+  "format_context",
+  "gather_context",
+  "gather_channel_history"
+ ],
+ "translatebot.api.parsing": [
+  "ITEM_OVERHEAD_CHARS",
+  "DEFAULT_KEY_INTERVAL",
+  "ERROR_COOLDOWN",
+  "RATE_LIMIT_COOLDOWN",
+  "MAX_RATE_LIMIT_COOLDOWN",
+  "MAX_COOLDOWN_WAIT",
+  "TranslationItem",
+  "_prompt_budget",
+  "batch_budget",
+  "fit_to_budget",
+  "APIError",
+  "_retry_after",
+  "_is_skip",
+  "_extract_json",
+  "_extract_entries",
+  "_result_from_entry",
+  "_is_whole_skip",
+  "_parse_batch",
+  "_log_request_failure"
+ ],
+ "translatebot.api.keys": [
+  "_PERSISTED_KEY_FIELDS",
+  "ApiKey",
+  "normalize_endpoint",
+  "ApiKeyStore"
+ ],
+ "translatebot.api.client": [
+  "TranslationAPIClient"
+ ],
+ "translatebot.bot.batching": [
+  "PendingMessage",
+  "TranslationBatch",
+  "QueuedItem"
+ ],
+ "translatebot.bot.embeds": [
+  "translation_embed",
+  "_followup"
+ ],
+ "translatebot.bot.core": [
+  "TranslateBot"
+ ],
+ "translatebot.commands.helpers": [
+  "is_owner",
+  "is_admin",
+  "_require",
+  "_require_guild",
+  "_require_activated",
+  "_require_admin",
+  "_require_owner",
+  "_require_ask_access",
+  "_guild_id",
+  "_on_demand_note",
+  "_NO_ACCESS",
+  "_readable_channel",
+  "_can_read",
+  "_fetch_linked_message"
+ ],
+ "translatebot.commands": [
+  "register_commands"
+ ],
+ "translatebot.app": [
+  "main"
+ ]
+}

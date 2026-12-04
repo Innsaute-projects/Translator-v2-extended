@@ -1,0 +1,219 @@
+"""Configuration: environment, logging, constants and the editable settings table.
+
+Split out of the original main.py (lines 33-232). Kickoff-owned scaffold; changes go through the plan.
+Paths: BASE_DIR is the repository root. ENV_FILE and DATA_DIR can be redirected with the
+TRANSLATOR_ENV_FILE and TRANSLATOR_DATA_DIR environment variables (tests do this).
+"""
+import logging
+import os
+import re
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any, Callable, Dict, List, Optional, Set
+
+from dotenv import load_dotenv
+from langdetect import DetectorFactory
+from langdetect.detector_factory import PROFILES_DIRECTORY
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+ENV_FILE = Path(os.getenv("TRANSLATOR_ENV_FILE") or BASE_DIR / ".env")
+DATA_DIR = Path(os.getenv("TRANSLATOR_DATA_DIR") or BASE_DIR / "data")
+
+
+DetectorFactory.seed = 0
+load_dotenv(ENV_FILE)
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    handlers=[logging.StreamHandler(sys.stdout)],
+)
+logger = logging.getLogger("translate_bot")
+
+
+def _id_set(env_name: str) -> Set[int]:
+    return {int(part) for part in (os.getenv(env_name) or "").split(",") if part.strip()}
+
+
+TOKEN = os.getenv("DISCORD_BOT_TOKEN") or ""
+MASTER_PASSWORD = os.getenv("MASTER_PASSWORD") or ""
+OWNER_USER_ID = int(os.getenv("OWNER_USER_ID") or "0")
+WATCHED_CHANNEL_IDS = _id_set("WATCHED_CHANNEL_IDS")
+IGNORED_USER_IDS = _id_set("IGNORED_USER_IDS")
+CACHE_MAX_ENTRIES = int(os.getenv("CACHE_MAX_ENTRIES") or "20000")
+CACHE_MAX_CHARS = int(os.getenv("CACHE_MAX_CHARS") or "20000000")
+RANGE_TRANSLATE_COOLDOWN = float(os.getenv("RANGE_TRANSLATE_COOLDOWN_SECONDS") or "60")
+PASSWORD_ATTEMPT_COOLDOWN = float(os.getenv("PASSWORD_ATTEMPT_COOLDOWN_SECONDS") or "10")
+RANGE_QUEUE_MAX = int(os.getenv("RANGE_QUEUE_MAX") or "3")
+
+CHARS_PER_TOKEN = 4
+MAX_TRACKED_MESSAGES = 5000
+MAX_INPUT_CHARS = 4000
+MAX_LANGUAGE_CHARS = 30
+MAX_LANGUAGE_LABEL = 16
+RANGE_MAX_MESSAGES = 50
+ASK_HISTORY_MAX_TURNS = 12
+ASK_MAX_CHANNEL_HISTORY = 50
+STATS_SAVE_INTERVAL = 60
+
+# ---------------------------------------------------------------------------
+# Editable settings: one table drives startup loading, validation and /config
+# ---------------------------------------------------------------------------
+
+_OFF_WORDS = {"", "none", "off", "disabled", "disable", "false"}
+_PERSONALITY_RESET_WORDS = {"", "none", "off", "neutral", "default"}
+_CUSTOM_EMOJI_RE = re.compile(r"^<a?:\w+:(\d+)>$")
+
+
+LANGDETECT_CODES = set(os.listdir(PROFILES_DIRECTORY))
+
+
+def _base_language(code: str) -> str:
+    return code.strip().lower().split("-")[0]
+
+
+def same_language(a: str, b: str) -> bool:
+    """'zh', 'zh-cn' and 'zh-tw' all count as the same language."""
+    return _base_language(a) == _base_language(b)
+
+
+def _language_code(raw: str) -> str:
+    value = raw.strip().lower()
+    if value not in LANGDETECT_CODES and value not in {_base_language(code) for code in LANGDETECT_CODES}:
+        raise ValueError("must be a language code like 'en', 'fr', 'ja' or 'zh-cn'")
+    return value
+
+
+def _text(required: bool = False, lower: bool = False) -> Callable[[str], str]:
+    def parse(raw: str) -> str:
+        value = raw.strip().lower() if lower else raw.strip()
+        if required and not value:
+            raise ValueError("must not be empty")
+        return value
+    return parse
+
+
+def _number(kind: type, minimum: Optional[float] = None, maximum: Optional[float] = None,
+            positive: bool = False) -> Callable[[str], Any]:
+    def parse(raw: str) -> Any:
+        try:
+            value = kind(raw.strip())
+        except ValueError:
+            raise ValueError("must be a whole number" if kind is int else "must be a number") from None
+        if positive and value <= 0:
+            raise ValueError("must be greater than 0")
+        if minimum is not None and maximum is not None and not minimum <= value <= maximum:
+            raise ValueError(f"must be between {minimum} and {maximum}")
+        if minimum is not None and maximum is None and value < minimum:
+            raise ValueError(f"must be {minimum} or greater")
+        return value
+    return parse
+
+
+def _choice(*options: str) -> Callable[[str], str]:
+    def parse(raw: str) -> str:
+        value = raw.strip().lower()
+        if value not in options:
+            raise ValueError("must be " + " or ".join(f"'{option}'" for option in options))
+        return value
+    return parse
+
+
+def _flag(raw: str) -> bool:
+    return raw.strip().lower() in ("1", "true", "yes", "on")
+
+
+def _optional_id(raw: str) -> Optional[int]:
+    value = raw.strip()
+    if value.lower() in _OFF_WORDS or value == "0":
+        return None
+    if not value.isdigit():
+        raise ValueError("must be a numeric ID")
+    return int(value)
+
+
+def _personality(raw: str) -> str:
+    value = " ".join(raw.split())
+    if value.lower() in _PERSONALITY_RESET_WORDS:
+        return ""
+    if len(value) > 250:
+        raise ValueError("must be 250 characters or fewer")
+    return value
+
+
+def _force_emoji(raw: str) -> str:
+    value = raw.strip()
+    if value.lower() in _OFF_WORDS:
+        return ""
+    if _CUSTOM_EMOJI_RE.match(value):
+        return value
+    if len(value) > 16 or any(ch.isspace() for ch in value) or (value.isascii() and value.isalnum()):
+        raise ValueError("must be a single emoji (unicode or custom like <:name:id>), or 'off' to disable")
+    return value
+
+
+@dataclass(frozen=True)
+class Setting:
+    key: str
+    default: str
+    parse: Callable[[str], Any]
+    owner_only: bool = False
+    invalidates_cache: bool = False
+    blank_means_default: bool = True
+
+
+SETTINGS: Dict[str, Setting] = {setting.key: setting for setting in [
+    Setting("TARGET_LANGUAGE", "en", _language_code, invalidates_cache=True),
+    Setting("BATCH_WINDOW_SECONDS", "5", _number(float, positive=True)),
+    Setting("MAX_BATCH_AGE_SECONDS", "30", _number(float, positive=True)),
+    Setting("API_CALL_INTERVAL_SECONDS", "5.0", _number(float, 0)),
+    Setting("ASK_DAILY_LIMIT", "20", _number(int, 0), owner_only=True),
+    Setting("OUTPUT_MODE", "same_channel", _choice("same_channel", "dedicated_channel")),
+    Setting("TRANSLATIONS_CHANNEL_ID", "", _optional_id),
+    Setting("MAX_CONTEXT_TOKENS", "5000", _number(int, positive=True), owner_only=True),
+    Setting("LANGDETECT_CONFIDENCE_THRESHOLD", "0.6", _number(float, 0.0, 1.0)),
+    Setting("MIN_TEXT_LENGTH", "8", _number(int, 1)),
+    Setting("MAX_CONTEXT_MESSAGES", "5", _number(int, 0)),
+    Setting("TRANSLATION_NOTE_PERSONALITY", "", _personality, invalidates_cache=True),
+    Setting("ENABLE_REASONING", "true", _flag),
+    Setting("REASONING_EFFORT", "low", _choice("low", "medium", "high")),
+    Setting("LOG_CHANNEL_ID", "", _optional_id),
+    Setting("FORCE_TRANSLATE_EMOJI", "\U0001F310", _force_emoji, blank_means_default=False),
+]}
+
+cfg = SimpleNamespace()
+
+
+def config_problems() -> List[str]:
+    problems = []
+    if cfg.MAX_BATCH_AGE_SECONDS < cfg.BATCH_WINDOW_SECONDS:
+        problems.append("MAX_BATCH_AGE_SECONDS must be >= BATCH_WINDOW_SECONDS")
+    if cfg.OUTPUT_MODE == "dedicated_channel" and not cfg.TRANSLATIONS_CHANNEL_ID:
+        problems.append("TRANSLATIONS_CHANNEL_ID is required when OUTPUT_MODE=dedicated_channel")
+    return problems
+
+
+def load_config() -> List[str]:
+    errors = []
+    for setting in SETTINGS.values():
+        raw = os.getenv(setting.key)
+        if raw is None or (setting.blank_means_default and not raw.strip()):
+            raw = setting.default
+        try:
+            setattr(cfg, setting.key, setting.parse(raw))
+        except ValueError as exc:
+            errors.append(f"{setting.key} {exc}")
+    if not TOKEN:
+        errors.append("DISCORD_BOT_TOKEN is missing")
+    if not MASTER_PASSWORD:
+        errors.append("MASTER_PASSWORD is missing")
+    if not OWNER_USER_ID:
+        errors.append("OWNER_USER_ID is missing")
+    return errors or config_problems()
+
+
+def display_setting(setting: Setting) -> str:
+    value = getattr(cfg, setting.key)
+    return "(not set)" if value in (None, "") else str(value)
