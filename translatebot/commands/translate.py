@@ -1,0 +1,233 @@
+"""On-demand translation commands and the Translate context menu."""
+
+import time
+from typing import Dict, Optional
+
+import discord
+from discord import app_commands
+
+from translatebot.api.parsing import ITEM_OVERHEAD_CHARS, TranslationItem, batch_budget
+from translatebot.bot.batching import PendingMessage
+from translatebot.bot.core import TranslateBot
+from translatebot.bot.embeds import _followup, translation_embed
+from translatebot.cache import TranslationResult
+from translatebot.commands.helpers import _fetch_linked_message, _guild_id, _readable_channel, _require_activated
+from translatebot.config import (
+    CHARS_PER_TOKEN,
+    MAX_INPUT_CHARS,
+    RANGE_MAX_MESSAGES,
+    RANGE_QUEUE_MAX,
+    RANGE_TRANSLATE_COOLDOWN,
+    cfg,
+)
+from translatebot.context import format_context, gather_context
+from translatebot.text import _channel_is_watched, _chunk_lines, _normalize_language_arg, _parse_message_link, _truncate
+
+
+def register(bot: TranslateBot) -> None:
+    # --- on-demand translation ---
+
+    @bot.tree.context_menu(name="Translate")
+    async def translate_menu(interaction: discord.Interaction, message: discord.Message):
+        if not await _require_activated(interaction, bot):
+            return
+        if not _channel_is_watched(message.channel):
+            await interaction.response.send_message(
+                "This channel isn't one I'm configured to watch (see `WATCHED_CHANNEL_IDS`).", ephemeral=True
+            )
+            return
+        if message.author.bot or not message.content.strip():
+            await interaction.response.send_message("Nothing translatable in that message.", ephemeral=True)
+            return
+        await interaction.response.defer(ephemeral=True)
+
+        cached = bot.cache.get(message, cfg.TARGET_LANGUAGE, bot.revision)
+        if cached:
+            bot.stats.record_cache_hit(_guild_id(interaction))
+            await _followup(interaction, embed=translation_embed(cached, message.content, cfg.TARGET_LANGUAGE, message, "🔦 "))
+            return
+        await bot._enqueue(PendingMessage(message, forced=True, interactions=[interaction]))
+
+    async def run_translate(interaction: discord.Interaction, link: str, text: str, query: str, language: str):
+        if not await _require_activated(interaction, bot):
+            return
+        target, language_error = _normalize_language_arg(language)
+        target = target or cfg.TARGET_LANGUAGE
+        if language_error:
+            await interaction.response.send_message(language_error, ephemeral=True)
+            return
+        if bool(link) == bool(text):
+            await interaction.response.send_message(
+                "❌ Provide either a `message` (link or ID) or some `text` to translate, not both.", ephemeral=True
+            )
+            return
+        if len(text) > MAX_INPUT_CHARS:
+            await interaction.response.send_message(
+                f"❌ That's too long — please keep `text` under {MAX_INPUT_CHARS} characters.", ephemeral=True
+            )
+            return
+        await interaction.response.defer(ephemeral=True)
+        guild_id = _guild_id(interaction)
+
+        source: Optional[discord.Message] = None
+        if link:
+            source = await _fetch_linked_message(interaction, link)
+            if source is None:
+                return
+            if not source.content.strip():
+                await _followup(interaction, content="❌ That message has no text to translate.")
+                return
+            text = source.content
+
+        if source and not query:
+            result = await bot.translate_message(source, target)
+        else:
+            context = format_context(await gather_context(source)) if source else ""
+            result = await bot.api.translate_single(text, target, bot.glossary.terms(guild_id), context=context, query=query)
+            bot.stats.record_api_call(guild_id)
+
+        if result.failed:
+            await _followup(interaction, content="❌ Translation failed, try again in a moment.")
+        elif result.skipped and not query:
+            await _followup(interaction, content=f"That's already in `{target}`.")
+        else:
+            await _followup(interaction, embed=translation_embed(result, text, target, source))
+            bot.stats.record_translation(guild_id, result.source_language)
+
+    @bot.tree.command(name="translate", description="Force-translate one message or typed text (ephemeral). Optionally ask a question about it.")
+    @app_commands.describe(
+        message="Link to a message (right-click → Copy Message Link), or its ID",
+        text="Or type/paste text to translate directly, instead of a message",
+        query="Optional — ask something about it, e.g. 'what does xD mean?'",
+        language="Target language (defaults to the server's configured language)",
+    )
+    async def translate_command(
+        interaction: discord.Interaction, message: Optional[str] = None, text: Optional[str] = None,
+        query: Optional[str] = None, language: Optional[str] = None,
+    ):
+        await run_translate(interaction, (message or "").strip(), (text or "").strip(), (query or "").strip(), language or "")
+
+    @bot.tree.command(name="translateto", description="Translate one message into any language of your choice (ephemeral).")
+    @app_commands.describe(
+        message_link="Link to the message (right-click → Copy Message Link), or its ID",
+        language="Target language, e.g. 'spanish', 'fr', 'japanese'",
+    )
+    async def translateto_command(interaction: discord.Interaction, message_link: str, language: str):
+        await run_translate(interaction, message_link.strip(), "", "", language)
+
+    @bot.tree.command(name="translaterange", description=f"Translate a range of messages (ephemeral). Up to {RANGE_MAX_MESSAGES} messages.")
+    @app_commands.describe(from_message="Start message link or ID", to_message="End message link or ID")
+    async def translaterange_command(interaction: discord.Interaction, from_message: str, to_message: str):
+        if not await _require_activated(interaction, bot):
+            return
+        user_id = interaction.user.id
+        now = time.monotonic()
+        last_used = bot.range_cooldowns.get(user_id, float("-inf"))
+        if now - last_used < RANGE_TRANSLATE_COOLDOWN:
+            remaining = int(RANGE_TRANSLATE_COOLDOWN - (now - last_used))
+            await interaction.response.send_message(f"⏱️ Please wait {remaining}s before using this command again.", ephemeral=True)
+            return
+        if bot.range_queue_size >= RANGE_QUEUE_MAX:
+            await interaction.response.send_message(
+                f"⏱️ The range-translate queue is full ({RANGE_QUEUE_MAX} pending). Try again in a minute.", ephemeral=True
+            )
+            return
+
+        bot.range_cooldowns[user_id] = now
+        bot.range_queue_size += 1
+        refund = True
+        try:
+            await interaction.response.defer(ephemeral=True)
+            refund = not await translate_range(interaction, from_message, to_message)
+        finally:
+            bot.range_queue_size -= 1
+            if refund:
+                bot.range_cooldowns[user_id] = last_used
+
+    async def translate_range(interaction: discord.Interaction, from_message: str, to_message: str) -> bool:
+        """Returns False if nothing was translated because of bad input or API failure (so the cooldown is refunded)."""
+        start, end = _parse_message_link(from_message), _parse_message_link(to_message)
+        if not start or not end:
+            await _followup(interaction, content="❌ Couldn't parse message IDs from those links.")
+            return False
+        low, high = sorted((start[1], end[1]))
+        channel = await _readable_channel(interaction, start[0])
+        if channel is None:
+            await _followup(interaction, content="❌ Couldn't find that channel, or you don't have access to it.")
+            return False
+        try:
+            messages = [
+                m async for m in channel.history(
+                    limit=RANGE_MAX_MESSAGES + 1, after=discord.Object(low - 1), before=discord.Object(high + 1)
+                )
+            ]
+        except (discord.HTTPException, AttributeError) as exc:
+            await _followup(interaction, content=f"❌ Couldn't fetch messages: {exc}")
+            return False
+        if not messages:
+            await _followup(interaction, content="❌ No messages found in that range.")
+            return False
+        if len(messages) > RANGE_MAX_MESSAGES:
+            await _followup(interaction, content=f"❌ That range has more than {RANGE_MAX_MESSAGES} messages. Please shorten it.")
+            return False
+        messages.sort(key=lambda m: m.id)
+
+        guild_id = _guild_id(interaction)
+        target = cfg.TARGET_LANGUAGE
+        glossary_terms = bot.glossary.terms(guild_id)
+        total_chars = sum(len(m.content) + ITEM_OVERHEAD_CHARS for m in messages)
+        budget_chars = batch_budget(target, glossary_terms)
+        if total_chars > budget_chars:
+            fit_count = int(len(messages) * budget_chars / total_chars)
+            await _followup(interaction, content=(
+                f"❌ That range is ~{total_chars} chars (~{total_chars // CHARS_PER_TOKEN} tokens), "
+                f"but the cap is {budget_chars} chars (~{cfg.MAX_CONTEXT_TOKENS} tokens).\n"
+                f"Roughly the last **{fit_count}** messages would fit. Please shorten the range."
+            ))
+            return False
+
+        revision = bot.revision
+        translated: Dict[int, TranslationResult] = {}
+        uncached = []
+        for msg in messages:
+            if not msg.content.strip():
+                continue
+            cached = bot.cache.get(msg, target, revision)
+            if cached:
+                bot.stats.record_cache_hit(guild_id)
+                translated[msg.id] = cached
+            else:
+                uncached.append(msg)
+
+        failed = 0
+        if uncached:
+            results = await bot.api.translate_batch([TranslationItem(m.content) for m in uncached], target, glossary_terms)
+            bot.stats.record_api_call(guild_id)
+            for msg, result in zip(uncached, results):
+                failed += result.failed
+                if not (result.failed or result.skipped):
+                    bot.cache.put(msg.id, msg.content, target, result, revision)
+                    translated[msg.id] = result
+
+        lines = []
+        for msg in messages:
+            result = translated.get(msg.id)
+            if result:
+                note = f" *({_truncate(result.note, 100)})*" if result.note else ""
+                lines.append(f"**{msg.author.display_name}:** {_truncate(result.translation, 200)}{note}")
+        if not lines and failed:
+            await _followup(interaction, content="❌ Translation failed, try again in a moment.")
+            return False
+        if not lines:
+            await _followup(interaction, content=f"Nothing in that range needs translating into `{target}`.")
+            return True
+
+        chunks = _chunk_lines(lines)
+        for index, chunk in enumerate(chunks):
+            embed = discord.Embed(description=chunk, color=discord.Color.blurple())
+            if index == 0:
+                embed.set_author(name=f"Range: {len(lines)} messages → {target}")
+            if failed and index == len(chunks) - 1:
+                embed.set_footer(text=f"{failed} message(s) couldn't be translated. Try again in a moment.")
+            await _followup(interaction, embed=embed)
+        return True

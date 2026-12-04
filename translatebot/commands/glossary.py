@@ -1,0 +1,66 @@
+"""Glossary commands and /stats."""
+
+import discord
+from discord import app_commands
+
+from translatebot.bot.core import TranslateBot
+from translatebot.commands.helpers import _guild_id, _require_admin, _require_guild
+
+
+def register(bot: TranslateBot) -> None:
+    @bot.tree.command(name="glossaryadd", description="Mod only. Add a term the translator should never translate.")
+    @app_commands.describe(term="The word/name to leave untouched")
+    async def glossaryadd_command(interaction: discord.Interaction, term: str):
+        if not await _require_guild(interaction) or not await _require_admin(interaction):
+            return
+        term = term.strip()
+        if not term:
+            text = "❌ Empty term."
+        elif bot.glossary.add(_guild_id(interaction), term):
+            bot.bump_revision()
+            text = f"✅ Added `{term}` to the glossary."
+        else:
+            text = f"`{term}` is already in the glossary."
+        await interaction.response.send_message(text, ephemeral=True)
+
+    @bot.tree.command(name="glossaryremove", description="Mod only. Remove a term from the glossary.")
+    @app_commands.describe(term="The word/name to remove")
+    async def glossaryremove_command(interaction: discord.Interaction, term: str):
+        if not await _require_guild(interaction) or not await _require_admin(interaction):
+            return
+        term = term.strip()
+        if bot.glossary.remove(_guild_id(interaction), term):
+            bot.bump_revision()
+            text = f"✅ Removed `{term}` from the glossary."
+        else:
+            text = f"`{term}` wasn't in the glossary."
+        await interaction.response.send_message(text, ephemeral=True)
+
+    @bot.tree.command(name="glossarylist", description="Show the current glossary.")
+    async def glossarylist_command(interaction: discord.Interaction):
+        if not await _require_guild(interaction):
+            return
+        terms = bot.glossary.terms(_guild_id(interaction))
+        text = ("**Glossary:**\n" + "\n".join(f"• {t}" for t in terms)) if terms else "The glossary is empty."
+        await interaction.response.send_message(text, ephemeral=True)
+
+    @bot.tree.command(name="stats", description="Show translation stats for this server.")
+    async def stats_command(interaction: discord.Interaction):
+        if not await _require_guild(interaction):
+            return
+        data = bot.stats.get(_guild_id(interaction))
+        embed = discord.Embed(title="Translation stats", color=discord.Color.blurple())
+        embed.add_field(name="Total translated", value=str(data["total"]), inline=False)
+        if data["by_language"]:
+            top = sorted(data["by_language"].items(), key=lambda kv: kv[1], reverse=True)[:5]
+            embed.add_field(name="Top source languages", value="\n".join(f"`{lang}` — {n}" for lang, n in top), inline=False)
+        embed.add_field(name="API calls", value=str(data["api_calls"]), inline=True)
+        embed.add_field(name="Cache hits", value=str(data["cache_hits"]), inline=True)
+        embed.add_field(
+            name="Cache size",
+            value=f"{len(bot.cache)}/{bot.cache.max_entries} entries\n{bot.cache.total_chars}/{bot.cache.max_chars} chars",
+            inline=True,
+        )
+        if data["since"]:
+            embed.set_footer(text=f"Tracking since {data['since']}")
+        await interaction.response.send_message(embed=embed)
