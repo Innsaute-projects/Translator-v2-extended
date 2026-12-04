@@ -8,6 +8,7 @@ from translatebot.stores.base import JsonStore
 
 
 class GuildAuthStore(JsonStore):
+    """The servers the bot is activated in (/password)."""
     filename = "authorized_servers.json"
 
     def load(self, raw: Any) -> None:
@@ -17,6 +18,7 @@ class GuildAuthStore(JsonStore):
         return {"authorized_guild_ids": sorted(self.guild_ids)}
 
     def is_authorized(self, guild_id: Optional[int]) -> bool:
+        """False for no guild (a DM) as well as for unknown guilds."""
         return guild_id in self.guild_ids
 
     def authorize(self, guild_id: int) -> None:
@@ -64,13 +66,16 @@ class AutoTranslateStore(JsonStore):
         return entry["enabled"]
 
     def _entry(self, guild_id: int) -> dict:
+        """The guild's settings, created (on, no overrides) when it has none yet."""
         return self.guilds.setdefault(guild_id, {"enabled": True, "channels": {}})
 
     def set_guild(self, guild_id: int, enabled: bool) -> None:
+        """Turn auto-translation on or off for the whole server; channel overrides stay."""
         self._entry(guild_id)["enabled"] = enabled
         self.save()
 
     def set_channel(self, guild_id: int, channel_id: int, enabled: bool) -> None:
+        """Override the server setting for one channel (or thread)."""
         self._entry(guild_id)["channels"][channel_id] = enabled
         self.save()
 
@@ -88,6 +93,7 @@ class MuteStore(JsonStore):
         return {str(gid): {str(uid): expiry for uid, expiry in users.items()} for gid, users in self.mutes.items()}
 
     def is_muted(self, guild_id: int, user_id: int) -> bool:
+        """True while the mute lasts. An expired mute is deleted (and saved) here, so this isn't read-only."""
         users = self.mutes.get(guild_id, {})
         if user_id not in users:
             return False
@@ -99,11 +105,13 @@ class MuteStore(JsonStore):
         return False
 
     def mute(self, guild_id: int, user_id: int, duration_seconds: Optional[float]) -> None:
+        """Mute for `duration_seconds`, or indefinitely if None. Muting again replaces the old expiry."""
         expiry = None if duration_seconds is None else time.time() + duration_seconds
         self.mutes.setdefault(guild_id, {})[user_id] = expiry
         self.save()
 
     def unmute(self, guild_id: int, user_id: int) -> bool:
+        """False if the user wasn't muted."""
         users = self.mutes.get(guild_id, {})
         if user_id not in users:
             return False
@@ -114,10 +122,12 @@ class MuteStore(JsonStore):
     def active(self, guild_id: int) -> List[Tuple[int, Optional[float]]]:
         """(user_id, expiry or None) for every unexpired mute."""
         users = self.mutes.get(guild_id, {})
+        # Iterate over a copy: is_muted() deletes expired entries from `users` as it goes.
         return sorted((uid, expiry) for uid, expiry in list(users.items()) if self.is_muted(guild_id, uid))
 
 
 class GlossaryStore(JsonStore):
+    """Per-guild glossary terms that are passed to the model with every translation."""
     filename = "glossary.json"
 
     def load(self, raw: Any) -> None:
@@ -127,12 +137,15 @@ class GlossaryStore(JsonStore):
         return {str(gid): terms for gid, terms in self.guilds.items()}
 
     def terms(self, guild_id: int) -> List[str]:
+        """A copy of the guild's terms, so callers can't change the stored list."""
         return list(self.guilds.get(guild_id, []))
 
     def _find(self, guild_id: int, term: str) -> Optional[str]:
+        """The stored spelling of `term` (compared ignoring case), or None."""
         return next((known for known in self.guilds.get(guild_id, []) if known.lower() == term.lower()), None)
 
     def add(self, guild_id: int, term: str) -> bool:
+        """False if the term (ignoring case) is already there."""
         if self._find(guild_id, term) is not None:
             return False
         self.guilds.setdefault(guild_id, []).append(term)
@@ -140,6 +153,7 @@ class GlossaryStore(JsonStore):
         return True
 
     def remove(self, guild_id: int, term: str) -> bool:
+        """Remove the term, ignoring case. False if it wasn't there."""
         existing = self._find(guild_id, term)
         if existing is None:
             return False
@@ -163,9 +177,11 @@ class NotMeStore(JsonStore):
         }
 
     def is_opted_out(self, guild_id: int, user_id: int) -> bool:
+        """True if the user turned their own auto-translation off with /notme."""
         return user_id in self.opted_out.get(guild_id, set())
 
     def is_locked(self, guild_id: int, user_id: int) -> bool:
+        """True if an admin forced auto-translation on for this user."""
         return user_id in self.locked.get(guild_id, set())
 
     def toggle(self, guild_id: int, user_id: int) -> bool:
@@ -193,7 +209,9 @@ class NotMeStore(JsonStore):
         return True
 
     def user_ids(self, guild_id: int) -> List[int]:
+        """The opted-out users, sorted."""
         return sorted(self.opted_out.get(guild_id, set()))
 
     def locked_user_ids(self, guild_id: int) -> List[int]:
+        """The locked users, sorted."""
         return sorted(self.locked.get(guild_id, set()))

@@ -7,6 +7,7 @@ import discord
 from translatebot.config import CHARS_PER_TOKEN, cfg, logger
 
 
+# Older versions posted failures as embeds starting with these; they are not translations, so they never become context.
 _LEGACY_FAILURE_PREFIXES = ("[translation ", "[empty translation]")
 
 
@@ -40,6 +41,7 @@ def _trim_oldest(messages: List[discord.Message], budget_chars: int, with_embeds
 
 
 def format_context(messages: Sequence[discord.Message], with_embeds: bool = True) -> str:
+    """One "name: text" line per message, newlines flattened and each text cut to 500 characters."""
     lines = []
     for msg in messages:
         text = (_context_text(msg, with_embeds) or "…").replace("\n", " ")[:500]

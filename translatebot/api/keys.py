@@ -8,6 +8,7 @@ from translatebot.stores.base import JsonStore
 from translatebot.api.parsing import DEFAULT_KEY_INTERVAL
 
 
+# Only these are saved; the rest of ApiKey (busy, cooldown, strikes, ...) is runtime state that starts fresh at launch.
 _PERSISTED_KEY_FIELDS = ("name", "url", "api_key", "model", "interval")
 
 
@@ -29,9 +30,11 @@ class ApiKey:
     last_error: str = ""
 
     def ready_at(self) -> float:
+        """The time.monotonic() moment the key may be used again: its interval after the last call, or the end of a cooldown."""
         return max(self.finished_at + self.interval, self.cooldown_until)
 
     def status(self) -> str:
+        """A short phrase for /apikey list."""
         if self.disabled_reason:
             return f"disabled ({self.disabled_reason})"
         if self.busy:
@@ -41,11 +44,13 @@ class ApiKey:
 
 
 def normalize_endpoint(url: str) -> str:
+    """The chat-completions URL for a base URL, whether or not the user typed the path."""
     base = url.strip().rstrip("/")
     return base if base.endswith("/chat/completions") else f"{base}/chat/completions"
 
 
 class ApiKeyStore(JsonStore):
+    """The model API keys the owner added with /apikey, in the order they were added."""
     filename = "api_keys.json"
 
     def load(self, raw: Any) -> None:
@@ -58,19 +63,23 @@ class ApiKeyStore(JsonStore):
         return {"keys": [{name: getattr(key, name) for name in _PERSISTED_KEY_FIELDS} for key in self.keys]}
 
     def get(self, name: str) -> Optional[ApiKey]:
+        """The key called `name`, or None."""
         return next((key for key in self.keys if key.name == name), None)
 
     def next_name(self) -> str:
+        """The first free name of the form key1, key2, ..."""
         number = 1
         while self.get(f"key{number}"):
             number += 1
         return f"key{number}"
 
     def add(self, key: ApiKey) -> None:
+        """Append and save; the caller checks that the name is free."""
         self.keys.append(key)
         self.save()
 
     def remove(self, name: str) -> bool:
+        """False if there is no key with that name."""
         key = self.get(name)
         if key is None:
             return False
