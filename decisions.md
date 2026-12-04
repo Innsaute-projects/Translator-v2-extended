@@ -16,3 +16,4 @@
 2026-12-04  plan.md approved by the user (ran /dispatch) (user)
 2026-12-04  Pause after the batch-1 merge: report to the user and wait for their go-ahead before starting batch 2 (user)
 2026-12-05  Go-ahead for batch 2 (tasks 5–9); task 5 done by the orchestrator directly (mechanical) (user)
+2026-12-05  Batch-1 worktrees and their merged branches removed (user)
