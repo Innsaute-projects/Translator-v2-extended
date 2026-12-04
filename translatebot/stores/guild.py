@@ -38,16 +38,19 @@ class AutoTranslateStore(JsonStore):
     def load(self, raw: Any) -> None:
         self.guilds: Dict[int, dict] = {
             int(gid): {
-                "enabled": settings.get("enabled", True),
-                "channels": {int(cid): value for cid, value in settings.get("channels", {}).items()},
+                "enabled": entry.get("enabled", True),
+                "channels": {int(cid): enabled for cid, enabled in entry.get("channels", {}).items()},
             }
-            for gid, settings in raw.items()
+            for gid, entry in raw.items()
         }
 
     def dump(self) -> Any:
         return {
-            str(gid): {"enabled": s["enabled"], "channels": {str(cid): v for cid, v in s["channels"].items()}}
-            for gid, s in self.guilds.items()
+            str(gid): {
+                "enabled": entry["enabled"],
+                "channels": {str(cid): enabled for cid, enabled in entry["channels"].items()},
+            }
+            for gid, entry in self.guilds.items()
         }
 
     def is_enabled(self, guild_id: int, channel_id: int, parent_id: Optional[int] = None) -> bool:
@@ -82,7 +85,7 @@ class MuteStore(JsonStore):
         }
 
     def dump(self) -> Any:
-        return {str(gid): {str(uid): exp for uid, exp in users.items()} for gid, users in self.mutes.items()}
+        return {str(gid): {str(uid): expiry for uid, expiry in users.items()} for gid, users in self.mutes.items()}
 
     def is_muted(self, guild_id: int, user_id: int) -> bool:
         users = self.mutes.get(guild_id, {})
@@ -127,7 +130,7 @@ class GlossaryStore(JsonStore):
         return list(self.guilds.get(guild_id, []))
 
     def _find(self, guild_id: int, term: str) -> Optional[str]:
-        return next((t for t in self.guilds.get(guild_id, []) if t.lower() == term.lower()), None)
+        return next((known for known in self.guilds.get(guild_id, []) if known.lower() == term.lower()), None)
 
     def add(self, guild_id: int, term: str) -> bool:
         if self._find(guild_id, term) is not None:

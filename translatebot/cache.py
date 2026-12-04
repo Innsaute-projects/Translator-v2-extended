@@ -47,11 +47,12 @@ class TranslationCache:
         entry = self._entries.get(key)
         if entry is None:
             return None
-        if entry[1] != revision or entry[2] != message.content:
+        result, entry_revision, source_text = entry
+        if entry_revision != revision or source_text != message.content:
             self._pop(key)
             return None
         self._entries.move_to_end(key)
-        return entry[0]
+        return result
 
     def put(self, message_id: int, text: str, language: str, result: TranslationResult, revision: int) -> None:
         """Cache `result` as the translation of `text`, the exact text that was sent for translation."""
