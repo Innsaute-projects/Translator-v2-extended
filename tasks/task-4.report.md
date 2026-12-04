@@ -16,9 +16,9 @@ rules. A `FakeDiscord` world drives the bot only through public seams (handlers,
 - `tests/flow/test_flows.py` (11): the five required flows plus unactivated guild ignored, /password, reaction + delete,
   Translate context menu, settle/context, group/choice/autocomplete commands. `tests/flow/test_fakes.py` (8): the fakes.
 ## Checks
-- `check.sh tests/flow` PASS twice (19 passed); `check.sh` PASS (25 passed, 1 skipped); check-scope UNCHANGED; pyflakes clean.
+- `check.sh tests/flow` PASS twice (19 passed); `check.sh` PASS (25 passed, 1 skipped); check-scope UNCHANGED;
+  pyflakes clean. No existing tests updated. Scope: tests/fakes/**, tests/flow/**, tasks/task-4.*, tasks/scope/task-4.txt.
 - 429 numbers hand-computed: backoff min(60*2^0, 600)=60, cooldown max(Retry-After 5, 60)=60 s; asserted 55 < left <= 60.
-- No existing tests updated. Scope: tests/fakes/**, tests/flow/**, tasks/task-4.*, tasks/scope/task-4.txt only.
 ## Assumptions
 - `attach(bot)` sets instance attributes for discord.py's lookup methods (get_channel, fetch_channel,
   get_partial_messageable, get_guild, get_user, fetch_user): the gateway cache is Discord's side, not translatebot internals.
