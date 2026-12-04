@@ -68,7 +68,7 @@ def _on_demand_note() -> str:
     return f"-# This only affects auto-translation. Anyone can still translate these messages on demand{reaction}."
 
 
-_NO_ACCESS ="❌ Couldn't find that message, or you don't have access to it."
+_NO_ACCESS = "❌ Couldn't find that message, or you don't have access to it."
 
 
 async def _readable_channel(interaction: discord.Interaction, channel_id: Optional[int]) -> Any:
@@ -90,12 +90,14 @@ async def _readable_channel(interaction: discord.Interaction, channel_id: Option
         return None
     if not _can_read(permissions):
         return None
-    if getattr(channel, "type", None) == discord.ChannelType.private_thread and not permissions.manage_threads:
-        if channel.get_member(user.id) is None:
-            try:
-                await channel.fetch_member(user.id)
-            except discord.HTTPException:
-                return None
+    # Reading a private thread also takes membership, unless the user can manage threads.
+    needs_membership = getattr(channel, "type", None) == discord.ChannelType.private_thread and not permissions.manage_threads
+    if not needs_membership or channel.get_member(user.id) is not None:
+        return channel
+    try:
+        await channel.fetch_member(user.id)
+    except discord.HTTPException:
+        return None
     return channel
 
 
