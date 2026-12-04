@@ -1,13 +1,87 @@
-"""STUB (kickoff): re-exports from translatebot._legacy. Task 1 replaces this file with the real code."""
-from translatebot._legacy import (  # noqa: F401
-    _LEGACY_FAILURE_PREFIXES,
-    _is_own_message,
-    _context_text,
-    _context_length,
-    _trim_oldest,
-    format_context,
-    gather_context,
-    gather_channel_history,
-)
+"""Conversation context gathering and formatting for /ask and translation."""
 
-__all__ = ['_LEGACY_FAILURE_PREFIXES', '_is_own_message', '_context_text', '_context_length', '_trim_oldest', 'format_context', 'gather_context', 'gather_channel_history']
+from typing import Any, List, Sequence
+
+import discord
+
+from translatebot.config import CHARS_PER_TOKEN, cfg, logger
+
+
+_LEGACY_FAILURE_PREFIXES = ("[translation ", "[empty translation]")
+
+
+def _is_own_message(msg: discord.Message) -> bool:
+    me = msg.guild.me if msg.guild else None
+    return me is not None and msg.author.id == me.id
+
+
+def _context_text(msg: discord.Message, with_embeds: bool = True) -> str:
+    """A message's text; for the bot's own embed-only posts, the translation inside the embed."""
+    if msg.content.strip() or not with_embeds:
+        return msg.content
+    if not _is_own_message(msg):
+        return ""
+    for embed in msg.embeds:
+        description = (embed.description or "").strip()
+        if description and not description.startswith(_LEGACY_FAILURE_PREFIXES):
+            return description
+    return ""
+
+
+def _context_length(msg: discord.Message, with_embeds: bool) -> int:
+    return len(msg.author.display_name) + len(_context_text(msg, with_embeds)) + 4
+
+
+def _trim_oldest(messages: List[discord.Message], budget_chars: int, with_embeds: bool = True) -> List[discord.Message]:
+    total = sum(_context_length(m, with_embeds) for m in messages)
+    while messages and total > budget_chars:
+        total -= _context_length(messages.pop(0), with_embeds)
+    return messages
+
+
+def format_context(messages: Sequence[discord.Message], with_embeds: bool = True) -> str:
+    lines = []
+    for msg in messages:
+        text = (_context_text(msg, with_embeds) or "…").replace("\n", " ")[:500]
+        lines.append(f"{msg.author.display_name}: {text}")
+    return "\n".join(lines)
+
+
+async def gather_context(message: discord.Message) -> List[discord.Message]:
+    """The reply chain above `message`, or the messages just before it if it isn't a reply."""
+    chain: List[discord.Message] = []
+    reference = message.reference
+    while reference and reference.message_id and len(chain) < cfg.MAX_CONTEXT_MESSAGES:
+        channel: Any = message.channel
+        if reference.channel_id and reference.channel_id != message.channel.id:
+            channel = message.guild.get_channel_or_thread(reference.channel_id) if message.guild else None
+            if not isinstance(channel, discord.abc.Messageable):
+                break
+        try:
+            referenced = await channel.fetch_message(reference.message_id)
+        except discord.HTTPException:
+            break
+        chain.append(referenced)
+        reference = referenced.reference
+
+    if chain:
+        context = chain[::-1]
+    else:
+        try:
+            context = [m async for m in message.channel.history(limit=cfg.MAX_CONTEXT_MESSAGES, before=message)][::-1]
+        except discord.HTTPException:
+            context = []
+    return _trim_oldest(context, max(200, cfg.MAX_CONTEXT_TOKENS * CHARS_PER_TOKEN))
+
+
+async def gather_channel_history(channel: Any, limit: int) -> List[discord.Message]:
+    """Recent channel messages for /ask, oldest first, capped at half the context budget."""
+    if channel is None or limit <= 0:
+        return []
+    try:
+        recent = [m async for m in channel.history(limit=limit)]
+    except discord.HTTPException as exc:
+        logger.warning("Couldn't fetch channel history for /ask: %s", exc)
+        return []
+    budget = max(500, cfg.MAX_CONTEXT_TOKENS * CHARS_PER_TOKEN // 2)
+    return _trim_oldest(recent[::-1], budget, with_embeds=False)

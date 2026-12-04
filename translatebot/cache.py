@@ -1,8 +1,82 @@
-"""STUB (kickoff): re-exports from translatebot._legacy. Task 1 replaces this file with the real code."""
-from translatebot._legacy import (  # noqa: F401
-    TranslationResult,
-    TranslationCache,
-    BoundedDict,
-)
+"""Translation result type, bounded in-memory cache and bounded dict."""
 
-__all__ = ['TranslationResult', 'TranslationCache', 'BoundedDict']
+from collections import OrderedDict
+from dataclasses import dataclass
+from typing import Any, Optional, Tuple
+
+import discord
+
+from translatebot.config import CACHE_MAX_CHARS, CACHE_MAX_ENTRIES
+
+
+@dataclass
+class TranslationResult:
+    translation: str
+    source_language: str = "unknown"
+    note: str = ""
+    answer: str = ""
+    failed: bool = False
+    skipped: bool = False
+
+
+class TranslationCache:
+    """LRU of (message_id, target_language) -> result, capped by entry count and total characters.
+
+    Entries remember the text they were made from, so an edited message never gets a stale translation.
+    """
+
+    def __init__(self, max_entries: int = CACHE_MAX_ENTRIES, max_chars: int = CACHE_MAX_CHARS):
+        self.max_entries = max_entries
+        self.max_chars = max_chars
+        self.total_chars = 0
+        self._entries: "OrderedDict[Tuple[int, str], Tuple[TranslationResult, int, str]]" = OrderedDict()
+
+    def __len__(self) -> int:
+        return len(self._entries)
+
+    @staticmethod
+    def _size(entry: Tuple[TranslationResult, int, str]) -> int:
+        result, _, source_text = entry
+        return len(result.translation) + len(result.note) + len(source_text)
+
+    def _pop(self, key: Tuple[int, str]) -> None:
+        self.total_chars -= self._size(self._entries.pop(key))
+
+    def get(self, message: discord.Message, language: str, revision: int) -> Optional[TranslationResult]:
+        key = (message.id, language)
+        entry = self._entries.get(key)
+        if entry is None:
+            return None
+        if entry[1] != revision or entry[2] != message.content:
+            self._pop(key)
+            return None
+        self._entries.move_to_end(key)
+        return entry[0]
+
+    def put(self, message_id: int, text: str, language: str, result: TranslationResult, revision: int) -> None:
+        """Cache `result` as the translation of `text`, the exact text that was sent for translation."""
+        key = (message_id, language)
+        if key in self._entries:
+            self._pop(key)
+        self._entries[key] = (result, revision, text)
+        self.total_chars += self._size(self._entries[key])
+        while self._entries and (len(self._entries) > self.max_entries or self.total_chars > self.max_chars):
+            self._pop(next(iter(self._entries)))
+
+    def invalidate(self, message_id: int) -> None:
+        for key in [key for key in self._entries if key[0] == message_id]:
+            self._pop(key)
+
+
+class BoundedDict(OrderedDict):
+    """Remembers the most recent `limit` keys."""
+
+    def __init__(self, limit: int):
+        super().__init__()
+        self.limit = limit
+
+    def remember(self, key: Any, value: Any = True) -> None:
+        self[key] = value
+        self.move_to_end(key)
+        while len(self) > self.limit:
+            self.popitem(last=False)
