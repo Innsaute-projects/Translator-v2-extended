@@ -6,7 +6,7 @@ import discord
 from discord import app_commands
 
 from translatebot.bot.core import TranslateBot
-from translatebot.commands.helpers import _guild_id, _on_demand_note, _require_admin, _require_guild
+from translatebot.commands.helpers import _guild_id, _on_demand_note, _require_guild, _require_guild_admin
 from translatebot.text import _parse_duration
 
 
@@ -20,7 +20,7 @@ def register(bot: TranslateBot) -> None:
         interaction: discord.Interaction, enabled: app_commands.Choice[str],
         channel: Optional[Union[discord.TextChannel, discord.ForumChannel, discord.VoiceChannel, discord.Thread]] = None,
     ):
-        if not await _require_guild(interaction) or not await _require_admin(interaction, "change auto-translate settings"):
+        if not await _require_guild_admin(interaction, "change auto-translate settings"):
             return
         turn_on = enabled.value == "on"
         state = "ON" if turn_on else "OFF"
@@ -35,7 +35,7 @@ def register(bot: TranslateBot) -> None:
     @bot.tree.command(name="translatemute", description="Mod only. Mute a user's auto-translation for a duration (or indefinitely).")
     @app_commands.describe(user="The user to mute", duration="Duration (e.g. 30m, 2h, 7d). Leave empty for indefinite.")
     async def translatemute_command(interaction: discord.Interaction, user: discord.Member, duration: Optional[str] = None):
-        if not await _require_guild(interaction) or not await _require_admin(interaction):
+        if not await _require_guild_admin(interaction):
             return
         seconds = _parse_duration(duration) if duration else None
         if duration and seconds is None:
@@ -53,7 +53,7 @@ def register(bot: TranslateBot) -> None:
     @bot.tree.command(name="translatelock", description="Mod only. Always auto-translate a user, overriding /notme. Run again to unlock.")
     @app_commands.describe(user="The user to lock or unlock")
     async def translatelock_command(interaction: discord.Interaction, user: discord.Member):
-        if not await _require_guild(interaction) or not await _require_admin(interaction):
+        if not await _require_guild_admin(interaction):
             return
         guild_id = _guild_id(interaction)
         if bot.notme.set_locked(guild_id, user.id, False):
@@ -68,7 +68,7 @@ def register(bot: TranslateBot) -> None:
     @bot.tree.command(name="translateunmute", description="Mod only. Unmute a user's auto-translation.")
     @app_commands.describe(user="The user to unmute")
     async def translateunmute_command(interaction: discord.Interaction, user: discord.Member):
-        if not await _require_guild(interaction) or not await _require_admin(interaction):
+        if not await _require_guild_admin(interaction):
             return
         if bot.mute.unmute(_guild_id(interaction), user.id):
             text = f"✅ {user.mention}'s auto-translation is unmuted."
@@ -93,7 +93,7 @@ def register(bot: TranslateBot) -> None:
 
     @bot.tree.command(name="notmelist", description="Mod only. List who has opted out with /notme, is locked in, or is muted.")
     async def notmelist_command(interaction: discord.Interaction):
-        if not await _require_guild(interaction) or not await _require_admin(interaction):
+        if not await _require_guild_admin(interaction):
             return
         guild_id = _guild_id(interaction)
 

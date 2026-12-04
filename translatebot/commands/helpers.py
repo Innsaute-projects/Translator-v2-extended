@@ -41,6 +41,11 @@ async def _require_admin(interaction: discord.Interaction, action: str = "do thi
     return await _require(interaction, is_admin(interaction), f"Only the server owner or an administrator can {action}.")
 
 
+async def _require_guild_admin(interaction: discord.Interaction, action: str = "do this") -> bool:
+    """Mod-only server commands: in a server, and by its owner or an administrator (one denial at most)."""
+    return await _require_guild(interaction) and await _require_admin(interaction, action)
+
+
 async def _require_owner(interaction: discord.Interaction, action: str = "do this") -> bool:
     return await _require(interaction, is_owner(interaction), f"Only the bot owner can {action}.")
 
