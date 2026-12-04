@@ -15,3 +15,4 @@
 2026-12-04  Cleanup changes that alter behaviour or delete code (incl. unused functions) need the user's explicit approval first; silence does not approve them (user)
 2026-12-04  plan.md approved by the user (ran /dispatch) (user)
 2026-12-04  Pause after the batch-1 merge: report to the user and wait for their go-ahead before starting batch 2 (user)
+2026-12-05  Go-ahead for batch 2 (tasks 5–9); task 5 done by the orchestrator directly (mechanical) (user)
