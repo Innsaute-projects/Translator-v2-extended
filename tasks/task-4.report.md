@@ -6,8 +6,8 @@ Fakes subclass the real discord.py classes (Guild, TextChannel, Thread, Member, 
 display_name, guild.me/owner/get_channel_or_thread). Interactions are plain fakes that enforce Discord's response
 rules. A `FakeDiscord` world drives the bot only through public seams (handlers, the command tree, setup_hook, bot.keys, cfg).
 ## Built
-- `tests/fakes/discord_fakes.py`: fakes, `Sent` record, `http_error/forbidden/not_found`, Discord payload limits (400).
-- `tests/fakes/interactions.py`: FakeInteraction / response / followup (ephemeral as users see it after defer).
+- `tests/fakes/discord_fakes.py`: fakes, `Sent`, `http_error/forbidden/not_found`, Discord payload limits (400);
+  `interactions.py`: FakeInteraction / response / followup (ephemeral as users see it after a defer).
 - `tests/fakes/world.py`: FakeDiscord: builders, `standard()` world, `attach(bot)`, `start/stop` (setup_hook),
   `say/edit/delete/react`, `command/context_menu/autocomplete` (validates options, runs tree error handler), `until/settle`.
 - `tests/fakes/model.py`: FakeModel (aiohttp, 127.0.0.1 random port, scripted replies with status/Retry-After/body/delay,
