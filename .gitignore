@@ -1,0 +1,18 @@
+# secrets and live state (never commit)
+.env
+.env.*
+!.env.example
+data/
+api_keys.json
+*.json.tmp
+
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# tool scratch
+.check/
+.claude/worktrees/
+tasks/shots/
