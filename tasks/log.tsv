@@ -22,3 +22,4 @@
 2026-12-04 23:34:29	4	built	review fix 2: teardown test asserts pending-then-none, no task count; flow 23 PASS; commit 5330198
 2026-12-04 23:34:42	4	verify	NO CONCERNS
 2026-12-04 23:34:51	4	done	verify NO CONCERNS (round 3): teardown + settle fixed, task-count pin removed, seams accepted
+2026-12-04 23:35:10	orch	note	batch 1 merged at 219bf7e: check 29 PASS, seams 21 PASS, verbatim PASS, scope batch-1 UNCHANGED; paused for user before batch 2
