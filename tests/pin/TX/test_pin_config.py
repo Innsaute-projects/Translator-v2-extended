@@ -69,6 +69,8 @@ def test_number_nan_and_inf():
     value = _number(float, 0)("nan")
     assert value != value
     assert _number(float, positive=True)("inf") == float("inf")
+    value = _number(float, positive=True)("nan")  # nan <= 0 is False, so "positive" lets it through
+    assert value != value
     assert _error(_number(float, 0.0, 1.0), "inf") == "must be between 0.0 and 1.0"
 
 

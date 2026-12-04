@@ -208,6 +208,12 @@ def test_result_from_entry_label_truncated_to_16_chars():
     assert not result.skipped
 
 
+def test_result_from_entry_language_name_is_not_the_target_code():
+    # The model names the language instead of giving its code: not recognised as the target language.
+    result = _result_from_entry({"translation": "Hi!", "source_language": "English"}, "Hi", "en")
+    assert (result.translation, result.source_language, result.skipped) == ("Hi!", "English", False)
+
+
 def test_result_from_entry_skip_variants_return_original():
     for entry in (
         {"translation": "SKIP", "source_language": "fr", "note": "n"},
