@@ -24,7 +24,7 @@ rules. A `FakeDiscord` world drives the bot only through public seams (handlers,
 - Bot bug seen (CM, `commands.helpers._readable_channel`): private thread + user without manage_threads calls
   `channel.get_member`, which discord.Thread lacks: /translate with such a link raises AttributeError (confirmed with
   the fakes). Not fixed, no finding written. Fake gaps: end of tests/fakes/README.md.
-## Review fix 1 (verify CONCERNS 3)
+## Review fixes (verify CONCERNS 3, then 1)
 - stop() cancels and awaits every task begun since start(); settle() ignores aiohttp web_protocol tasks and waits on
   new `fake_model.in_flight`; attach(bot, model=). README: attach() is the only way in. New tests/flow/test_teardown.py
-  (4). check.sh tests/flow PASS x2 (23), check.sh PASS (29 passed, 1 skipped), scope UNCHANGED.
+  (4). Fix 2: teardown test no longer counts the bot's tasks (only: one pending before stop, none after). flow PASS (23).

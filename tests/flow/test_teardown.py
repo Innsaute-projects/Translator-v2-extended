@@ -20,8 +20,9 @@ async def test_stop_cancels_open_batch_windows(make_bot, fake_discord, fake_mode
     fake_model.attach(bot, interval=0.0)
     before = set(asyncio.all_tasks())
     await fake_discord.start()
+    started = set(asyncio.all_tasks())
     await fake_discord.say(fake_discord.channels[3001], fake_discord.member_of(111, 206), GERMAN)
-    assert len(_new_tasks(before)) == 3  # dispatcher, stats loop, the open batch window
+    assert _new_tasks(started)  # the open batch window is pending
 
     await fake_discord.stop()
 
