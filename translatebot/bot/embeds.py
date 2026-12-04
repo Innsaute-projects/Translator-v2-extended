@@ -13,6 +13,9 @@ def translation_embed(
     result: TranslationResult, original: str, target_language: str,
     message: Optional[discord.Message] = None, badge: str = "", footer: str = "",
 ) -> discord.Embed:
+    """The translation reply. With `message`, the author line shows `badge` and its author, and a Source link is
+    added; without it (typed text) the author line reads "Translate".
+    Description and fields are cut to Discord's limits."""
     embed = discord.Embed(
         description=_truncate(result.translation, 4096),
         color=discord.Color.blurple(),
@@ -36,6 +39,7 @@ def translation_embed(
 
 
 async def _followup(interaction: discord.Interaction, **kwargs: Any) -> bool:
+    """Send a private follow-up to an answered or deferred interaction. False (logged) if Discord refused it."""
     try:
         await interaction.followup.send(ephemeral=True, **kwargs)
         return True

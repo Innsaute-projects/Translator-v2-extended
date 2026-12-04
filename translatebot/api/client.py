@@ -30,6 +30,7 @@ class TranslationAPIClient:
         self._next_start = 0.0
 
     async def keys_changed(self) -> None:
+        """Wake callers waiting in acquire() after keys were added or removed."""
         async with self._changed:
             self._changed.notify_all()
 
@@ -46,6 +47,7 @@ class TranslationAPIClient:
                     continue
                 best = min(idle, key=ApiKey.ready_at)
                 now = time.monotonic()
+                # Give up rather than wait out a long cooldown, unless a busy key may free up sooner.
                 if best.cooldown_until - now > MAX_COOLDOWN_WAIT and len(idle) == len(usable):
                     return None
                 start = max(best.ready_at(), self._next_start)
@@ -86,6 +88,7 @@ class TranslationAPIClient:
                 error, key = exc, None
 
     async def _request(self, key: ApiKey, messages: List[Dict[str, str]], temperature: float) -> str:
+        """One call on the claimed `key`, which is always released. Failures are recorded on the key and re-raised."""
         payload, headers = self._request_body(key, messages, temperature)
         key.calls += 1
         try:
@@ -100,7 +103,9 @@ class TranslationAPIClient:
         return content
 
     @staticmethod
-    def _request_body(key: ApiKey, messages: List[Dict[str, str]], temperature: float) -> Tuple[Dict[str, Any], Dict[str, str]]:
+    def _request_body(
+        key: ApiKey, messages: List[Dict[str, str]], temperature: float,
+    ) -> Tuple[Dict[str, Any], Dict[str, str]]:
         """The JSON payload and the headers of a chat-completion call on `key`."""
         payload: Dict[str, Any] = {"model": key.model, "temperature": temperature, "messages": messages}
         if cfg.ENABLE_REASONING:
@@ -130,6 +135,8 @@ class TranslationAPIClient:
             raise APIError("unexpected response shape") from None
 
     async def _record_failure(self, key: ApiKey, exc: Exception) -> None:
+        """Cool the key down after a failure: 401/403 disables it, 429 backs off exponentially (alerting once at the
+        cap), anything else waits ERROR_COOLDOWN."""
         key.failures += 1
         key.last_error = "timed out" if isinstance(exc, asyncio.TimeoutError) else str(exc)[:200]
         status = getattr(exc, "status", None)

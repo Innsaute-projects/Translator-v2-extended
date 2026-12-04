@@ -25,6 +25,13 @@ from translatebot.bot.embeds import translation_embed, _followup
 
 
 class TranslateBot(commands.Bot):
+    """The Discord client, its stores, and the translation flow.
+
+    Auto-translation: on_message puts a foreign-language message in its channel's batch (_enqueue). When the batch
+    window closes, _flush posts cached translations and queues the rest. _dispatch_loop sends the queue, packed per
+    server, whenever an API key is free (_translate_queued), and _post_translations delivers the results.
+    """
+
     def __init__(self):
         intents = discord.Intents.default()
         intents.message_content = True
@@ -45,15 +52,20 @@ class TranslateBot(commands.Bot):
         self.cache = TranslationCache()
         self.revision = 0
 
+        # In-memory state of the commands (user id -> ...), lost on restart.
         self.ask_history: Dict[int, List[Dict[str, str]]] = {}
         self.password_cooldowns: Dict[int, float] = {}
         self.range_cooldowns: Dict[int, float] = {}
         self.range_queue_size = 0
 
+        # Translation pipeline: open batches per channel id, then one queue shared by all channels.
         self._batches: Dict[int, TranslationBatch] = {}
         self._queue: List[QueuedItem] = []
         self._queue_ready = asyncio.Event()
         self._background: Set[asyncio.Task] = set()
+        # Message ids the bot remembers (bounded): translated ones (so edits re-translate), reaction translations
+        # (-> config revision, so a second reaction doesn't repeat one), deleted ones (so late results are dropped),
+        # and the public posts of each message (-> [(channel id, post id)], deleted with the message).
         self._translated = BoundedDict(MAX_TRACKED_MESSAGES)
         self._reaction_translated = BoundedDict(MAX_TRACKED_MESSAGES)
         self._reaction_inflight: Set[int] = set()
@@ -73,15 +85,18 @@ class TranslateBot(commands.Bot):
             logger.warning("No API keys configured. Add one with /apikey add.")
 
     def _spawn(self, coroutine: Any) -> None:
+        """Run `coroutine` in the background, keeping a reference so the task is not garbage-collected mid-run."""
         task = asyncio.create_task(coroutine)
         self._background.add(task)
         task.add_done_callback(self._background.discard)
 
     def bump_revision(self) -> None:
+        """Mark every cached translation stale (called when a setting or glossary that shapes translations changes)."""
         self.revision += 1
         logger.info("Config revision bumped to %d (cached translations are now stale)", self.revision)
 
     async def notify_log_channel(self, text: str) -> None:
+        """Post an operator alert in LOG_CHANNEL_ID, if one is set and reachable; failures are ignored."""
         channel = self.get_channel(cfg.LOG_CHANNEL_ID) if cfg.LOG_CHANNEL_ID else None
         if not isinstance(channel, discord.abc.Messageable):
             return
@@ -94,10 +109,11 @@ class TranslateBot(commands.Bot):
     # --- lifecycle ---
 
     async def setup_hook(self):
+        """Before login: sync commands, start the dispatcher and the stats saver, close cleanly on SIGTERM."""
         await self._sync_commands()
         self._spawn(self._dispatch_loop())
         self._spawn(self._save_stats_loop())
-        try:
+        try:  # signal handlers are not available on every platform or loop (e.g. Windows)
             asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, lambda: self._spawn(self.close()))
         except (NotImplementedError, RuntimeError):
             pass
@@ -123,15 +139,18 @@ class TranslateBot(commands.Bot):
         logger.info("Synced %d slash commands.", len(synced))
 
     async def _save_stats_loop(self) -> None:
+        """Stats change on every translation, so they are saved every STATS_SAVE_INTERVAL seconds, not on each change."""
         while True:
             await asyncio.sleep(STATS_SAVE_INTERVAL)
             self.stats.save_if_dirty()
 
     async def close(self) -> None:
+        """Save unsaved stats, then disconnect."""
         self.stats.save_if_dirty()
         await super().close()
 
     async def on_ready(self):
+        """Log the active configuration once connected."""
         logger.info("Logged in as %s (id=%s)", self.user, self.user.id if self.user else "unknown")
         logger.info("Target language: %s | batch window: %ss | output mode: %s | force emoji: %s | API keys: %d | authorized guilds: %d",
                     cfg.TARGET_LANGUAGE, cfg.BATCH_WINDOW_SECONDS, cfg.OUTPUT_MODE,
@@ -141,6 +160,7 @@ class TranslateBot(commands.Bot):
             logger.warning("Could not find dedicated translations channel %s", cfg.TRANSLATIONS_CHANNEL_ID)
 
     async def on_guild_join(self, guild: discord.Guild):
+        """Tell the owner of a server that is not activated yet how to activate it."""
         logger.info("Joined new guild: %s (%s)", guild.name, guild.id)
         if self.auth.is_authorized(guild.id) or guild.owner is None:
             return
@@ -153,11 +173,14 @@ class TranslateBot(commands.Bot):
             logger.warning("Could not DM owner of guild %s", guild.id)
 
     async def on_guild_remove(self, guild: discord.Guild):
+        """A server that removes the bot loses its activation."""
         self.auth.revoke(guild.id)
 
     # --- auto-translation triggers ---
 
     def _auto_translate_applies(self, message: discord.Message) -> bool:
+        """A non-empty message by a human, in a watched channel of an activated server with auto-translation on,
+        from an author who is neither muted nor opted out (/notme)."""
         guild = message.guild
         if guild is None or message.author.bot or message.author.id in IGNORED_USER_IDS:
             return False
@@ -171,6 +194,7 @@ class TranslateBot(commands.Bot):
         )
 
     async def on_message(self, message: discord.Message):
+        """Queue a message for auto-translation if it applies and is in a foreign language."""
         if not self._auto_translate_applies(message):
             return
         language = detect_foreign_language(message.content)
@@ -178,6 +202,7 @@ class TranslateBot(commands.Bot):
             await self._enqueue(PendingMessage(message, language))
 
     async def on_message_edit(self, before: discord.Message, after: discord.Message):
+        """Re-translate an edited message, but only one that was translated before."""
         if before.content == after.content or after.id not in self._translated:
             return
         self.cache.invalidate(after.id)
@@ -220,6 +245,7 @@ class TranslateBot(commands.Bot):
                     pass
 
     async def on_raw_reaction_add(self, payload: discord.RawReactionActionEvent):
+        """FORCE_TRANSLATE_EMOJI translates the message publicly, once per message and config revision."""
         if not self._is_force_translate_reaction(payload):
             return
         channel = await self._reaction_channel(payload.channel_id)
@@ -294,6 +320,11 @@ class TranslateBot(commands.Bot):
     # --- batching: per-channel windows feed one shared queue ---
 
     async def _enqueue(self, pending: PendingMessage) -> None:
+        """Add a request to its channel's batch (merging a duplicate) and restart the batch window.
+
+        Each new message restarts the window, so a burst of messages goes in one call; a batch older than
+        MAX_BATCH_AGE_SECONDS is flushed at once so a busy channel still gets its translations.
+        """
         channel_id = pending.message.channel.id
         batch = self._batches.setdefault(channel_id, TranslationBatch())
         existing = next((p for p in batch.messages if p.message.id == pending.message.id), None)
@@ -318,7 +349,7 @@ class TranslateBot(commands.Bot):
     async def _flush_after(self, channel_id: int, delay: float) -> None:
         try:
             await asyncio.sleep(delay)
-        except asyncio.CancelledError:
+        except asyncio.CancelledError:  # the window was restarted by a newer message
             return
         await self._flush(channel_id)
 
@@ -380,7 +411,7 @@ class TranslateBot(commands.Bot):
                     await self._post_translations(dropped, [TranslationResult("", failed=True) for _ in dropped])
                 elif self._queue:
                     self._spawn(self._translate_queued(key, self._take_packed()))
-                    key = None
+                    key = None  # the task owns the claimed key now
             except Exception as exc:
                 logger.exception("Dispatcher error: %s", exc)
             if key is not None:
@@ -524,6 +555,7 @@ class TranslateBot(commands.Bot):
         return True
 
     async def _send_public(self, channel: Any, embed: discord.Embed) -> Optional[discord.Message]:
+        """Send the embed; on failure log it (a missing permission also goes to the log channel) and return None."""
         channel_id = getattr(channel, "id", "unknown")
         try:
             return await channel.send(embed=embed)
