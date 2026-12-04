@@ -96,20 +96,22 @@ def register(bot: TranslateBot) -> None:
         if not await _require_guild_admin(interaction):
             return
         guild_id = _guild_id(interaction)
-
-        def user_list(entries: List[Tuple[int, str]]) -> str:
-            lines = []
-            for uid, suffix in entries:
-                member = interaction.guild.get_member(uid)
-                lines.append((member.mention if member else f"`{uid}` (left server)") + suffix)
-            listing = "\n".join(lines) or "*(none)*"
-            return listing if len(listing) <= 1000 else listing[:1000] + f"\n…and {len(entries)} total"
-
         opted_out = [(uid, "") for uid in bot.notme.user_ids(guild_id)]
         locked = [(uid, "") for uid in bot.notme.locked_user_ids(guild_id)]
         muted = [(uid, f" (until <t:{int(expiry)}:R>)" if expiry else " (indefinitely)") for uid, expiry in bot.mute.active(guild_id)]
         embed = discord.Embed(title="/notme status", color=discord.Color.blurple())
-        embed.add_field(name=f"Opted out with /notme ({len(opted_out)})", value=user_list(opted_out), inline=False)
-        embed.add_field(name=f"Locked on by a mod ({len(locked)})", value=user_list(locked), inline=False)
-        embed.add_field(name=f"Muted by a mod ({len(muted)})", value=user_list(muted), inline=False)
+        embed.add_field(name=f"Opted out with /notme ({len(opted_out)})", value=_user_list(interaction.guild, opted_out), inline=False)
+        embed.add_field(name=f"Locked on by a mod ({len(locked)})", value=_user_list(interaction.guild, locked), inline=False)
+        embed.add_field(name=f"Muted by a mod ({len(muted)})", value=_user_list(interaction.guild, muted), inline=False)
         await interaction.response.send_message(embed=embed, ephemeral=True)
+
+
+def _user_list(guild: discord.Guild, entries: List[Tuple[int, str]]) -> str:
+    """One embed field of /notmelist: a mention (or the id, if not a member) plus suffix per user, capped near 1000 chars."""
+    lines = []
+    for uid, suffix in entries:
+        member = guild.get_member(uid)
+        lines.append((member.mention if member else f"`{uid}` (left server)") + suffix)
+    listing = "\n".join(lines) or "*(none)*"
+    # Embed field values are limited to 1024 characters.
+    return listing if len(listing) <= 1000 else listing[:1000] + f"\n…and {len(entries)} total"
