@@ -6,7 +6,7 @@ import json
 import os
 import signal
 import time
-from typing import Any, Dict, List, Optional, Sequence, Set
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 import discord
 from discord.ext import commands
@@ -198,14 +198,20 @@ class TranslateBot(commands.Bot):
         for message_id in message_ids:
             self._deleted.remember(message_id)
             self.cache.invalidate(message_id)
+        await self._notify_deleted(self._drop_pending(message_ids))
+        await self._delete_posts(message_ids)
 
+    def _drop_pending(self, message_ids: Set[int]) -> List[PendingMessage]:
+        """Remove these messages from the open batches and the queue; returns the removed requests."""
         dropped = [p for batch in self._batches.values() for p in batch.messages if p.message.id in message_ids]
         dropped += [p for p, _ in self._queue if p.message.id in message_ids]
         for batch in self._batches.values():
             batch.messages = [p for p in batch.messages if p.message.id not in message_ids]
         self._queue = [entry for entry in self._queue if entry[0].message.id not in message_ids]
-        await self._notify_deleted(dropped)
+        return dropped
 
+    async def _delete_posts(self, message_ids: Set[int]) -> None:
+        """Delete the public translations posted for these messages (posts already gone are ignored)."""
         for message_id in message_ids:
             for channel_id, post_id in self._posts.pop(message_id, []):
                 try:
@@ -214,19 +220,10 @@ class TranslateBot(commands.Bot):
                     pass
 
     async def on_raw_reaction_add(self, payload: discord.RawReactionActionEvent):
-        emoji = cfg.FORCE_TRANSLATE_EMOJI
-        if not emoji or payload.guild_id is None or _emoji_key(str(payload.emoji)) != _emoji_key(emoji):
+        if not self._is_force_translate_reaction(payload):
             return
-        if payload.member is None or payload.member.bot or not self.auth.is_authorized(payload.guild_id):
-            return
-
-        channel = self.get_channel(payload.channel_id)
+        channel = await self._reaction_channel(payload.channel_id)
         if channel is None:
-            try:
-                channel = await self.fetch_channel(payload.channel_id)
-            except discord.HTTPException:
-                return
-        if not isinstance(channel, discord.abc.Messageable) or not _channel_is_watched(channel):
             return
 
         message_id = payload.message_id
@@ -234,24 +231,47 @@ class TranslateBot(commands.Bot):
             return
         self._reaction_inflight.add(message_id)
         try:
-            try:
-                message = await channel.fetch_message(message_id)
-            except discord.HTTPException:
-                return
-            if message.author.bot or not message.content.strip():
-                return
-
-            revision, text = self.revision, message.content
-            result = await self.translate_message(message, cfg.TARGET_LANGUAGE)
-            if result.failed:
-                logger.warning("Reaction translation failed for message %s", message_id)
-                return
-            if not result.skipped:
-                pending = PendingMessage(message, forced=True, public=True, requested_by=payload.member.display_name)
-                await self._post_translations([(pending, TranslationItem(text))], [result])
-            self._reaction_translated.remember(message_id, revision)
+            await self._translate_reacted_message(channel, message_id, payload.member)
         finally:
             self._reaction_inflight.discard(message_id)
+
+    def _is_force_translate_reaction(self, payload: discord.RawReactionActionEvent) -> bool:
+        """FORCE_TRANSLATE_EMOJI, added by a human member of an activated server."""
+        emoji = cfg.FORCE_TRANSLATE_EMOJI
+        if not emoji or payload.guild_id is None or _emoji_key(str(payload.emoji)) != _emoji_key(emoji):
+            return False
+        return not (payload.member is None or payload.member.bot or not self.auth.is_authorized(payload.guild_id))
+
+    async def _reaction_channel(self, channel_id: int) -> Optional[Any]:
+        """The channel a reaction was added in, if it is watched and can be read; else None."""
+        channel = self.get_channel(channel_id)
+        if channel is None:
+            try:
+                channel = await self.fetch_channel(channel_id)
+            except discord.HTTPException:
+                return None
+        if not isinstance(channel, discord.abc.Messageable) or not _channel_is_watched(channel):
+            return None
+        return channel
+
+    async def _translate_reacted_message(self, channel: Any, message_id: int, member: discord.Member) -> None:
+        """Translate and post one reacted message. Remembered for this revision unless the translation failed."""
+        try:
+            message = await channel.fetch_message(message_id)
+        except discord.HTTPException:
+            return
+        if message.author.bot or not message.content.strip():
+            return
+
+        revision, text = self.revision, message.content
+        result = await self.translate_message(message, cfg.TARGET_LANGUAGE)
+        if result.failed:
+            logger.warning("Reaction translation failed for message %s", message_id)
+            return
+        if not result.skipped:
+            pending = PendingMessage(message, forced=True, public=True, requested_by=member.display_name)
+            await self._post_translations([(pending, TranslationItem(text))], [result])
+        self._reaction_translated.remember(message_id, revision)
 
     async def translate_message(self, message: discord.Message, target_language: str) -> TranslationResult:
         """Forced, cached translation of one message (used by reactions and /translate)."""
@@ -308,23 +328,7 @@ class TranslateBot(commands.Bot):
         if not batch or not batch.messages:
             return
         try:
-            revision = self.revision
-            cached_entries: List[QueuedItem] = []
-            cached_results = []
-            new_entries: List[QueuedItem] = []
-            for pending in sorted(batch.messages, key=lambda p: p.message.created_at):
-                cached = self.cache.get(pending.message, cfg.TARGET_LANGUAGE, revision)
-                if cached:
-                    self.stats.record_cache_hit(pending.message.guild.id)
-                    cached_entries.append((pending, TranslationItem(pending.message.content)))
-                    cached_results.append(cached)
-                    continue
-                queued = next((p for p, _ in self._queue if p.message.id == pending.message.id), None)
-                if queued and not pending.updated:
-                    queued.absorb(pending)
-                    continue
-                context = format_context(await gather_context(pending.message))
-                new_entries.append((pending, TranslationItem(pending.message.content, context)))
+            cached_entries, cached_results, new_entries = await self._sort_batch(batch.messages)
             live = [entry for entry in new_entries if entry[0].message.id not in self._deleted]
             if live:
                 self._queue.extend(live)
@@ -335,6 +339,30 @@ class TranslateBot(commands.Bot):
         except Exception as exc:
             logger.exception("Flush failed for channel %s: %s", channel_id, exc)
             await self._fail_all(batch.messages, f"⚠️ Translation batch failed in <#{channel_id}>: {type(exc).__name__}: {exc}")
+
+    async def _sort_batch(
+        self, pendings: List[PendingMessage],
+    ) -> Tuple[List[QueuedItem], List[TranslationResult], List[QueuedItem]]:
+        """Sort a batch, oldest message first, into cached translations (entries and their results) and new entries
+        (with context) still to translate. A message already queued absorbs its duplicate unless that was edited."""
+        revision = self.revision
+        cached_entries: List[QueuedItem] = []
+        cached_results = []
+        new_entries: List[QueuedItem] = []
+        for pending in sorted(pendings, key=lambda p: p.message.created_at):
+            cached = self.cache.get(pending.message, cfg.TARGET_LANGUAGE, revision)
+            if cached:
+                self.stats.record_cache_hit(pending.message.guild.id)
+                cached_entries.append((pending, TranslationItem(pending.message.content)))
+                cached_results.append(cached)
+                continue
+            queued = next((p for p, _ in self._queue if p.message.id == pending.message.id), None)
+            if queued and not pending.updated:
+                queued.absorb(pending)
+                continue
+            context = format_context(await gather_context(pending.message))
+            new_entries.append((pending, TranslationItem(pending.message.content, context)))
+        return cached_entries, cached_results, new_entries
 
     async def _dispatch_loop(self) -> None:
         """Whenever a key frees up, send everything queued so far (per guild, within budget) as one call."""
@@ -418,21 +446,30 @@ class TranslateBot(commands.Bot):
 
         The dedicated translations channel only serves its own server; other servers post in the source channel.
         """
-        dedicated = None
-        if cfg.OUTPUT_MODE == "dedicated_channel":
-            dedicated = self.get_channel(cfg.TRANSLATIONS_CHANNEL_ID)
-            if not isinstance(dedicated, discord.abc.Messageable) or getattr(dedicated, "guild", None) is None:
-                logger.error("Dedicated translations channel not found")
-                await self.notify_log_channel("⚠️ Dedicated translations channel is missing/unreachable.")
-                dedicated = None
+        dedicated = await self._dedicated_channel() if cfg.OUTPUT_MODE == "dedicated_channel" else None
         for (pending, item), result in zip(entries, results):
-            channel = pending.message.channel
-            if cfg.OUTPUT_MODE == "dedicated_channel":
-                if dedicated is None:
-                    channel = None
-                elif dedicated.guild.id == pending.message.guild.id:
-                    channel = dedicated
-            await self._deliver(channel, pending, result, item.text)
+            await self._deliver(self._output_channel(pending, dedicated), pending, result, item.text)
+
+    async def _dedicated_channel(self) -> Optional[Any]:
+        """The configured translations channel, or None (logged and reported to the log channel) if unusable."""
+        dedicated = self.get_channel(cfg.TRANSLATIONS_CHANNEL_ID)
+        if not isinstance(dedicated, discord.abc.Messageable) or getattr(dedicated, "guild", None) is None:
+            logger.error("Dedicated translations channel not found")
+            await self.notify_log_channel("⚠️ Dedicated translations channel is missing/unreachable.")
+            return None
+        return dedicated
+
+    @staticmethod
+    def _output_channel(pending: PendingMessage, dedicated: Optional[Any]) -> Optional[Any]:
+        """Where a public translation goes: the source channel or, in dedicated mode, the dedicated channel for its own
+        server. None (no public post) in dedicated mode without a usable channel."""
+        channel = pending.message.channel
+        if cfg.OUTPUT_MODE == "dedicated_channel":
+            if dedicated is None:
+                channel = None
+            elif dedicated.guild.id == pending.message.guild.id:
+                channel = dedicated
+        return channel
 
     async def _deliver(self, channel: Any, pending: PendingMessage, result: TranslationResult, text: str) -> None:
         """Post `result`, the translation of `text`. If the message was edited since, re-queue it once instead."""
@@ -454,6 +491,19 @@ class TranslateBot(commands.Bot):
                 await _followup(interaction, content=f"That message is already in {cfg.TARGET_LANGUAGE}.")
             return
 
+        embed = self._embed_for(pending, result, text)
+        delivered = False
+        if pending.posts_publicly and channel is not None:
+            delivered = await self._post_publicly(channel, message_id, embed)
+        for interaction in pending.interactions:
+            delivered = await _followup(interaction, embed=embed) or delivered
+        if delivered:
+            self._translated.remember(message_id)
+            self.stats.record_translation(pending.message.guild.id, result.source_language)
+
+    @staticmethod
+    def _embed_for(pending: PendingMessage, result: TranslationResult, text: str) -> discord.Embed:
+        """The translation embed, badged ✏️ for edited messages and 🔦 for forced ones."""
         badge = ("✏️ " if pending.updated else "") + ("🔦 " if pending.forced else "")
         if pending.updated:
             footer = "This message was edited after being translated."
@@ -461,19 +511,15 @@ class TranslateBot(commands.Bot):
             footer = f"Requested by {pending.requested_by} via {cfg.FORCE_TRANSLATE_EMOJI} reaction"
         else:
             footer = ""
-        embed = translation_embed(result, text, cfg.TARGET_LANGUAGE, pending.message, badge, footer)
+        return translation_embed(result, text, cfg.TARGET_LANGUAGE, pending.message, badge, footer)
 
-        delivered = False
-        if pending.posts_publicly and channel is not None:
-            post = await self._send_public(channel, embed)
-            if post is not None:
-                delivered = True
-                self._posts.remember(message_id, self._posts.get(message_id, []) + [(post.channel.id, post.id)])
-        for interaction in pending.interactions:
-            delivered = await _followup(interaction, embed=embed) or delivered
-        if delivered:
-            self._translated.remember(message_id)
-            self.stats.record_translation(pending.message.guild.id, result.source_language)
+    async def _post_publicly(self, channel: Any, message_id: int, embed: discord.Embed) -> bool:
+        """Post the embed in `channel` and remember the post, so deleting the message deletes it. True if posted."""
+        post = await self._send_public(channel, embed)
+        if post is None:
+            return False
+        self._posts.remember(message_id, self._posts.get(message_id, []) + [(post.channel.id, post.id)])
+        return True
 
     async def _send_public(self, channel: Any, embed: discord.Embed) -> Optional[discord.Message]:
         channel_id = getattr(channel, "id", "unknown")

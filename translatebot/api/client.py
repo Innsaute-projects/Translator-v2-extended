@@ -3,7 +3,7 @@
 import asyncio
 import json
 import time
-from typing import Any, Awaitable, Callable, Collection, Dict, List, Optional, Set
+from typing import Any, Awaitable, Callable, Collection, Dict, List, Optional, Set, Tuple
 
 import aiohttp
 
@@ -38,10 +38,10 @@ class TranslationAPIClient:
         async with self._changed:
             while True:
                 usable = [k for k in self.keys.keys if not k.disabled_reason and k.name not in tried]
+                if not usable:
+                    return None
                 idle = [k for k in usable if not k.busy]
                 if not idle:
-                    if not usable:
-                        return None
                     await self._changed.wait()
                     continue
                 best = min(idle, key=ApiKey.ready_at)
@@ -50,14 +50,18 @@ class TranslationAPIClient:
                     return None
                 start = max(best.ready_at(), self._next_start)
                 if start > now:
-                    try:
-                        await asyncio.wait_for(self._changed.wait(), timeout=start - now)
-                    except asyncio.TimeoutError:
-                        pass
+                    await self._wait_for_change(timeout=start - now)
                     continue
                 best.busy = True
                 self._next_start = now + cfg.API_CALL_INTERVAL_SECONDS
                 return best
+
+    async def _wait_for_change(self, timeout: float) -> None:
+        """Inside `async with self._changed`: wait until the keys change or `timeout` seconds pass."""
+        try:
+            await asyncio.wait_for(self._changed.wait(), timeout=timeout)
+        except asyncio.TimeoutError:
+            pass
 
     async def release(self, key: ApiKey, used: bool = True) -> None:
         """Free a claimed key. A key that never made its call keeps its previous `finished_at`."""
@@ -82,26 +86,11 @@ class TranslationAPIClient:
                 error, key = exc, None
 
     async def _request(self, key: ApiKey, messages: List[Dict[str, str]], temperature: float) -> str:
-        payload: Dict[str, Any] = {"model": key.model, "temperature": temperature, "messages": messages}
-        if cfg.ENABLE_REASONING:
-            payload["reasoning"] = {"effort": cfg.REASONING_EFFORT, "exclude": True}
-        headers = {"Content-Type": "application/json"}
-        if key.api_key:
-            headers["Authorization"] = f"Bearer {key.api_key}"
-
+        payload, headers = self._request_body(key, messages, temperature)
         key.calls += 1
         try:
-            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=90)) as session:
-                async with session.post(key.url, json=payload, headers=headers) as response:
-                    if response.status != 200:
-                        logger.warning("API key %s got HTTP %s: %s", key.name, response.status, (await response.text())[:300])
-                        raise APIError(f"HTTP {response.status}", response.status, _retry_after(response.headers))
-                    data = await response.json(content_type=None)
-            try:
-                content = str(data["choices"][0]["message"]["content"] or "")
-            except (KeyError, IndexError, TypeError):
-                logger.warning("API key %s returned an unexpected response: %s", key.name, str(data)[:300])
-                raise APIError("unexpected response shape") from None
+            data = await self._post(key, payload, headers)
+            content = self._message_content(key, data)
         except Exception as exc:
             await self._record_failure(key, exc)
             raise
@@ -109,6 +98,36 @@ class TranslationAPIClient:
             await self.release(key)
         key.strikes, key.alerted = 0, False
         return content
+
+    @staticmethod
+    def _request_body(key: ApiKey, messages: List[Dict[str, str]], temperature: float) -> Tuple[Dict[str, Any], Dict[str, str]]:
+        """The JSON payload and the headers of a chat-completion call on `key`."""
+        payload: Dict[str, Any] = {"model": key.model, "temperature": temperature, "messages": messages}
+        if cfg.ENABLE_REASONING:
+            payload["reasoning"] = {"effort": cfg.REASONING_EFFORT, "exclude": True}
+        headers = {"Content-Type": "application/json"}
+        if key.api_key:
+            headers["Authorization"] = f"Bearer {key.api_key}"
+        return payload, headers
+
+    @staticmethod
+    async def _post(key: ApiKey, payload: Dict[str, Any], headers: Dict[str, str]) -> Any:
+        """POST to the key's endpoint and return the decoded JSON body; any status but 200 raises APIError."""
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=90)) as session:
+            async with session.post(key.url, json=payload, headers=headers) as response:
+                if response.status != 200:
+                    logger.warning("API key %s got HTTP %s: %s", key.name, response.status, (await response.text())[:300])
+                    raise APIError(f"HTTP {response.status}", response.status, _retry_after(response.headers))
+                return await response.json(content_type=None)
+
+    @staticmethod
+    def _message_content(key: ApiKey, data: Any) -> str:
+        """The reply text in an OpenAI-style response (None counts as empty); any other shape raises APIError."""
+        try:
+            return str(data["choices"][0]["message"]["content"] or "")
+        except (KeyError, IndexError, TypeError):
+            logger.warning("API key %s returned an unexpected response: %s", key.name, str(data)[:300])
+            raise APIError("unexpected response shape") from None
 
     async def _record_failure(self, key: ApiKey, exc: Exception) -> None:
         key.failures += 1
@@ -188,14 +207,7 @@ class TranslationAPIClient:
         """Plain-text chat completion for /ask, keeping as much recent history as fits."""
         prompt = _truncate(prompt, MAX_INPUT_CHARS)
         budget = max(500, cfg.MAX_CONTEXT_TOKENS * CHARS_PER_TOKEN - len(system_prompt) - len(prompt))
-        kept: List[Dict[str, str]] = []
-        used = 0
-        for turn in reversed(history):
-            used += len(turn["content"])
-            if used > budget:
-                break
-            kept.insert(0, turn)
-
+        kept = self._recent_turns(history, budget)
         try:
             content = await self.complete(
                 [{"role": "system", "content": system_prompt}, *kept, {"role": "user", "content": prompt}],
@@ -208,3 +220,15 @@ class TranslationAPIClient:
             _log_request_failure(exc)
             return f"⚠️ Request failed: {exc}"
         return content.strip() or "⚠️ Empty response from the model."
+
+    @staticmethod
+    def _recent_turns(history: List[Dict[str, str]], budget: int) -> List[Dict[str, str]]:
+        """The longest run of most recent turns whose contents fit in `budget` characters, oldest first."""
+        kept: List[Dict[str, str]] = []
+        used = 0
+        for turn in reversed(history):
+            used += len(turn["content"])
+            if used > budget:
+                break
+            kept.insert(0, turn)
+        return kept
