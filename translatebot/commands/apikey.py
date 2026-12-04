@@ -14,6 +14,7 @@ from translatebot.config import cfg
 
 
 def register(bot: TranslateBot) -> None:
+    """Add the /apikey group (add, list, remove) to bot.tree."""
     # --- /apikey ---
 
     apikey_group = app_commands.Group(

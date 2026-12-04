@@ -14,6 +14,7 @@ from translatebot.text import _truncate
 
 
 def register(bot: TranslateBot) -> None:
+    """Add /ask and its owner utilities (/asksystem, /askreset, /askallow, /askaccess) to bot.tree."""
     # --- /ask ---
 
     @bot.tree.command(name="ask", description="Ask the AI anything (owner, plus anyone the owner has allowed).")

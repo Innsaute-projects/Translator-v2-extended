@@ -24,6 +24,7 @@ from translatebot.config import (
 
 
 def register(bot: TranslateBot) -> None:
+    """Add the command error handler, /password, /status and /config to bot.tree."""
     @bot.tree.error
     async def on_app_command_error(interaction: discord.Interaction, error: app_commands.AppCommandError):
         """Answer every failed command, so nobody is left with "did not respond" or a stuck "thinking…"."""
@@ -53,6 +54,8 @@ def register(bot: TranslateBot) -> None:
                 f"⏱️ Please wait {PASSWORD_ATTEMPT_COOLDOWN}s between attempts.", ephemeral=True
             )
             return
+        # Recorded before the password is checked, so every attempt (right or wrong) waits out the cooldown:
+        # this throttles guessing.
         bot.password_cooldowns[interaction.user.id] = now
 
         if not hmac.compare_digest(password.encode("utf-8"), MASTER_PASSWORD.encode("utf-8")):
@@ -96,6 +99,7 @@ def register(bot: TranslateBot) -> None:
         previous = getattr(cfg, setting.key)
         try:
             setattr(cfg, setting.key, setting.parse(value))
+            # A value can be valid alone but break a rule between settings; then the old value is restored.
             problems = config_problems()
             if problems:
                 raise ValueError("; ".join(problems))
@@ -107,6 +111,7 @@ def register(bot: TranslateBot) -> None:
         if setting.invalidates_cache:
             bot.bump_revision()
         try:
+            # The .env keeps the value as typed; it is parsed again on the next start.
             ENV_FILE.touch(exist_ok=True)
             set_key(str(ENV_FILE), setting.key, value.strip())
         except Exception as exc:

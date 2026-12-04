@@ -11,6 +11,7 @@ from translatebot.text import _parse_duration
 
 
 def register(bot: TranslateBot) -> None:
+    """Add the auto-translate, mute, lock and /notme commands to bot.tree."""
     # --- moderation ---
 
     @bot.tree.command(name="autotranslate", description="Mod only. Toggle auto-translation for the whole server or a specific channel.")

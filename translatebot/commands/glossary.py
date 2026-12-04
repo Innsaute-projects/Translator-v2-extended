@@ -8,6 +8,7 @@ from translatebot.commands.helpers import _guild_id, _require_guild, _require_gu
 
 
 def register(bot: TranslateBot) -> None:
+    """Add the glossary commands and /stats to bot.tree."""
     @bot.tree.command(name="glossaryadd", description="Mod only. Add a term the translator should never translate.")
     @app_commands.describe(term="The word/name to leave untouched")
     async def glossaryadd_command(interaction: discord.Interaction, term: str):

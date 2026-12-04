@@ -25,6 +25,7 @@ from translatebot.text import _channel_is_watched, _chunk_lines, _normalize_lang
 
 
 def register(bot: TranslateBot) -> None:
+    """Add the Translate context menu, /translate, /translateto and /translaterange to bot.tree."""
     # --- on-demand translation ---
 
     @bot.tree.context_menu(name="Translate")
@@ -46,6 +47,7 @@ def register(bot: TranslateBot) -> None:
             bot.stats.record_cache_hit(_guild_id(interaction))
             await _followup(interaction, embed=translation_embed(cached, message.content, cfg.TARGET_LANGUAGE, message, "🔦 "))
             return
+        # Not cached: the dispatcher translates it with the next batch and answers this interaction then.
         await bot._enqueue(PendingMessage(message, forced=True, interactions=[interaction]))
 
     @bot.tree.command(name="translate", description="Force-translate one message or typed text (ephemeral). Optionally ask a question about it.")
@@ -87,6 +89,8 @@ def register(bot: TranslateBot) -> None:
             )
             return
 
+        # Charge the cooldown and take a queue slot before the slow work, so parallel calls can't slip past either
+        # check; the cooldown is refunded when nothing was translated (bad input or API failure).
         bot.range_cooldowns[user_id] = now
         bot.range_queue_size += 1
         refund = True

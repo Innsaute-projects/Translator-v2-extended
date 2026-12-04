@@ -8,6 +8,7 @@ from translatebot.config import TOKEN, load_config, logger
 
 
 def main() -> None:
+    """Start the bot; exit with status 1 after logging each problem if the configuration is invalid."""
     errors = load_config()
     if errors:
         for error in errors:
