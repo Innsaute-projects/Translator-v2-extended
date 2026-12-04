@@ -1,7 +1,7 @@
 """TEMPORARY: the original main.py minus its config section, which now lives in translatebot.config.
 
-Kickoff scaffold. Stub modules re-export from here until tasks 1 and 2 move the real code into them;
-task 4 deletes this file. Nobody edits it.
+Kickoff scaffold. Stub modules re-export from here until tasks 1, 2 and 3 move the real code into them;
+task 5 deletes this file. Nobody edits it.
 """
 import asyncio
 import hashlib

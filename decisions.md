@@ -9,3 +9,7 @@
 2026-12-04  The user has no bug list: the plan includes area bug hunts producing findings for /wave (user)
 2026-12-04  Goal: the bot must work in multiple servers (guilds) with independent settings; design spike first, built after approval (user)
 2026-12-04  Recommended order after hunts: wave 1 fixes crash/data-loss/security first; multi-server findings fold into the multi-server work (orchestrator; open to change)
+2026-12-04  Plan review (Opus) fixes applied: verbatim check for the split, per-test env file, importlib test mode, findings format extended, approval archiving (user)
+2026-12-04  The "No workarounds" rule in CLAUDE.md stays word for word; two clarifying lines added (who may change behaviour; never import translatebot outside the test scripts) (user)
+2026-12-04  A cleanup phase (readability, dead code, needless complexity) runs after the split and before the bug hunts; behaviour-preserving by default (user)
+2026-12-04  Cleanup changes that alter behaviour or delete code (incl. unused functions) need the user's explicit approval first; silence does not approve them (user)

@@ -37,7 +37,7 @@ def prepare(tree: Path, scratch: Path) -> dict:
 
 def run_side(tree: Path, scratch: Path, out: Path) -> dict:
     env = prepare(tree, scratch)
-    proc = subprocess.run([sys.executable, "-I", str(TESTS / "diff" / "side.py"), str(tree), str(TESTS), str(out)],
+    proc = subprocess.run([sys.executable, "-s", "-P", str(TESTS / "diff" / "side.py"), str(tree), str(TESTS), str(out)],
                           cwd=scratch, env=env, capture_output=True, text=True, timeout=600)
     if proc.returncode != 0 or not out.exists():
         return {"harness:side": f"side crashed (exit {proc.returncode}):\n{proc.stderr[-4000:]}"}

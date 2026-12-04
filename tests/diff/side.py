@@ -1,4 +1,4 @@
-"""One side of check-scope. Run in a fresh interpreter: python -I side.py <tree root> <tests dir> <out.json>
+"""One side of check-scope. Run in a fresh interpreter: python -s -P side.py <tree root> <tests dir> <out.json>
 
 Loads the bot from <tree root> (either the single-file original, main.py, or the translatebot/ package with its
 tests/seams/module_map.json), runs every probe in <tests dir>/diff/probes_*.py and writes {area: repr} as JSON.
@@ -9,7 +9,6 @@ import importlib
 import importlib.util
 import json
 import sys
-import traceback
 from pathlib import Path
 
 tree, tests_dir, out_path = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
@@ -51,10 +50,11 @@ for probe_file in sorted((tests_dir / "diff").glob("probes_*.py")):
             value = probe(ns)
         except Exception as exc:  # a raised error is a behaviour too
             value = f"RAISES {type(exc).__name__}: {exc}"
-        if area.endswith("/*") and isinstance(value, dict):
-            for sub, sub_value in value.items():
-                results[area[:-1] + str(sub)] = repr(sub_value)
-        else:
-            results[area] = repr(value)
+        expanded = ({area[:-1] + str(sub): v for sub, v in value.items()}
+                    if area.endswith("/*") and isinstance(value, dict) else {area: value})
+        for key, item in expanded.items():
+            if key in results:
+                raise SystemExit(f"duplicate probe area {key!r} (in {probe_file.name}); suffix hunter areas, e.g. '[tx]'")
+            results[key] = repr(item)
 results["harness:load_config"] = repr(errors)
 out_path.write_text(json.dumps(results, indent=1, sort_keys=True, ensure_ascii=False), encoding="utf-8")

@@ -4,8 +4,13 @@ Runs before any translatebot import, so the bot never sees the developer's real 
 - every config environment variable is removed from os.environ;
 - TRANSLATOR_ENV_FILE points at a temp copy of fixtures/env.test (the /config command writes to it);
 - TRANSLATOR_DATA_DIR points at a session temp copy of fixtures/data.
-Per-test isolation: use the `data_dir` fixture, which copies fixtures/data to tmp_path and points
-translatebot.config.DATA_DIR at it (stores read config.DATA_DIR when they are constructed).
+Per-test isolation:
+- every test gets its own copy of fixtures/env.test as ENV_FILE (autouse), so /config writes never leak;
+- `data_dir` copies fixtures/data to tmp_path and points translatebot.config.DATA_DIR at it
+  (stores read config.DATA_DIR when they are constructed);
+- `set_constant(name, value)` patches a module-level constant in every translatebot module holding a copy
+  (modules import constants by value, e.g. OWNER_USER_ID, RANGE_QUEUE_MAX).
+Fixtures from task 4 (tests/fakes/fixtures.py) are loaded here so every test folder can use them.
 """
 import os
 import shutil
@@ -43,9 +48,18 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))  # so tests can `import fakes`, `import helpers`
 
 from translatebot import config  # noqa: E402
+from fakes.fixtures import *  # noqa: E402,F401,F403  (task 4's shared fixtures, e.g. fake_model)
 
 _errors = config.load_config()
 assert not _errors, f"fixture config does not load: {_errors}"
+
+# Import the whole package now, so set_constant / the per-test ENV_FILE reach every module's copy.
+import importlib  # noqa: E402
+import pkgutil  # noqa: E402
+import translatebot  # noqa: E402
+
+for _info in pkgutil.walk_packages(translatebot.__path__, "translatebot."):
+    importlib.import_module(_info.name)
 
 
 def pytest_sessionfinish(session, exitstatus):
@@ -59,6 +73,30 @@ def _fresh_cfg():
     yield
     vars(config.cfg).clear()
     vars(config.cfg).update(saved)
+
+
+def _patch_everywhere(monkeypatch, name, value):
+    patched = 0
+    for module_name, module in list(sys.modules.items()):
+        if module_name.startswith("translatebot") and module is not None and name in vars(module):
+            monkeypatch.setattr(module, name, value)
+            patched += 1
+    if not patched:
+        raise AttributeError(f"no translatebot module defines {name}")
+
+
+@pytest.fixture
+def set_constant(monkeypatch):
+    """set_constant("RANGE_QUEUE_MAX", 1): patch the constant in every loaded translatebot module, undone after the test."""
+    return lambda name, value: _patch_everywhere(monkeypatch, name, value)
+
+
+@pytest.fixture(autouse=True)
+def _private_env_file(tmp_path, monkeypatch):
+    target = tmp_path / "env.test"
+    shutil.copy(FIXTURES / "env.test", target)
+    _patch_everywhere(monkeypatch, "ENV_FILE", target)
+    return target
 
 
 @pytest.fixture

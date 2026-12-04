@@ -7,7 +7,7 @@ from pyflakes.api import checkPath
 from pyflakes.reporter import Reporter
 
 ROOT = Path(__file__).resolve().parent.parent
-SKIP = {"translatebot/_legacy.py"}  # temporary kickoff module; task 4 deletes it
+SKIP = {"translatebot/_legacy.py"}  # temporary kickoff module; task 5 deletes it
 
 
 def test_pyflakes_clean():

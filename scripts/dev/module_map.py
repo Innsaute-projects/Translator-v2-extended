@@ -44,10 +44,11 @@ def names(node):
     return []
 
 
-tree = ast.parse(open(sys.argv[1], encoding="utf-8").read())
-out = {}
-for node in tree.body:
-    start = node.decorator_list[0].lineno if getattr(node, "decorator_list", None) else node.lineno
-    for name in names(node):
-        out.setdefault(module_for(start), []).append(name)
-print(json.dumps(out, indent=1))
+if __name__ == "__main__":
+    tree = ast.parse(open(sys.argv[1], encoding="utf-8").read())
+    out = {}
+    for node in tree.body:
+        start = node.decorator_list[0].lineno if getattr(node, "decorator_list", None) else node.lineno
+        for name in names(node):
+            out.setdefault(module_for(start), []).append(name)
+    print(json.dumps(out, indent=1))

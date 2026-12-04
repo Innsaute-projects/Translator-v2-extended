@@ -22,7 +22,7 @@ COMMAND_NAMES = {
 
 def _all_modules():
     for info in pkgutil.walk_packages(translatebot.__path__, "translatebot."):
-        if info.name != "translatebot._legacy":
+        if not info.name.endswith("._legacy"):  # the temporary kickoff module (task 5 deletes it)
             yield importlib.import_module(info.name)
 
 
@@ -32,6 +32,12 @@ def test_module_map(module):
     mod = importlib.import_module(module)
     missing = [name for name in MAP[module] if not hasattr(mod, name)]
     assert not missing, f"{module} lacks {missing}"
+    if "STUB (kickoff)" in (inspect.getdoc(mod) or ""):
+        return  # still re-exporting from _legacy; identity is checked once the real code lands
+    elsewhere = [f"{name} (defined in {getattr(mod, name).__module__})" for name in MAP[module]
+                 if (inspect.isfunction(getattr(mod, name)) or inspect.isclass(getattr(mod, name)))
+                 and getattr(mod, name).__module__ != module]
+    assert not elsewhere, f"{module} re-exports instead of defining: {elsewhere}"
 
 
 def test_single_config_objects():
@@ -64,7 +70,7 @@ def test_entrypoint_and_registration(make_bot):
 
 
 def test_bot_store_attributes(make_bot):
-    """Contract: the attribute names on TranslateBot that commands (task 2) use for shared state."""
+    """Contract: the attribute names on TranslateBot that commands (task 3) use for shared state."""
     bot = make_bot()
     for name in ("keys", "api", "auth", "auto_translate", "glossary", "notme", "mute", "stats", "ask_config",
                  "command_sync", "cache", "revision", "ask_history", "password_cooldowns", "range_cooldowns",
