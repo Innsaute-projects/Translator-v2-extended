@@ -1,10 +1,10 @@
 # HANDOFF (orchestrator state; overwritten, not appended)
-**Where:** branch `restructure`. Batch 2 running; task 5 done (27685cb). Base for tasks 6–9 = the commit that adds this HANDOFF (see log note).
-**In flight:** tasks 6 (TX, sonnet), 7 (ST, sonnet), 8 (BT, opus), 9 (CM, opus), task-owners in worktrees (paths in their `launched` log lines).
+**Where:** branch `restructure`, batch 2 base 6d87539. Task 5 done (27685cb). Tasks 6–9: preserving work built + verified NO CONCERNS; not merged.
+**In flight:** none running. Worktrees (owners resumable by SendMessage): 6 agent-ab9ce1bab6dc157fb, 7 agent-a6d89b3be7a340334, 8 agent-a8f0623e5eb0f6a35, 9 agent-a26aeac10a5dbda7d.
 **Open:**
-- Collect every CL proposal from 6–9 and put them to the user in ONE message; silence approves none.
-- Batch-1 worktrees removed (user OK).
-- Bugs noted for hunts (tasks/findings/split-notes-kickoff.md): private-thread get_member crash (CM); close() leaves batches undrained (BT); Indonesian→tl (TX); 39-char stats label (ST); _text unused (TX).
-**Next:** wait for `built`/`question` lines; verify each (sonnet for 6/7, opus for 8/9); relay proposals; merge 6→9; ask to move `baseline`.
-**Read first:** plan.md (Tasks 6–9, Cleanup proposals), decisions.md, tasks/log.tsv, tasks/findings/split-notes-*.md, tests/fakes/README.md.
+- Waiting on the user: answers to 27 proposals (tasks/proposals/cleanup-{TX,ST,BT,CM}.md in each worktree). Recommended: approve TX-1,2,3, BT-9, ST-4,5, BT-5 (10 min); defer BT-4, TX-7; reject ST-3 optional tidy; suspected bugs → hunts. Silence approves none.
+- If approved, TX-2 + BT-9 (module-map moves, cross-area) are applied by the orchestrator after the merge.
+- Merge items: add task 6 names (_SECONDS_PER_UNIT, _entries_by_id) and task 9's 12 helpers (task-9.report.md) to module_map.json. Task 9 contains cherry-pick of 9babb77 (fakes).
+**Next:** relay answers to owners → they apply approved CLs (one commit each) → re-verify → merge 6→9 → ask user to move `baseline`.
+**Read first:** plan.md (Tasks 6–9, Cleanup proposals), decisions.md, tasks/log.tsv, task-{6..9}.verify.txt.
 **Notes:** never start the bot (.env has a live token). Host RAM ~2.8 GB free.

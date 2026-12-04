@@ -25,3 +25,33 @@
 2026-12-04 23:35:10	orch	note	batch 1 merged at 219bf7e: check 29 PASS, seams 21 PASS, verbatim PASS, scope batch-1 UNCHANGED; paused for user before batch 2
 2026-12-05 01:36:01	5	launched	orchestrator does it directly (mechanical, run-loop 'small changes')
 2026-12-05 01:36:10	5	done	_legacy.py deleted, SKIP=set(), stale _legacy branches removed from seams/find-unused; check 29 PASS, seams 21 PASS, scope task-5 UNCHANGED; mechanical, no verifier
+2026-12-05 01:36:19	orch	note	batch 2 (tasks 6-9) base 6d87539; config.py ownership passes to task 6
+2026-12-05 01:36:33	7	launched	worktree /home/innsaute/translator/.claude/worktrees/agent-a6d89b3be7a340334, branch worktree-agent-a6d89b3be7a340334
+2026-12-05 01:36:34	6	launched	worktree /home/innsaute/translator/.claude/worktrees/agent-ab9ce1bab6dc157fb, branch worktree-agent-ab9ce1bab6dc157fb
+2026-12-05 01:36:36	8	launched	worktree /home/innsaute/translator/.claude/worktrees/agent-a8f0623e5eb0f6a35, branch worktree-agent-a8f0623e5eb0f6a35
+2026-12-05 01:36:36	9	launched	worktree /home/innsaute/translator/.claude/worktrees/agent-a26aeac10a5dbda7d, branch worktree-agent-a26aeac10a5dbda7d
+2026-12-05 01:40:41	6	note	pin commit done: 204 tests pass, probes UNCHANGED vs baseline
+2026-12-05 01:41:15	9	note	fake gaps (tests/fakes, task 4): FakeThread has no get_member (helpers._readable_channel private-thread path raises AttributeError); FakeDiscord.command(name, ...) cannot pass an option called 'name' (/apikey remove name=) - probes call find_command/_validated/_invoke instead
+2026-12-05 01:41:49	9	parked	6b131e8314233de2 waiting on pin-test builders 9.1-9.5
+2026-12-05 01:42:55	6	note	cleanup commits done (docs, helpers); writing proposals
+2026-12-05 01:43:26	7	question	cleanup-ST proposals CL-ST-1..5 await approval (1 corrupt-file backup, 2 per-entry api key load, 3 old stats labels (optional), 4 copy by_language in StatsStore.get, 5 empty notme lock entries); no delete-unused
+2026-12-05 01:43:26	7	built	pins + 3 cleanup commits + proposals; check PASS, scope UNCHANGED
+2026-12-05 01:43:48	7	verify	NO CONCERNS
+2026-12-05 01:43:54	7	verify	NO CONCERNS (preserving work 6d87539..01ae1c6)
+2026-12-05 01:43:54	orch	note	task 7 preserving work verified; done after CL-ST-1..5 answered and applied
+2026-12-05 01:44:18	9	question	tests/fakes/world.py FakeDiscord.command(name, interaction, ...) cannot take an option called 'name' (/apikey add/remove): proposal make 'name, interaction' positional-only (def command(self, name, interaction, /, *, reraise=True, **options)); 6 CM pin tests wait on it
+2026-12-05 01:44:18	9	note	correction to earlier note: FakeThread.get_member is not a fake gap - discord.py 2.7.1 discord.Thread has no get_member, so helpers._readable_channel raises AttributeError for private threads (recorded as suspected-bug CL-CM-5)
+2026-12-05 01:44:29	orch	note	task 9 question answered: option (a), FakeDiscord.command positional-only (commit 9babb77); task 9 cherry-picks it
+2026-12-05 01:44:36	6	question	cleanup-TX proposals CL-TX-1..8 await approval (1 delete _text; 2 move parsing constants cross-area; 3 _flag strict; 4 _number reject nan/inf; 5 _retry_after inf/cap; 6 language names; 7 import-time env crash; 8 Indonesian->tl no change)
+2026-12-05 01:44:36	6	built	pin + cleanup done, proposals written, check PASS, scope UNCHANGED
+2026-12-05 01:45:00	6	verify	NO CONCERNS
+2026-12-05 01:45:04	6	verify	NO CONCERNS (preserving work 6d87539..2ef1f4c)
+2026-12-05 01:45:04	orch	note	task 6 preserving work verified; new names _SECONDS_PER_UNIT, _entries_by_id go to module map at merge; done after CL-TX-1..8 answered
+2026-12-05 01:48:18	9	question	open proposals CL-CM-1, CL-CM-2, CL-CM-3, CL-CM-4, CL-CM-5 (all suspected-bug) in tasks/proposals/cleanup-CM.md; behaviour-preserving work done
+2026-12-05 01:48:18	9	built	pins + 4 cleanup commits; check PASS, scope UNCHANGED; report tasks/task-9.report.md
+2026-12-05 01:49:08	9	verify	NO CONCERNS
+2026-12-05 01:49:15	orch	note	task 9 preserving work verified; 12 new helper names (task-9.report.md) go to module map at merge; done after CL-CM-1..5 answered
+2026-12-05 01:51:12	8	question	open cleanup proposals CL-BT-1..9 in tasks/proposals/cleanup-BT.md (suspected bugs 1,2,3,6,7,8 for the hunt; behaviour changes 4,5; contract/cross-area 9)
+2026-12-05 01:51:12	8	built	pins + 3 behaviour-preserving commits; check PASS, scope UNCHANGED; report tasks/task-8.report.md
+2026-12-05 01:51:38	orch	note	all 27 cleanup proposals (TX 8, ST 5, BT 9, CM 5) put to the user in one message; task 8 verify running
+2026-12-05 01:52:14	8	verify	NO CONCERNS

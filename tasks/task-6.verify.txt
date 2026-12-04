@@ -1,0 +1,3 @@
+NO CONCERNS
+Reviewed 6d87539..2ef1f4c
+Looked beyond their own case at: text._emoji_key (original literal confirmed as U+FE0F, same string as "️"), api/parsing._entries_by_id (same single-item/single-entry condition and same id-drop rules as the inlined code), text.detect_foreign_language (split condition, same order), text._parse_duration (new module constant). Docs-only edits to config/prompts leave constants and prompt text untouched. The worktree is clean, no frozen snapshot or old test changed, and the new top-level names _SECONDS_PER_UNIT and _entries_by_id are not in the module map (the report says no seam test breaks).
