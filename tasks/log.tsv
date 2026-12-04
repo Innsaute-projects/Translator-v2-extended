@@ -1,2 +1,24 @@
 2026-12-04 22:44:50	orch	note	kickoff scaffold written
 2026-12-04 23:14:53	orch	note	batch 1 (tasks 1-4) base 4ee549a
+2026-12-04 23:15:05	orch	note	batch 1 base corrected to 2128c64 (HANDOFF commit on top of 4ee549a; no code change)
+2026-12-04 23:15:22	1	launched	worktree /home/innsaute/translator/.claude/worktrees/agent-a410df35f6e2f3e9f
+2026-12-04 23:15:22	2	launched	worktree /home/innsaute/translator/.claude/worktrees/agent-a1aaecf3569c251c6
+2026-12-04 23:15:22	3	launched	worktree /home/innsaute/translator/.claude/worktrees/agent-a377197841d5c521b, branch worktree-agent-a377197841d5c521b
+2026-12-04 23:15:23	4	launched	worktree /home/innsaute/translator/.claude/worktrees/agent-a21699fabf9e93621, branch worktree-agent-a21699fabf9e93621
+2026-12-04 23:16:56	3	built	commands split, verbatim OK, check/seams PASS, scope UNCHANGED
+2026-12-04 23:17:00	1	built	task 1 committed (f5c927e) with report; all done-checks PASS/UNCHANGED
+2026-12-04 23:17:22	1	done	mechanical move; no verifier: check-verbatim OK x7 (orchestrator re-ran), check/seams PASS, scope UNCHANGED
+2026-12-04 23:17:22	3	done	mechanical move; no verifier: check-verbatim OK helpers/commands/app (orchestrator re-ran), check/seams PASS, scope UNCHANGED; 3 split notes for cleanup
+2026-12-04 23:17:36	2	built	commit 3a10427 plus report commit; six modules split, done-check PASS
+2026-12-04 23:17:52	2	done	mechanical move; no verifier: check-verbatim OK x6 (orchestrator re-ran), check/seams PASS, scope UNCHANGED
+2026-12-04 23:18:07	orch	note	trial merge of tasks 1-3 (scratch): check/seams/verbatim PASS, scope UNCHANGED, no stubs left, _legacy not loaded at runtime
+2026-12-04 23:28:12	4	built	fakes + fake_model + flow_bot; tests/flow 19 PASS x2; check PASS; scope UNCHANGED; report tasks/task-4.report.md
+2026-12-04 23:28:34	4	built	report trimmed; commit dc55337
+2026-12-04 23:28:47	4	built	report final; commit c7f7fd3
+2026-12-04 23:30:43	4	verify	CONCERNS 3
+2026-12-04 23:31:32	orch	note	task 4 verify CONCERNS 3: #1 teardown leaks tasks and #2 settle fragility sent to owner as defects; #3 harness seams accepted (discord side, README note)
+2026-12-04 23:33:31	4	built	review fix 1: stop cancels all tasks since start, settle ignores model server tasks + in_flight; flow 23 PASS x2; check PASS; commit 284b49c
+2026-12-04 23:34:04	4	verify	CONCERNS 1
+2026-12-04 23:34:29	4	built	review fix 2: teardown test asserts pending-then-none, no task count; flow 23 PASS; commit 5330198
+2026-12-04 23:34:42	4	verify	NO CONCERNS
+2026-12-04 23:34:51	4	done	verify NO CONCERNS (round 3): teardown + settle fixed, task-count pin removed, seams accepted

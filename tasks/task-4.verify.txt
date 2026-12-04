@@ -1,0 +1,3 @@
+NO CONCERNS
+Reviewed 284b49c..5330198 (earlier: 2128c64..c7f7fd3, c7f7fd3..284b49c)
+Earlier concern (test_stop_cancels_open_batch_windows pinning the bot's task count): resolved; it now asserts only that some task begun after start() is pending before stop() and none remain after. Earlier concerns 1-3 stay resolved or accepted; this change touches only that test and the report.
