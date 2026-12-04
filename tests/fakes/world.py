@@ -245,7 +245,7 @@ class FakeDiscord:
             raise KeyError(f"no {'context menu' if menu else 'command'} named {name!r}")
         return command
 
-    async def command(self, name: str, interaction: FakeInteraction, *, reraise: bool = True,
+    async def command(self, name: str, interaction: FakeInteraction, /, *, reraise: bool = True,
                       **options: Any) -> FakeInteraction:
         """Run a slash command's callback as Discord would after validating `options`.
 
