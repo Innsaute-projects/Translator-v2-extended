@@ -231,7 +231,7 @@ class FakeDiscord:
     # --- commands ---
 
     def find_command(self, name: str, *, menu: bool = False) -> Any:
-        """'glossaryadd', 'apikey add' (group subcommand) or, with menu=True, a context menu such as 'Translate'."""
+        """'stats', 'glossary add' (group subcommand) or, with menu=True, a context menu such as 'Translate'."""
         tree = self.bot.tree
         if menu:
             command = tree.get_command(name, type=discord.AppCommandType.message) or tree.get_command(

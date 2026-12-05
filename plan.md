@@ -86,7 +86,7 @@ IDs are Discord snowflakes. JSON keys are strings and in-memory keys are ints. `
 ### Contract snapshots (in `check`)
 `tests/snapshots/contract.json`, compared by `tests/snapshots/test_contract_snapshots.py`. Each entry is keyed
 `<scenario>|<item>`:
-- `command`: the payload Discord receives for each of the 23 commands. Scenario `*`, item = command name (`translate`, `Translate`, `apikey`, …). A change here also makes the bot re-sync its slash commands.
+- `command`: the payload Discord receives for each of the 14 top-level commands (23 before the menu rework, decisions.md 23–26). Scenario `*`, item = command name (`translate`, `Translate`, `apikey`, …). A change here also makes the bot re-sync its slash commands.
 - `prompt`: model-facing text. Constants: scenario `constant`, item = the constant's name (`BATCH_PROMPT`, `SINGLE_PROMPT`, `PERSONALITY_SETTING`, `GLOSSARY_SETTING`, `DEFAULT_ASK_SYSTEM_PROMPT`). Rendered: item `render_prompt`, scenario `batch-en-plain`, `batch-en-glossary` or `single-ja-glossary-personality`.
 - `store`: each store's `dump()` after loading `fixtures/data`. Scenario `*`, item = file name.
 
@@ -371,7 +371,7 @@ One task per area. All four share this entry; only the scope line differs.
 | 12 | BT | `bot/*`, `api/client.py` (batching windows, queue/dispatch, key rotation and cooldowns, reactions, edits/deletes, posting, background tasks, shutdown) | opus |
 | 13 | CM | `commands/*`, `app.py` (permission gates, password flow and cooldown, range translation, /ask quota/history, error handler, user-facing text) | opus |
 
-Depends on:  6–9 (merged, approved proposals applied)
+Depends on:  6–9 (merged, approved proposals applied), 15–17 (menu rework, per-user /ask prompts, constants in config.py)
 Owns:        `tests/hunt/<AREA>/**`, `tests/diff/probes_<area>.py`, `tasks/findings/<AREA>.md`
 Accepts:     the cleaned package; `tests/fakes/README.md`; `tasks/findings/split-notes-*.md`; `tasks/proposals/cleanup-*.md`
              (`suspected-bug` and rejected entries for your area)

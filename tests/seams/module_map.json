@@ -101,8 +101,7 @@
   "GuildAuthStore",
   "AutoTranslateStore",
   "MuteStore",
-  "GlossaryStore",
-  "NotMeStore"
+  "GlossaryStore"
  ],
  "translatebot.stores.usage": [
   "_empty_stats",

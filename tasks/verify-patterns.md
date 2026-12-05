@@ -1,0 +1,2 @@
+# Verify patterns (orchestrator-only; at most 20 lines; read before every review)
+- Behaviour the plan or a decision specifies can still be wrong for the user. Report doubtful planned behaviour as a concern marked "per plan, but doubtful" instead of assuming it is intended (task 16: owner's /ask prompt as every user's default; the user caught it). Sits in permission and default-resolution rules (commands/ask.py, stores/usage.py, /config).

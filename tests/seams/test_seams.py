@@ -15,8 +15,7 @@ from translatebot import config
 MAP = json.loads(Path(__file__).with_name("module_map.json").read_text(encoding="utf-8"))
 COMMAND_NAMES = {
     "Translate", "apikey", "ask", "askaccess", "askallow", "askreset", "asksystem", "autotranslate", "config",
-    "glossaryadd", "glossarylist", "glossaryremove", "notme", "notmelist", "password", "stats", "status",
-    "translate", "translatelock", "translatemute", "translaterange", "translateto", "translateunmute",
+    "glossary", "password", "stats", "status", "translate",
 }
 
 
@@ -69,7 +68,7 @@ def test_entrypoint_and_registration(make_bot):
 def test_bot_store_attributes(make_bot):
     """Contract: the attribute names on TranslateBot that commands (task 3) use for shared state."""
     bot = make_bot()
-    for name in ("keys", "api", "auth", "auto_translate", "glossary", "notme", "mute", "stats", "ask_config",
+    for name in ("keys", "api", "auth", "auto_translate", "glossary", "mute", "stats", "ask_config",
                  "command_sync", "cache", "revision", "ask_history", "password_cooldowns", "range_cooldowns",
                  "range_queue_size"):
         assert hasattr(bot, name), name
