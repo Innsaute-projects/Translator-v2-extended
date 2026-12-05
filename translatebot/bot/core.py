@@ -101,16 +101,18 @@ class TranslateBot(commands.Bot):
         self.revision += 1
         logger.info("Config revision bumped to %d (cached translations are now stale)", self.revision)
 
-    async def notify_log_channel(self, text: str) -> None:
-        """Post an operator alert in LOG_CHANNEL_ID, if one is set and reachable; failures are ignored."""
+    async def notify_log_channel(self, text: str) -> bool:
+        """Post an operator alert in LOG_CHANNEL_ID, if one is set and reachable. True if it was sent; failures are
+        otherwise ignored (most callers don't check)."""
         channel = self.get_channel(cfg.LOG_CHANNEL_ID) if cfg.LOG_CHANNEL_ID else None
         if not isinstance(channel, discord.abc.Messageable):
-            return
+            return False
         embed = discord.Embed(description=_truncate(text, 4000), color=discord.Color.orange(), timestamp=discord.utils.utcnow())
         try:
             await channel.send(embed=embed)
         except discord.HTTPException:
-            pass
+            return False
+        return True
 
     # --- lifecycle ---
 
@@ -576,10 +578,12 @@ class TranslateBot(commands.Bot):
 
     async def _alert_post_failure(self, channel_id: Any, text: str) -> None:
         """Alert the log channel about a channel translations can't be posted to, at most once per channel per
-        POST_FAILURE_ALERT_INTERVAL: a busy channel would otherwise raise one alert per message."""
+        POST_FAILURE_ALERT_INTERVAL: a busy channel would otherwise raise one alert per message. An alert that could
+        not be sent (no log channel yet, send failed) does not use up the window."""
         now = time.monotonic()
         last = self._post_failure_alerts.get(channel_id)
         if last is not None and now - last < POST_FAILURE_ALERT_INTERVAL:
             return
-        self._post_failure_alerts[channel_id] = now
-        await self.notify_log_channel(text)
+        self._post_failure_alerts[channel_id] = now  # claimed before the await, so concurrent failures alert once
+        if not await self.notify_log_channel(text) and self._post_failure_alerts.get(channel_id) == now:
+            del self._post_failure_alerts[channel_id]

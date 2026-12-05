@@ -51,3 +51,13 @@ Hunters: `fake_discord.edit` mutates the message in place (after is before's obj
 - Checks: check.sh PASS (135 passed, 1 skipped), check-seams PASS, check-scope task-8 UNCHANGED. No probe sets
   LOG_CHANNEL_ID, so the limit isn't visible there; the changed areas are `bot/core.py:TranslateBot._dedicated_channel`
   and `TranslateBot._send_public`. No snapshot changed, so no approval rows.
+
+## Fix: verify CONCERNS 1 (an unsent alert used up the window)
+- `notify_log_channel` now returns bool: True only when `channel.send` succeeded; False when no channel is set or
+  reachable, or on HTTPException. Existing callers ignore the result. The `on_alert` hint in api/client.py is widened to `Awaitable[Any]`.
+- `_alert_post_failure` still records the time before the await, so concurrent failures alert only once. If the send
+  returns False, it drops the entry again, but only if the entry still holds its own `now`.
+- Tests added (test_post_failure_alerts.py, now 8): a failure while no log channel is set, then LOG_CHANNEL_ID is
+  set and the next failure alerts at once; an alert whose send raises HTTPException leaves the window open; the
+  notify_log_channel return values.
+- check.sh PASS (138 passed, 1 skipped), check-seams PASS, check-scope task-8 UNCHANGED.

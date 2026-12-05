@@ -23,7 +23,7 @@ class TranslationAPIClient:
     the next key; failing keys cool down, and keys rejected with 401/403 are disabled.
     """
 
-    def __init__(self, keys: ApiKeyStore, on_alert: Callable[[str], Awaitable[None]]):
+    def __init__(self, keys: ApiKeyStore, on_alert: Callable[[str], Awaitable[Any]]):
         self.keys = keys
         self.on_alert = on_alert
         self._changed = asyncio.Condition()
