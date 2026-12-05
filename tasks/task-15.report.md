@@ -65,3 +65,7 @@ I updated the tests that pinned the old behaviour and added tests/menu/test_menu
 ## Review fix 1 (verify CONCERNS)
 - tests/diff/probes_pin_cm.py: dropped the broad `except KeyError`. New `_registered(bot, name)` checks the tree (top-level, then the Group's subcommand) before the call; only then is "no such command" recorded. Any other KeyError propagates. check.sh PASS (705); check-scope --base 5a51a4d: 16 areas, unchanged list.
 - Fix 2 (blank /translate message|text replies) is on hold until the user confirms it; nothing changed for it.
+
+## Review fix 2 (decisions.md 32, main checkout)
+- commands/translate.py `_run_translate`: the unused input is now None (`text` for /translate message, `link` for /translate text). A blank value replies "❌ Provide a `message` (link or ID)." or "❌ Provide some `text` to translate." (ephemeral), at the old check's point: after activation and language, before the length check.
+- tests/pin/CM/test_translate.py: the either/or test is replaced by one test per subcommand plus an order test. check.sh PASS (707); check-scope --base 5a51a4d: same 16 areas (no probe covers the blank path).

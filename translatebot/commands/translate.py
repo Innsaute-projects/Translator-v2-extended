@@ -64,7 +64,7 @@ def register(bot: TranslateBot) -> None:
     async def translate_message_command(
         interaction: discord.Interaction, message: str, language: Optional[str] = None, query: Optional[str] = None,
     ):
-        await _run_translate(bot, interaction, message.strip(), "", (query or "").strip(), language or "")
+        await _run_translate(bot, interaction, message.strip(), None, (query or "").strip(), language or "")
 
     @translate_group.command(name="text", description="Translate typed or pasted text (ephemeral). Optionally ask a question about it.")
     @app_commands.describe(
@@ -75,7 +75,7 @@ def register(bot: TranslateBot) -> None:
     async def translate_text_command(
         interaction: discord.Interaction, text: str, language: Optional[str] = None, query: Optional[str] = None,
     ):
-        await _run_translate(bot, interaction, "", text.strip(), (query or "").strip(), language or "")
+        await _run_translate(bot, interaction, None, text.strip(), (query or "").strip(), language or "")
 
     @translate_group.command(name="range", description=f"Translate a range of messages (ephemeral). Up to {RANGE_MAX_MESSAGES} messages.")
     @app_commands.describe(
@@ -121,9 +121,10 @@ def register(bot: TranslateBot) -> None:
     bot.tree.add_command(translate_group)
 
 
-async def _run_translate(bot: TranslateBot, interaction: discord.Interaction, link: str, text: str, query: str,
-                         language: str) -> None:
-    """Shared body of /translate message and /translate text: check the input, then translate a linked message or typed text."""
+async def _run_translate(bot: TranslateBot, interaction: discord.Interaction, link: Optional[str], text: Optional[str],
+                         query: str, language: str) -> None:
+    """Shared body of /translate message (`text` None) and /translate text (`link` None): check the input, then
+    translate a linked message or typed text."""
     if not await _require_activated(interaction, bot):
         return
     target, language_error = _normalize_language_arg(language)
@@ -131,11 +132,12 @@ async def _run_translate(bot: TranslateBot, interaction: discord.Interaction, li
     if language_error:
         await interaction.response.send_message(language_error, ephemeral=True)
         return
-    if bool(link) == bool(text):
+    if link == "" or text == "":  # the subcommand's own option was blank (Discord only checks it is present)
         await interaction.response.send_message(
-            "❌ Provide either a `message` (link or ID) or some `text` to translate, not both.", ephemeral=True
+            "❌ Provide a `message` (link or ID)." if text is None else "❌ Provide some `text` to translate.", ephemeral=True
         )
         return
+    text = text or ""
     if len(text) > MAX_INPUT_CHARS:
         await interaction.response.send_message(
             f"❌ That's too long — please keep `text` under {MAX_INPUT_CHARS} characters.", ephemeral=True

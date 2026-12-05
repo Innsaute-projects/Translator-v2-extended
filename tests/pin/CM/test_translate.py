@@ -140,14 +140,36 @@ async def test_translate_language_too_long(flow_bot, fake_discord):
         ("response", "❌ `language` must be 30 characters or fewer.", True)]
 
 
-async def test_translate_blank_message_or_text_is_refused(flow_bot, fake_discord):
-    # task 15: each subcommand requires its own option, so only a blank value reaches this check (reply unchanged)
+async def test_translate_message_blank_is_refused(flow_bot, fake_discord, fake_model):
+    # decisions.md 32: a blank value gets its own subcommand's reply (was the either/or text)
     ch, frieda, _ = setup(fake_discord)
-    for options in ({"message": "  "}, {"text": "  "}, {"text": " ", "query": "what is this?"}):
+    for options in ({"message": "  "}, {"message": " ", "query": "what is this?", "language": "fr"}):
         interaction = fake_discord.interaction(frieda, ch)
         await run_translate(fake_discord, interaction, **options)
         assert [(s.kind, s.content, s.ephemeral) for s in interaction.sent] == [
-            ("response", "❌ Provide either a `message` (link or ID) or some `text` to translate, not both.", True)]
+            ("response", "❌ Provide a `message` (link or ID).", True)]
+    assert fake_model.requests == []
+
+
+async def test_translate_text_blank_is_refused(flow_bot, fake_discord, fake_model):
+    # decisions.md 32
+    ch, frieda, _ = setup(fake_discord)
+    for options in ({"text": "  "}, {"text": "\n ", "query": "what is this?"}):
+        interaction = fake_discord.interaction(frieda, ch)
+        await run_translate(fake_discord, interaction, **options)
+        assert [(s.kind, s.content, s.ephemeral) for s in interaction.sent] == [
+            ("response", "❌ Provide some `text` to translate.", True)]
+    assert fake_model.requests == []
+
+
+async def test_translate_blank_value_is_checked_after_activation_and_language(flow_bot, fake_discord):
+    # same point in the flow as the old either/or check
+    _, _, interaction = setup(fake_discord)
+    await run_translate(fake_discord, interaction, message=" ", language="x" * 40)
+    assert interaction.last.content == "❌ `language` must be 30 characters or fewer."
+    _, _, unactivated = setup(fake_discord, guild=333, channel=5000)
+    await run_translate(fake_discord, unactivated, text=" ")
+    assert unactivated.last.content == "This server must be activated with `/password` first."
 
 
 async def test_translate_text_longer_than_limit(flow_bot, fake_discord, set_constant):
