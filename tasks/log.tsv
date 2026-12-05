@@ -55,3 +55,17 @@
 2026-12-05 01:51:12	8	built	pins + 3 behaviour-preserving commits; check PASS, scope UNCHANGED; report tasks/task-8.report.md
 2026-12-05 01:51:38	orch	note	all 27 cleanup proposals (TX 8, ST 5, BT 9, CM 5) put to the user in one message; task 8 verify running
 2026-12-05 01:52:14	8	verify	NO CONCERNS
+2026-12-05 12:00:05	9	built	CL-CM-1..5 marked: to the CM bug hunt, no change in cleanup (decisions.md:22)
+2026-12-05 12:00:10	9	done	preserving work verified NO CONCERNS; CL-CM-1..5 to CM hunt (decisions.md:22), docs-only follow-up d116caa
+2026-12-05 12:01:26	8	built	CL-BT-5 applied (55d1d47), statuses marked; check PASS, scope UNCHANGED (no probe sets LOG_CHANNEL_ID)
+2026-12-05 12:01:28	6	built	CL-TX-1 and CL-TX-3 applied, statuses updated, check PASS (243), scope: only ENABLE_REASONING changed
+2026-12-05 12:01:28	7	built	ST-4 and ST-5 applied; check PASS; scope: 2 approved areas
+2026-12-05 12:01:58	6	verify	NO CONCERNS
+2026-12-05 12:01:58	7	verify	CONCERNS 1
+2026-12-05 12:02:03	6	done	verify NO CONCERNS (round 2, f47f5d2): CL-TX-1, CL-TX-3 applied
+2026-12-05 12:02:08	7	done	verify round 2 (8912d8a): 1 concern dismissed - store snapshot dumps fixture data with no no-op unlock, check PASS so no snapshot row needed; scope change set_locked[pin-st] approved decisions.md:20
+2026-12-05 12:02:23	8	verify	CONCERNS 1
+2026-12-05 12:03:04	orch	note	task 8 re-check CONCERNS 1 is a defect: unsent alert consumes the 10-min window; fix sent to owner (notify_log_channel returns bool, entry dropped when unsent)
+2026-12-05 12:03:46	8	built	verify CONCERNS 1 fixed: unsent alert no longer consumes the window; check PASS, scope UNCHANGED
+2026-12-05 12:04:27	8	verify	NO CONCERNS
+2026-12-05 12:04:38	8	done	verify NO CONCERNS (round 3, 83d2222): CL-BT-5 applied with unsent-alert fix

@@ -1,3 +1,3 @@
 NO CONCERNS
-Reviewed 6d87539..2ef1f4c
-Looked beyond their own case at: text._emoji_key (original literal confirmed as U+FE0F, same string as "️"), api/parsing._entries_by_id (same single-item/single-entry condition and same id-drop rules as the inlined code), text.detect_foreign_language (split condition, same order), text._parse_duration (new module constant). Docs-only edits to config/prompts leave constants and prompt text untouched. The worktree is clean, no frozen snapshot or old test changed, and the new top-level names _SECONDS_PER_UNIT and _entries_by_id are not in the module map (the report says no seam test breaks).
+Reviewed 6d87539..f47f5d2
+Earlier review had no concerns; the new commits (CL-TX-1 delete _text, CL-TX-3 strict _flag) were checked. _text has no other reader in translatebot/. _flag is used only by ENABLE_REASONING, so the blast radius is that one setting. Both entry points handle the new ValueError: load_config (a typo in .env now reports a startup error, a blank value still takes the default) and /config (admin.py, which rejects blank and typos). Approved by decisions.md line 22. The worktree is clean.

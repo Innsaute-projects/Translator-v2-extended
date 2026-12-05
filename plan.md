@@ -409,6 +409,66 @@ Produces:    a contract proposal for per-guild configuration, time box 2 hours:
 Does NOT:    write code.
 Done-check:  the proposal exists, cites file:line for each global, and its task split has disjoint Owns lines.
 
+### Tasks 15–16: Menu rework (decisions.md lines 23–27; runs after the batch-2 merge, before the hunts)
+Contract change (approved): the slash-command menu below replaces the current one. Every other command, the
+right-click **Translate** menu, the 🌐 reaction and every reply text not named here stay as they are. Each command's
+checks (activated server, mod/owner, cooldowns, queue) stay those of the command it replaces.
+
+| New | Replaces | Options |
+|---|---|---|
+| `/translate message` | `/translate message:`, `/translateto` | `message` (link or ID), `language?`, `query?` |
+| `/translate text` | `/translate text:` | `text`, `language?`, `query?` |
+| `/translate range` | `/translaterange` | `from_message`, `to_message`, `language?` (new; default = server language, as today) |
+| `/autotranslate server` | `/autotranslate` without `channel` | `enabled` |
+| `/autotranslate channel` | `/autotranslate channel:` | `enabled`, `channel?` (default: the current channel) |
+| `/autotranslate mute` | `/translatemute` | `user`, `duration?` |
+| `/autotranslate unmute` | `/translateunmute` | `user` |
+| `/autotranslate list` | `/notmelist` | none; lists muted users (with expiry) and the server/channel auto-translate state |
+| `/glossary add` / `remove` / `list` | `/glossaryadd` / `/glossaryremove` / `/glossarylist` | `term` / `term` / none |
+| removed | `/notme`, `/translatelock` | `NotMeStore` and `bot.notme` are deleted; auto-translation no longer consults them. `data/notme.json` is no longer read or written; the file on disk is left alone. |
+| `/ask`, `/askreset`, `/askaccess`, `/stats`, `/status`, `/password`, `/config`, `/apikey` | unchanged | (`/ask` and `/asksystem`: see task 16) |
+
+Reply texts that name a removed command (e.g. "`/translateunmute`", "`/notme`") name its replacement instead.
+
+### Task 15: Menu regroup and /notme removal   [owner]
+Model:       opus
+Depends on:  6–9 (merged)
+Owns:        translatebot/commands/{translate,moderation,glossary,helpers,__init__}.py, translatebot/stores/guild.py,
+             translatebot/bot/core.py, tests/pin/CM/{test_translate,test_glossary_moderation,test_helpers}.py,
+             tests/pin/ST/test_pin_guild.py, tests/pin/BT/test_core.py, tests/flow/**, tests/menu/**,
+             tests/diff/probes_pin_cm.py, tests/diff/probes_core.py (only the NotMeStore lines of `_stores`),
+             tests/snapshots/collect.py (only the store list), tasks/approved-changes/task-15.tsv
+Does:        the menu table above except the /ask rows. Tests: each new subcommand through `FakeDiscord.command`
+             (`'translate message'` etc.), one per replaced behaviour, plus: a former /notme user is auto-translated;
+             an existing notme.json is ignored and left unchanged. Approval rows: every command-snapshot change and the
+             removed NotMeStore store snapshot, citing decisions.md 23/24/26.
+Shared:      with task 16, the command snapshot (each adds rows only in its own tsv) and `commands/helpers.py`
+             (task 16 does not edit it). The module map and seams are updated by the orchestrator at merge.
+Does NOT:    touch ask.py or stores/usage.py; delete data files; change any other command or reply text.
+Done-check:  check.sh PASS; check-scope --label task-15 changes only areas of the commands/stores above, listed in the report.
+
+### Task 16: Per-user /ask system prompts   [owner]
+Model:       sonnet
+Depends on:  6–9 (merged)
+Owns:        translatebot/commands/ask.py, translatebot/stores/usage.py (AskConfigStore only), tests/pin/CM/test_ask.py,
+             tests/pin/ST/test_pin_usage.py, tests/ask/**, tests/diff/probes_ask.py, tasks/approved-changes/task-16.tsv
+Does:
+- `ask_config.json` gains `user_system_prompts: {"<user id>": prompt}` and `system_user_ids: [ids]`. Existing keys keep
+  their meaning; `system_prompt` stays the owner's prompt, which is the default for everyone. An old file loads unchanged.
+- Effective prompt for user U: `system_override` (see below) > U's own prompt > `system_prompt` > `DEFAULT_ASK_SYSTEM_PROMPT`.
+- `/askallow user remove? system?`: `system:true` adds U to the allow-list and grants the prompt permission;
+  `system:false` revokes it and deletes U's prompt; `remove:true` removes U, their permission and their prompt.
+- `/asksystem prompt?`: usable by the owner and by allowed users with the permission (while `/askaccess` is on).
+  The owner sets `system_prompt`; others set their own. Empty shows the caller's effective prompt and where it comes
+  from; 'reset' clears the caller's own. No `default_permissions(administrator)`, so allowed users can see it;
+  description "Set your own /ask system prompt (owner, or users allowed to)."
+- `system_override` on `/ask`: see decisions.md (pending the user's answer at launch).
+Shared:      with task 15, the command snapshot (rows only in its own tsv). The store-shape snapshot for AskConfigStore
+             changes: one approval row citing decisions.md 25.
+Does NOT:    touch any other command or store.
+Done-check:  check.sh PASS; tests for: old file loads, each precedence step, grant/revoke/remove, a non-permitted
+             allowed user refused by /asksystem, access off blocks /asksystem for non-owners.
+
 ---
 
 ## Fixtures and stubs
@@ -448,6 +508,7 @@ Done-check:  the proposal exists, cites file:line for each global, and its task 
   - The batch pauses once for the user to answer the cleanup proposals (all areas in one message). Approved ones are applied, then the batch merges.
   - If the user hasn't answered when everything else is ready, the preserving work merges and the approved items become a follow-up task.
   - After the merge I'll ask you to move the `baseline` tag to the cleaned code, so the hunts' `check-scope` compares against it.
+- **Batch 2b: tasks 15 and 16 in parallel** (menu rework, decisions.md 23–27), after the batch-2 merge and before the hunts.
 - **Batch 3: tasks 10–14 in parallel.**
   - Hunters write only their own test, probe and findings files. Task 14 writes one document.
 - **After batch 3 (stop for the user):**

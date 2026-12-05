@@ -1,3 +1,4 @@
-NO CONCERNS
-Reviewed 6d87539..01ae1c6
-Looked beyond own case at the gather_context split (await order, channel resolution, exceptions equal to the original), TranslationCache.get unpacking (same eviction and LRU move), and the guild.py comprehension renames (no import shadowing left). The rest is docstrings and comments. Only untracked files are tasks/scope/task-7*.txt, not source.
+CONCERNS 1
+Reviewed 6d87539..8912d8a
+Earlier result (01ae1c6) stands: no concerns. New: CL-ST-4 (StatsStore.get copies by_language; the only caller, /stats in commands/glossary.py, only reads it) and CL-ST-5 (set_locked no longer creates empty locked entries; the unlock path indexes locked[guild], which exists whenever the user was in the set). Both are covered by decisions.md line 20.
+- Store-shape snapshot: CL-ST-5 changes what notme.json can contain (no empty "locked_users" lists), and tasks/approved-changes/task-7.tsv does not exist. If a shape snapshot or the scope report covers notme.json, the change has no tsv line there.
