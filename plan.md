@@ -437,7 +437,8 @@ Owns:        translatebot/commands/{translate,moderation,glossary,helpers,__init
              translatebot/bot/core.py, tests/pin/CM/{test_translate,test_glossary_moderation,test_helpers}.py,
              tests/pin/ST/test_pin_guild.py, tests/pin/BT/test_core.py, tests/flow/**, tests/menu/**,
              tests/diff/probes_pin_cm.py, tests/diff/probes_core.py (only the NotMeStore lines of `_stores`),
-             tests/snapshots/collect.py (only the store list), tasks/approved-changes/task-15.tsv
+             tests/snapshots/collect.py (only the store list), tasks/approved-changes/task-15.tsv,
+             tests/test_smoke.py (command assertion), tests/diff/probes_pin_st.py (NotMeStore probes), tests/fakes/README.md (command names)
 Does:        the menu table above except the /ask rows. Tests: each new subcommand through `FakeDiscord.command`
              (`'translate message'` etc.), one per replaced behaviour, plus: a former /notme user is auto-translated;
              an existing notme.json is ignored and left unchanged. Approval rows: every command-snapshot change and the
