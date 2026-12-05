@@ -26,7 +26,7 @@ from translatebot.text import _channel_is_watched, _chunk_lines, _normalize_lang
 
 
 def register(bot: TranslateBot) -> None:
-    """Add the Translate context menu, /translate, /translateto and /translaterange to bot.tree."""
+    """Add the Translate context menu and the /translate group (message, text, range) to bot.tree."""
     # --- on-demand translation ---
 
     @bot.tree.context_menu(name="Translate")
@@ -51,31 +51,46 @@ def register(bot: TranslateBot) -> None:
         # Not cached: the dispatcher translates it with the next batch and answers this interaction then.
         await bot._enqueue(PendingMessage(message, forced=True, interactions=[interaction]))
 
-    @bot.tree.command(name="translate", description="Force-translate one message or typed text (ephemeral). Optionally ask a question about it.")
+    translate_group = app_commands.Group(
+        name="translate", description="Translate a message, typed text or a range of messages (ephemeral).",
+    )
+
+    @translate_group.command(name="message", description="Translate one message (ephemeral). Optionally ask a question about it.")
     @app_commands.describe(
         message="Link to a message (right-click → Copy Message Link), or its ID",
-        text="Or type/paste text to translate directly, instead of a message",
+        language="Target language (defaults to the server's configured language)",
         query="Optional — ask something about it, e.g. 'what does xD mean?'",
+    )
+    async def translate_message_command(
+        interaction: discord.Interaction, message: str, language: Optional[str] = None, query: Optional[str] = None,
+    ):
+        await _run_translate(bot, interaction, message.strip(), None, (query or "").strip(), language or "")
+
+    @translate_group.command(name="text", description="Translate typed or pasted text (ephemeral). Optionally ask a question about it.")
+    @app_commands.describe(
+        text="The text to translate",
+        language="Target language (defaults to the server's configured language)",
+        query="Optional — ask something about it, e.g. 'what does xD mean?'",
+    )
+    async def translate_text_command(
+        interaction: discord.Interaction, text: str, language: Optional[str] = None, query: Optional[str] = None,
+    ):
+        await _run_translate(bot, interaction, None, text.strip(), (query or "").strip(), language or "")
+
+    @translate_group.command(name="range", description=f"Translate a range of messages (ephemeral). Up to {RANGE_MAX_MESSAGES} messages.")
+    @app_commands.describe(
+        from_message="Start message link or ID",
+        to_message="End message link or ID",
         language="Target language (defaults to the server's configured language)",
     )
-    async def translate_command(
-        interaction: discord.Interaction, message: Optional[str] = None, text: Optional[str] = None,
-        query: Optional[str] = None, language: Optional[str] = None,
+    async def translate_range_command(
+        interaction: discord.Interaction, from_message: str, to_message: str, language: Optional[str] = None,
     ):
-        await _run_translate(bot, interaction, (message or "").strip(), (text or "").strip(), (query or "").strip(), language or "")
-
-    @bot.tree.command(name="translateto", description="Translate one message into any language of your choice (ephemeral).")
-    @app_commands.describe(
-        message_link="Link to the message (right-click → Copy Message Link), or its ID",
-        language="Target language, e.g. 'spanish', 'fr', 'japanese'",
-    )
-    async def translateto_command(interaction: discord.Interaction, message_link: str, language: str):
-        await _run_translate(bot, interaction, message_link.strip(), "", "", language)
-
-    @bot.tree.command(name="translaterange", description=f"Translate a range of messages (ephemeral). Up to {RANGE_MAX_MESSAGES} messages.")
-    @app_commands.describe(from_message="Start message link or ID", to_message="End message link or ID")
-    async def translaterange_command(interaction: discord.Interaction, from_message: str, to_message: str):
         if not await _require_activated(interaction, bot):
+            return
+        target, language_error = _normalize_language_arg(language)
+        if language_error:
+            await interaction.response.send_message(language_error, ephemeral=True)
             return
         user_id = interaction.user.id
         now = time.monotonic()
@@ -97,16 +112,19 @@ def register(bot: TranslateBot) -> None:
         refund = True
         try:
             await interaction.response.defer(ephemeral=True)
-            refund = not await _translate_range(bot, interaction, from_message, to_message)
+            refund = not await _translate_range(bot, interaction, from_message, to_message, target)
         finally:
             bot.range_queue_size -= 1
             if refund:
                 bot.range_cooldowns[user_id] = last_used
 
+    bot.tree.add_command(translate_group)
 
-async def _run_translate(bot: TranslateBot, interaction: discord.Interaction, link: str, text: str, query: str,
-                         language: str) -> None:
-    """Shared body of /translate and /translateto: check the input, then translate a linked message or typed text."""
+
+async def _run_translate(bot: TranslateBot, interaction: discord.Interaction, link: Optional[str], text: Optional[str],
+                         query: str, language: str) -> None:
+    """Shared body of /translate message (`text` None) and /translate text (`link` None): check the input, then
+    translate a linked message or typed text."""
     if not await _require_activated(interaction, bot):
         return
     target, language_error = _normalize_language_arg(language)
@@ -114,11 +132,12 @@ async def _run_translate(bot: TranslateBot, interaction: discord.Interaction, li
     if language_error:
         await interaction.response.send_message(language_error, ephemeral=True)
         return
-    if bool(link) == bool(text):
+    if link == "" or text == "":  # the subcommand's own option was blank (Discord only checks it is present)
         await interaction.response.send_message(
-            "❌ Provide either a `message` (link or ID) or some `text` to translate, not both.", ephemeral=True
+            "❌ Provide a `message` (link or ID)." if text is None else "❌ Provide some `text` to translate.", ephemeral=True
         )
         return
+    text = text or ""
     if len(text) > MAX_INPUT_CHARS:
         await interaction.response.send_message(
             f"❌ That's too long — please keep `text` under {MAX_INPUT_CHARS} characters.", ephemeral=True
@@ -159,14 +178,15 @@ async def _translate_text_or_message(bot: TranslateBot, source: Optional[discord
 
 
 async def _translate_range(bot: TranslateBot, interaction: discord.Interaction, from_message: str,
-                           to_message: str) -> bool:
-    """Returns False if nothing was translated because of bad input or API failure (so the cooldown is refunded)."""
+                           to_message: str, target: str) -> bool:
+    """Translate the range into `target` ("" = the server language). Returns False if nothing was translated
+    because of bad input or API failure (so the cooldown is refunded)."""
     messages = await _fetch_range(interaction, from_message, to_message)
     if messages is None:
         return False
 
     guild_id = _guild_id(interaction)
-    target = cfg.TARGET_LANGUAGE
+    target = target or cfg.TARGET_LANGUAGE
     glossary_terms = bot.glossary.terms(guild_id)
     if not await _range_fits_budget(interaction, messages, target, glossary_terms):
         return False

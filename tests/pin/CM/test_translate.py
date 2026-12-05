@@ -1,4 +1,6 @@
-"""Characterization (pin) tests for translatebot/commands/translate.py: the Translate menu, /translate, /translateto, /translaterange."""
+"""Characterization (pin) tests for translatebot/commands/translate.py: the Translate menu and /translate message|text|range.
+
+Task 15 (decisions.md 23) moved /translate message:/text:, /translateto and /translaterange to the subcommands."""
 import types
 
 import discord
@@ -25,7 +27,8 @@ def counters(bot, guild=111):
 
 
 async def run_translate(fake_discord, interaction, **options):
-    await fake_discord.command("translate", interaction, **options)
+    """/translate message when a `message` option is given, else /translate text."""
+    await fake_discord.command("translate message" if "message" in options else "translate text", interaction, **options)
     return interaction
 
 
@@ -121,7 +124,7 @@ async def test_menu_cache_miss_is_queued_and_answered_ephemerally(flow_bot, fake
     assert cached.translation == "Good morning, how are you all today?"
 
 
-# --- /translate ---
+# --- /translate message, /translate text ---
 
 async def test_translate_in_unactivated_guild(flow_bot, fake_discord):
     _, _, interaction = setup(fake_discord, guild=333, channel=5000)
@@ -137,14 +140,36 @@ async def test_translate_language_too_long(flow_bot, fake_discord):
         ("response", "❌ `language` must be 30 characters or fewer.", True)]
 
 
-async def test_translate_needs_exactly_one_of_message_and_text(flow_bot, fake_discord):
+async def test_translate_message_blank_is_refused(flow_bot, fake_discord, fake_model):
+    # decisions.md 32: a blank value gets its own subcommand's reply (was the either/or text)
     ch, frieda, _ = setup(fake_discord)
-    message = fake_discord.message(ch, frieda, GERMAN)
-    for options in ({"message": str(message.id), "text": "Hallo"}, {}, {"query": "what is this?"}, {"message": "  ", "text": "  "}):
+    for options in ({"message": "  "}, {"message": " ", "query": "what is this?", "language": "fr"}):
         interaction = fake_discord.interaction(frieda, ch)
         await run_translate(fake_discord, interaction, **options)
         assert [(s.kind, s.content, s.ephemeral) for s in interaction.sent] == [
-            ("response", "❌ Provide either a `message` (link or ID) or some `text` to translate, not both.", True)]
+            ("response", "❌ Provide a `message` (link or ID).", True)]
+    assert fake_model.requests == []
+
+
+async def test_translate_text_blank_is_refused(flow_bot, fake_discord, fake_model):
+    # decisions.md 32
+    ch, frieda, _ = setup(fake_discord)
+    for options in ({"text": "  "}, {"text": "\n ", "query": "what is this?"}):
+        interaction = fake_discord.interaction(frieda, ch)
+        await run_translate(fake_discord, interaction, **options)
+        assert [(s.kind, s.content, s.ephemeral) for s in interaction.sent] == [
+            ("response", "❌ Provide some `text` to translate.", True)]
+    assert fake_model.requests == []
+
+
+async def test_translate_blank_value_is_checked_after_activation_and_language(flow_bot, fake_discord):
+    # same point in the flow as the old either/or check
+    _, _, interaction = setup(fake_discord)
+    await run_translate(fake_discord, interaction, message=" ", language="x" * 40)
+    assert interaction.last.content == "❌ `language` must be 30 characters or fewer."
+    _, _, unactivated = setup(fake_discord, guild=333, channel=5000)
+    await run_translate(fake_discord, unactivated, text=" ")
+    assert unactivated.last.content == "This server must be activated with `/password` first."
 
 
 async def test_translate_text_longer_than_limit(flow_bot, fake_discord, set_constant):
@@ -306,12 +331,12 @@ async def test_translate_language_argument_sets_the_target(flow_bot, fake_discor
     assert flow_bot.stats.get(111)["by_language"]["de"] == 1
 
 
-async def test_translateto_spanish_for_a_message(flow_bot, fake_discord, fake_model):
+async def test_translate_message_spanish_for_a_message(flow_bot, fake_discord, fake_model):
     fake_model.reply_json({"translation": "Buenos dias a todos", "source_language": "de"})
     ch, frieda, interaction = setup(fake_discord)
     message = fake_discord.message(ch, frieda, GERMAN)
 
-    await fake_discord.command("translateto", interaction, message_link=f" {message.id} ", language="Spanish")
+    await fake_discord.command("translate message", interaction, message=f" {message.id} ", language="Spanish")
 
     request = fake_model.requests[0]
     assert request.payload == {"text": GERMAN, "context": "", "query": ""}
@@ -323,14 +348,14 @@ async def test_translateto_spanish_for_a_message(flow_bot, fake_discord, fake_mo
     assert flow_bot.cache.get(message, "en", flow_bot.revision) is None
 
 
-async def test_translateto_language_too_long(flow_bot, fake_discord):
+async def test_translate_message_language_too_long(flow_bot, fake_discord):
     _, _, interaction = setup(fake_discord)
-    await fake_discord.command("translateto", interaction, message_link="123", language="y" * 31)
+    await fake_discord.command("translate message", interaction, message="123", language="y" * 31)
     assert [(s.kind, s.content, s.ephemeral) for s in interaction.sent] == [
         ("response", "❌ `language` must be 30 characters or fewer.", True)]
 
 
-# --- /translaterange ---
+# --- /translate range ---
 
 def make_range(fake_discord, texts, ch=None, authors=(205, 206)):
     """Messages with the given texts, alternating authors; returns the messages."""
@@ -343,13 +368,13 @@ def make_range(fake_discord, texts, ch=None, authors=(205, 206)):
 async def run_range(fake_discord, interaction, messages, **overrides):
     options = {"from_message": str(messages[0].id), "to_message": str(messages[-1].id)}
     options.update(overrides)
-    await fake_discord.command("translaterange", interaction, **options)
+    await fake_discord.command("translate range", interaction, **options)
     return interaction
 
 
 async def test_range_in_unactivated_guild(flow_bot, fake_discord):
     _, _, interaction = setup(fake_discord, guild=333, channel=5000)
-    await fake_discord.command("translaterange", interaction, from_message="1", to_message="2")
+    await fake_discord.command("translate range", interaction, from_message="1", to_message="2")
     assert [(s.kind, s.content, s.ephemeral) for s in interaction.sent] == [
         ("response", "This server must be activated with `/password` first.", True)]
     assert flow_bot.range_cooldowns == {} and flow_bot.range_queue_size == 0
@@ -392,7 +417,7 @@ async def test_range_cooldown_is_per_user(flow_bot, fake_discord, fake_model):
 async def test_range_queue_full(flow_bot, fake_discord, set_constant):
     set_constant("RANGE_QUEUE_MAX", 0)
     _, _, interaction = setup(fake_discord)
-    await fake_discord.command("translaterange", interaction, from_message="1", to_message="2")
+    await fake_discord.command("translate range", interaction, from_message="1", to_message="2")
     assert [(s.kind, s.content, s.ephemeral) for s in interaction.sent] == [
         ("response", "⏱️ The range-translate queue is full (0 pending). Try again in a minute.", True)]
     assert flow_bot.range_cooldowns == {} and flow_bot.range_queue_size == 0
@@ -400,14 +425,14 @@ async def test_range_queue_full(flow_bot, fake_discord, set_constant):
 
 async def test_range_bad_input_refunds_the_cooldown(flow_bot, fake_discord):
     ch, frieda, first = setup(fake_discord)
-    await fake_discord.command("translaterange", first, from_message="nope", to_message="5")
+    await fake_discord.command("translate range", first, from_message="nope", to_message="5")
     assert [(s.kind, s.content, s.ephemeral) for s in first.sent] == [
         ("defer", None, True), ("followup", "❌ Couldn't parse message IDs from those links.", True)]
     assert flow_bot.range_cooldowns == {206: float("-inf")}  # the refund restores the previous "never used"
     assert flow_bot.range_queue_size == 0
 
     second = fake_discord.interaction(frieda, ch)
-    await fake_discord.command("translaterange", second, from_message="5", to_message="oops")
+    await fake_discord.command("translate range", second, from_message="5", to_message="oops")
     assert second.last.content == "❌ Couldn't parse message IDs from those links."  # not on cooldown
     assert flow_bot.range_cooldowns == {206: float("-inf")}
 
@@ -417,7 +442,7 @@ async def test_range_unreadable_channel(flow_bot, fake_discord):
     hidden = fake_discord.channels[3001]
     hidden.overrides[206] = discord.Permissions(view_channel=False)
     link = "https://discord.com/channels/111/3001/"
-    await fake_discord.command("translaterange", interaction, from_message=link + "10", to_message=link + "20")
+    await fake_discord.command("translate range", interaction, from_message=link + "10", to_message=link + "20")
     assert interaction.last.content == "❌ Couldn't find that channel, or you don't have access to it."
     assert interaction.last.ephemeral is True
     assert flow_bot.range_cooldowns == {206: float("-inf")} and flow_bot.range_queue_size == 0
@@ -426,21 +451,21 @@ async def test_range_unreadable_channel(flow_bot, fake_discord):
 async def test_range_current_channel_without_read_permission(flow_bot, fake_discord):
     ch, frieda, _ = setup(fake_discord)
     interaction = fake_discord.interaction(frieda, ch, permissions=discord.Permissions(view_channel=True))
-    await fake_discord.command("translaterange", interaction, from_message="10", to_message="20")
+    await fake_discord.command("translate range", interaction, from_message="10", to_message="20")
     assert interaction.last.content == "❌ Couldn't find that channel, or you don't have access to it."
 
 
 async def test_range_history_failure(flow_bot, fake_discord):
     ch, frieda, interaction = setup(fake_discord)
     ch.raise_on["history"] = forbidden()
-    await fake_discord.command("translaterange", interaction, from_message="10", to_message="20")
+    await fake_discord.command("translate range", interaction, from_message="10", to_message="20")
     assert interaction.last.content == "❌ Couldn't fetch messages: 403 Missing Permissions (error code: 0): Missing Permissions"
     assert flow_bot.range_cooldowns == {206: float("-inf")} and flow_bot.range_queue_size == 0
 
 
 async def test_range_empty(flow_bot, fake_discord):
     _, _, interaction = setup(fake_discord)
-    await fake_discord.command("translaterange", interaction, from_message="10", to_message="20")
+    await fake_discord.command("translate range", interaction, from_message="10", to_message="20")
     assert interaction.last.content == "❌ No messages found in that range."
     assert flow_bot.range_cooldowns == {206: float("-inf")}
 

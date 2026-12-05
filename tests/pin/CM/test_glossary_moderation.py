@@ -1,4 +1,7 @@
-"""Characterization (pin) tests for commands/glossary.py and commands/moderation.py: what the code does now, odd results included."""
+"""Characterization (pin) tests for commands/glossary.py and commands/moderation.py: what the code does now, odd results included.
+
+Task 15 (decisions.md 23, 24, 26) regrouped the commands: /glossary add|remove|list and
+/autotranslate server|channel|mute|unmute|list; /notme and /translatelock are gone, /notmelist became /autotranslate list."""
 import json
 import time
 
@@ -32,16 +35,15 @@ def _json(data_dir, name):
 
 DENIALS = [
     # (command, options, action in the mod denial; None = open to everyone)
-    ("glossaryadd", lambda fd: {"term": "Excalibur"}, "do this"),
-    ("glossaryremove", lambda fd: {"term": "Kirito"}, "do this"),
-    ("glossarylist", lambda fd: {}, None),
+    ("glossary add", lambda fd: {"term": "Excalibur"}, "do this"),
+    ("glossary remove", lambda fd: {"term": "Kirito"}, "do this"),
+    ("glossary list", lambda fd: {}, None),
     ("stats", lambda fd: {}, None),
-    ("autotranslate", lambda fd: {"enabled": "off"}, "change auto-translate settings"),
-    ("translatemute", lambda fd: {"user": fd.member_of(111, 206), "duration": "2h"}, "do this"),
-    ("translatelock", lambda fd: {"user": fd.member_of(111, 206)}, "do this"),
-    ("translateunmute", lambda fd: {"user": fd.member_of(111, 203)}, "do this"),
-    ("notme", lambda fd: {}, None),
-    ("notmelist", lambda fd: {}, "do this"),
+    ("autotranslate server", lambda fd: {"enabled": "off"}, "change auto-translate settings"),
+    ("autotranslate channel", lambda fd: {"enabled": "off"}, "change auto-translate settings"),
+    ("autotranslate mute", lambda fd: {"user": fd.member_of(111, 206), "duration": "2h"}, "do this"),
+    ("autotranslate unmute", lambda fd: {"user": fd.member_of(111, 203)}, "do this"),
+    ("autotranslate list", lambda fd: {}, "do this"),
 ]
 
 
@@ -58,69 +60,69 @@ async def test_denials_answer_and_change_no_store(flow_bot, fake_discord, data_d
     assert _state(flow_bot, data_dir) == before
 
 
-# --- /glossaryadd, /glossaryremove, /glossarylist ---
+# --- /glossary add, remove, list ---
 
-async def test_glossaryadd_blank_term_is_rejected_without_a_bump(flow_bot, fake_discord, data_dir):
+async def test_glossary_add_blank_term_is_rejected_without_a_bump(flow_bot, fake_discord, data_dir):
     before = _state(flow_bot, data_dir)
     ia = _ia(fake_discord, 205)
-    await fake_discord.command("glossaryadd", ia, term="   ")
+    await fake_discord.command("glossary add", ia, term="   ")
     assert (ia.last.kind, ia.last.content, ia.last.ephemeral) == ("response", "❌ Empty term.", True)
     assert _state(flow_bot, data_dir) == before
 
 
-async def test_glossaryadd_new_term_persists_and_bumps_revision(flow_bot, fake_discord, data_dir):
+async def test_glossary_add_new_term_persists_and_bumps_revision(flow_bot, fake_discord, data_dir):
     revision = flow_bot.revision
     ia = _ia(fake_discord, 205)
-    await fake_discord.command("glossaryadd", ia, term="  Excalibur ")
+    await fake_discord.command("glossary add", ia, term="  Excalibur ")
     assert (ia.last.content, ia.last.ephemeral) == ("✅ Added `Excalibur` to the glossary.", True)
     assert flow_bot.revision == revision + 1
     assert _json(data_dir, "glossary.json") == {"111": ["Kirito", "GG", "Excalibur"], "222": ["Nakama"]}
 
 
-async def test_glossaryadd_duplicate_is_case_blind_and_does_not_bump(flow_bot, fake_discord, data_dir):
+async def test_glossary_add_duplicate_is_case_blind_and_does_not_bump(flow_bot, fake_discord, data_dir):
     revision = flow_bot.revision
     before = _state(flow_bot, data_dir)
     ia = _ia(fake_discord, 205)
-    await fake_discord.command("glossaryadd", ia, term="kirito")
+    await fake_discord.command("glossary add", ia, term="kirito")
     assert (ia.last.content, ia.last.ephemeral) == ("`kirito` is already in the glossary.", True)
     assert flow_bot.revision == revision
     assert _state(flow_bot, data_dir) == before
 
 
-async def test_glossaryremove_present_term_bumps_revision(flow_bot, fake_discord, data_dir):
+async def test_glossary_remove_present_term_bumps_revision(flow_bot, fake_discord, data_dir):
     revision = flow_bot.revision
     ia = _ia(fake_discord, 205)
-    await fake_discord.command("glossaryremove", ia, term="  kirito ")
+    await fake_discord.command("glossary remove", ia, term="  kirito ")
     # pinned as-is: the reply echoes the typed spelling ("kirito"), not the stored one ("Kirito")
     assert (ia.last.content, ia.last.ephemeral) == ("✅ Removed `kirito` from the glossary.", True)
     assert flow_bot.revision == revision + 1
     assert _json(data_dir, "glossary.json") == {"111": ["GG"], "222": ["Nakama"]}
 
 
-async def test_glossaryremove_absent_term_does_not_bump(flow_bot, fake_discord, data_dir):
+async def test_glossary_remove_absent_term_does_not_bump(flow_bot, fake_discord, data_dir):
     revision = flow_bot.revision
     before = _state(flow_bot, data_dir)
     ia = _ia(fake_discord, 205)
-    await fake_discord.command("glossaryremove", ia, term="Nakama")  # in guild 222 only
+    await fake_discord.command("glossary remove", ia, term="Nakama")  # in guild 222 only
     assert (ia.last.content, ia.last.ephemeral) == ("`Nakama` wasn't in the glossary.", True)
     assert flow_bot.revision == revision
     assert _state(flow_bot, data_dir) == before
 
 
-async def test_glossaryremove_blank_term_is_not_rejected(flow_bot, fake_discord, data_dir):
+async def test_glossary_remove_blank_term_is_not_rejected(flow_bot, fake_discord, data_dir):
     revision = flow_bot.revision
     before = _state(flow_bot, data_dir)
     ia = _ia(fake_discord, 205)
-    await fake_discord.command("glossaryremove", ia, term="   ")
-    # pinned as-is: unlike /glossaryadd, a blank term gets no "Empty term" reply; the message shows two backticks
+    await fake_discord.command("glossary remove", ia, term="   ")
+    # pinned as-is: unlike /glossary add, a blank term gets no "Empty term" reply; the message shows two backticks
     assert (ia.last.content, ia.last.ephemeral) == ("`` wasn't in the glossary.", True)
     assert flow_bot.revision == revision
     assert _state(flow_bot, data_dir) == before
 
 
-async def test_glossarylist_shows_guild_terms(flow_bot, fake_discord):
+async def test_glossary_list_shows_guild_terms(flow_bot, fake_discord):
     ia = _ia(fake_discord, 206)
-    await fake_discord.command("glossarylist", ia)
+    await fake_discord.command("glossary list", ia)
     assert (ia.last.kind, ia.last.content, ia.last.ephemeral) == ("response", "**Glossary:**\n• Kirito\n• GG", True)
 
 
@@ -128,9 +130,9 @@ async def test_glossarylist_shows_guild_terms(flow_bot, fake_discord):
     (333, 5000, "The glossary is empty."),  # guild 333 is not activated; the glossary still answers
     (222, 4000, "**Glossary:**\n• Nakama"),
 ])
-async def test_glossarylist_for_a_plain_member_in_other_guilds(flow_bot, fake_discord, guild_id, channel_id, expected):
+async def test_glossary_list_for_a_plain_member_in_other_guilds(flow_bot, fake_discord, guild_id, channel_id, expected):
     ia = _ia(fake_discord, 206, channel_id=channel_id, guild_id=guild_id)
-    await fake_discord.command("glossarylist", ia)
+    await fake_discord.command("glossary list", ia)
     assert (ia.last.content, ia.last.ephemeral) == (expected, True)
 
 
@@ -192,11 +194,11 @@ async def test_stats_top_five_languages_by_count(flow_bot, fake_discord):
     assert fields["Top source languages"] == "`en` — 9\n`it` — 7\n`ja` — 5\n`de` — 4\n`fr` — 3"  # es (2) is dropped
 
 
-# --- /autotranslate ---
+# --- /autotranslate server, /autotranslate channel ---
 
 async def test_autotranslate_server_wide_off(flow_bot, fake_discord, data_dir):
     ia = _ia(fake_discord, 205)
-    await fake_discord.command("autotranslate", ia, enabled="off")
+    await fake_discord.command("autotranslate server", ia, enabled="off")
     assert (ia.last.content, ia.last.ephemeral) == (
         "✅ Auto-translation is now **OFF** server-wide.\n-# Per-channel overrides (if any) still apply.", True)
     assert _json(data_dir, "auto_translate.json") == {
@@ -207,36 +209,36 @@ async def test_autotranslate_server_wide_off(flow_bot, fake_discord, data_dir):
 
 async def test_autotranslate_server_wide_on_in_guild_222(flow_bot, fake_discord, data_dir):
     ia = _ia(fake_discord, 205, channel_id=4000, guild_id=222)
-    await fake_discord.command("autotranslate", ia, enabled="on")
+    await fake_discord.command("autotranslate server", ia, enabled="on")
     assert ia.last.content == "✅ Auto-translation is now **ON** server-wide.\n-# Per-channel overrides (if any) still apply."
     assert _json(data_dir, "auto_translate.json")["222"] == {"enabled": True, "channels": {"4001": True}}
 
 
 async def test_autotranslate_channel_on_and_thread_off(flow_bot, fake_discord, data_dir):
     ia = _ia(fake_discord, 205)
-    await fake_discord.command("autotranslate", ia, enabled="on", channel=fake_discord.channels[3002])
+    await fake_discord.command("autotranslate channel", ia, enabled="on", channel=fake_discord.channels[3002])
     assert (ia.last.content, ia.last.ephemeral) == ("✅ Auto-translation is now **ON** in <#3002>.", True)
     thread = _ia(fake_discord, 205)
-    await fake_discord.command("autotranslate", thread, enabled="off", channel=fake_discord.channels[3100])
+    await fake_discord.command("autotranslate channel", thread, enabled="off", channel=fake_discord.channels[3100])
     assert thread.last.content == "✅ Auto-translation is now **OFF** in <#3100>."
     channels = _json(data_dir, "auto_translate.json")["111"]
     assert channels == {"enabled": True, "channels": {"3001": True, "3002": True, "3100": False}}
 
 
-# --- /translatemute ---
+# --- /autotranslate mute ---
 
-async def test_translatemute_invalid_duration_changes_nothing(flow_bot, fake_discord, data_dir):
+async def test_autotranslate_mute_invalid_duration_changes_nothing(flow_bot, fake_discord, data_dir):
     before = _state(flow_bot, data_dir)
     ia = _ia(fake_discord, 205)
-    await fake_discord.command("translatemute", ia, user=fake_discord.member_of(111, 206), duration="abc")
+    await fake_discord.command("autotranslate mute", ia, user=fake_discord.member_of(111, 206), duration="abc")
     assert (ia.last.content, ia.last.ephemeral) == ("❌ Invalid duration format. Use e.g. `30m`, `2h`, `7d`.", True)
     assert _state(flow_bot, data_dir) == before
 
 
-async def test_translatemute_two_hours_sets_an_expiry(flow_bot, fake_discord, data_dir):
+async def test_autotranslate_mute_two_hours_sets_an_expiry(flow_bot, fake_discord, data_dir):
     ia = _ia(fake_discord, 205)
     before = time.time()
-    await fake_discord.command("translatemute", ia, user=fake_discord.member_of(111, 206), duration="2h")
+    await fake_discord.command("autotranslate mute", ia, user=fake_discord.member_of(111, 206), duration="2h")
     after = time.time()
     assert (ia.last.content, ia.last.ephemeral) == (
         f"✅ <@206>'s auto-translation is muted for 2h.\n{NOTE}", True)
@@ -245,24 +247,24 @@ async def test_translatemute_two_hours_sets_an_expiry(flow_bot, fake_discord, da
     assert mutes["111"]["203"] is None and mutes["111"]["204"] == 4102444800.0  # the others are untouched
 
 
-async def test_translatemute_indefinitely(flow_bot, fake_discord, data_dir):
+async def test_autotranslate_mute_indefinitely(flow_bot, fake_discord, data_dir):
     ia = _ia(fake_discord, 205)
-    await fake_discord.command("translatemute", ia, user=fake_discord.member_of(111, 206))
+    await fake_discord.command("autotranslate mute", ia, user=fake_discord.member_of(111, 206))
     assert ia.last.content == f"✅ <@206>'s auto-translation is muted indefinitely.\n{NOTE}"
     assert _json(data_dir, "translate_mute.json")["111"] == {"203": None, "204": 4102444800.0, "206": None}
 
 
-async def test_translatemute_note_without_the_emoji(flow_bot, fake_discord):
+async def test_autotranslate_mute_note_without_the_emoji(flow_bot, fake_discord):
     cfg.FORCE_TRANSLATE_EMOJI = ""
     ia = _ia(fake_discord, 205)
-    await fake_discord.command("translatemute", ia, user=fake_discord.member_of(111, 206), duration="2h")
+    await fake_discord.command("autotranslate mute", ia, user=fake_discord.member_of(111, 206), duration="2h")
     assert ia.last.content == f"✅ <@206>'s auto-translation is muted for 2h.\n{NOTE_NO_EMOJI}"
 
 
-async def test_translatemute_zero_length_mute_is_reported_then_dropped(flow_bot, fake_discord, data_dir):
+async def test_autotranslate_mute_zero_length_mute_is_reported_then_dropped(flow_bot, fake_discord, data_dir):
     ia = _ia(fake_discord, 205)
     before = time.time()
-    await fake_discord.command("translatemute", ia, user=fake_discord.member_of(111, 206), duration="0s")
+    await fake_discord.command("autotranslate mute", ia, user=fake_discord.member_of(111, 206), duration="0s")
     after = time.time()
     # pinned as-is: a "0s" mute is announced as muted, stored with an expiry of now, and is already expired
     assert ia.last.content == f"✅ <@206>'s auto-translation is muted for 0s.\n{NOTE}"
@@ -270,113 +272,47 @@ async def test_translatemute_zero_length_mute_is_reported_then_dropped(flow_bot,
     assert flow_bot.mute.is_muted(111, 206) is False
 
 
-async def test_translatemute_on_a_locked_user_lifts_the_lock(flow_bot, fake_discord, data_dir):
+async def test_autotranslate_mute_leaves_notme_json_alone(flow_bot, fake_discord, data_dir):
+    # task 15 (decisions.md 26): /translatemute used to lift a /translatelock lock; with the lock gone, muting a
+    # formerly locked user says nothing about locks and notme.json is no longer written
+    notme_before = (data_dir / "notme.json").read_text(encoding="utf-8")
     ia = _ia(fake_discord, 205)
-    await fake_discord.command("translatemute", ia, user=fake_discord.member_of(111, 202))
-    assert ia.last.content == f"✅ <@202>'s auto-translation is muted indefinitely. Their lock was removed.\n{NOTE}"
-    assert _json(data_dir, "notme.json")["locked_users"] == {"111": []}
+    await fake_discord.command("autotranslate mute", ia, user=fake_discord.member_of(111, 202))
+    assert ia.last.content == f"✅ <@202>'s auto-translation is muted indefinitely.\n{NOTE}"
+    assert (data_dir / "notme.json").read_text(encoding="utf-8") == notme_before
     assert _json(data_dir, "translate_mute.json")["111"]["202"] is None
 
 
-# --- /translatelock ---
+# --- /autotranslate unmute ---
 
-async def test_translatelock_locks_a_plain_member(flow_bot, fake_discord, data_dir):
+async def test_autotranslate_unmute_muted_user(flow_bot, fake_discord, data_dir):
     ia = _ia(fake_discord, 205)
-    await fake_discord.command("translatelock", ia, user=fake_discord.member_of(111, 206))
-    assert (ia.last.content, ia.last.ephemeral) == (
-        "🔒 <@206>'s messages will always be auto-translated; `/notme` won't turn it off.", True)
-    assert _json(data_dir, "notme.json") == {"opted_out": {"111": [201], "222": []}, "locked_users": {"111": [202, 206]}}
-
-
-async def test_translatelock_on_a_muted_user_lifts_the_mute(flow_bot, fake_discord, data_dir):
-    ia = _ia(fake_discord, 205)
-    await fake_discord.command("translatelock", ia, user=fake_discord.member_of(111, 203))
-    assert ia.last.content == (
-        "🔒 <@203>'s messages will always be auto-translated; `/notme` won't turn it off. Their mute was lifted.")
-    assert _json(data_dir, "translate_mute.json")["111"] == {"204": 4102444800.0}
-    assert _json(data_dir, "notme.json")["locked_users"] == {"111": [202, 203]}
-
-
-async def test_translatelock_on_an_opted_out_user_clears_the_opt_out(flow_bot, fake_discord, data_dir):
-    ia = _ia(fake_discord, 205)
-    await fake_discord.command("translatelock", ia, user=fake_discord.member_of(111, 201))
-    # pinned as-is: a lock silently clears the user's /notme opt-out; the reply does not mention it
-    assert ia.last.content == "🔒 <@201>'s messages will always be auto-translated; `/notme` won't turn it off."
-    assert _json(data_dir, "notme.json") == {"opted_out": {"111": [], "222": []}, "locked_users": {"111": [201, 202]}}
-
-
-async def test_translatelock_on_a_locked_user_unlocks(flow_bot, fake_discord, data_dir):
-    ia = _ia(fake_discord, 205)
-    await fake_discord.command("translatelock", ia, user=fake_discord.member_of(111, 202))
-    assert (ia.last.content, ia.last.ephemeral) == (
-        "✅ <@202>'s auto-translation is unlocked. They can use `/notme` again.", True)
-    assert _json(data_dir, "notme.json") == {"opted_out": {"111": [201], "222": []}, "locked_users": {"111": []}}
-
-
-# --- /translateunmute ---
-
-async def test_translateunmute_muted_user(flow_bot, fake_discord, data_dir):
-    ia = _ia(fake_discord, 205)
-    await fake_discord.command("translateunmute", ia, user=fake_discord.member_of(111, 203))
+    await fake_discord.command("autotranslate unmute", ia, user=fake_discord.member_of(111, 203))
     assert (ia.last.content, ia.last.ephemeral) == ("✅ <@203>'s auto-translation is unmuted.", True)
     assert _json(data_dir, "translate_mute.json")["111"] == {"204": 4102444800.0}
 
 
-async def test_translateunmute_user_not_muted_changes_nothing(flow_bot, fake_discord, data_dir):
+async def test_autotranslate_unmute_user_not_muted_changes_nothing(flow_bot, fake_discord, data_dir):
     before = _state(flow_bot, data_dir)
     ia = _ia(fake_discord, 205)
-    await fake_discord.command("translateunmute", ia, user=fake_discord.member_of(111, 206))
+    await fake_discord.command("autotranslate unmute", ia, user=fake_discord.member_of(111, 206))
     assert (ia.last.content, ia.last.ephemeral) == ("<@206> was not muted.", True)
     assert _state(flow_bot, data_dir) == before
 
 
-# --- /notme ---
+# --- /autotranslate list (was /notmelist) ---
 
-async def test_notme_refused_while_muted(flow_bot, fake_discord, data_dir):
-    before = _state(flow_bot, data_dir)
-    ia = _ia(fake_discord, 203)
-    await fake_discord.command("notme", ia)
-    assert (ia.last.content, ia.last.ephemeral) == (
-        "❌ A mod has muted your auto-translation. You can't use `/notme` while muted.", True)
-    assert _state(flow_bot, data_dir) == before
-
-
-async def test_notme_refused_while_locked(flow_bot, fake_discord, data_dir):
-    before = _state(flow_bot, data_dir)
-    ia = _ia(fake_discord, 202)
-    await fake_discord.command("notme", ia)
-    assert ia.last.content == (
-        "❌ A mod has locked auto-translation on for your messages, so `/notme` can't turn it off.")
-    assert _state(flow_bot, data_dir) == before
-
-
-async def test_notme_opts_a_user_out(flow_bot, fake_discord, data_dir):
-    ia = _ia(fake_discord, 206)
-    await fake_discord.command("notme", ia)
-    assert (ia.last.content, ia.last.ephemeral) == (f"✅ Your messages will no longer be auto-translated.\n{NOTE}", True)
-    assert _json(data_dir, "notme.json")["opted_out"] == {"111": [201, 206], "222": []}
-
-
-async def test_notme_opts_an_opted_out_user_back_in(flow_bot, fake_discord, data_dir):
-    ia = _ia(fake_discord, 201)
-    await fake_discord.command("notme", ia)
-    assert (ia.last.content, ia.last.ephemeral) == ("✅ Auto-translation is back on for your messages.", True)
-    assert _json(data_dir, "notme.json")["opted_out"] == {"111": [], "222": []}
-
-
-# --- /notmelist ---
-
-async def test_notmelist_full_embed_for_guild_111(flow_bot, fake_discord):
+async def test_autotranslate_list_full_embed_for_guild_111(flow_bot, fake_discord):
     ia = _ia(fake_discord, 205)
-    await fake_discord.command("notmelist", ia)
+    await fake_discord.command("autotranslate list", ia)
     assert (ia.last.kind, ia.last.ephemeral) == ("response", True)
     assert ia.last.embed.to_dict() == {
         "type": "rich",
-        "title": "/notme status",
+        "title": "Auto-translate status",
         "color": BLURPLE,
         "fields": [
-            {"name": "Opted out with /notme (1)", "value": "<@201>", "inline": False},
-            {"name": "Locked on by a mod (1)", "value": "<@202>", "inline": False},
+            {"name": "Server-wide", "value": "**ON**", "inline": False},
+            {"name": "Channel overrides (2)", "value": "<#3001>: **ON**\n<#3002>: **OFF**", "inline": False},
             {"name": "Muted by a mod (2)", "value": "<@203> (indefinitely)\n<@204> (until <t:4102444800:R>)",
              "inline": False},
         ],
@@ -384,32 +320,54 @@ async def test_notmelist_full_embed_for_guild_111(flow_bot, fake_discord):
     }
 
 
-async def test_notmelist_empty_guild_shows_none(flow_bot, fake_discord):
+async def test_autotranslate_list_guild_222_and_a_guild_with_no_settings(flow_bot, fake_discord):
     ia = _ia(fake_discord, 205, channel_id=4000, guild_id=222)
-    await fake_discord.command("notmelist", ia)
+    await fake_discord.command("autotranslate list", ia)
     assert [(f["name"], f["value"]) for f in ia.last.embed.to_dict()["fields"]] == [
-        ("Opted out with /notme (0)", "*(none)*"),
-        ("Locked on by a mod (0)", "*(none)*"),
+        ("Server-wide", "**OFF**"),
+        ("Channel overrides (1)", "<#4001>: **ON**"),
+        ("Muted by a mod (0)", "*(none)*"),
+    ]
+    flow_bot.auto_translate.guilds.pop(222)  # no stored entry: the default (on, no overrides) is shown
+    again = _ia(fake_discord, 205, channel_id=4000, guild_id=222)
+    await fake_discord.command("autotranslate list", again)
+    assert [(f["name"], f["value"]) for f in again.last.embed.to_dict()["fields"]] == [
+        ("Server-wide", "**ON**"),
+        ("Channel overrides (0)", "*(none)*"),
         ("Muted by a mod (0)", "*(none)*"),
     ]
 
 
-async def test_notmelist_user_who_left_the_server(flow_bot, fake_discord):
-    flow_bot.notme.toggle(111, 999)  # 999 is not a member of guild 111
+async def test_autotranslate_list_user_who_left_the_server(flow_bot, fake_discord):
+    flow_bot.mute.mute(111, 999, None)  # 999 is not a member of guild 111
     ia = _ia(fake_discord, 205)
-    await fake_discord.command("notmelist", ia)
-    assert ia.last.embed.to_dict()["fields"][0] == {
-        "name": "Opted out with /notme (2)", "value": "<@201>\n`999` (left server)", "inline": False}
+    await fake_discord.command("autotranslate list", ia)
+    assert ia.last.embed.to_dict()["fields"][2] == {
+        "name": "Muted by a mod (3)",
+        "value": "<@203> (indefinitely)\n<@204> (until <t:4102444800:R>)\n`999` (left server) (indefinitely)",
+        "inline": False}
 
 
-async def test_notmelist_truncates_a_long_list(flow_bot, fake_discord):
-    ids = list(range(5000001, 5000061))  # 60 users who left; with 201 that is 61 opted out
+async def test_autotranslate_list_truncates_a_long_list(flow_bot, fake_discord):
+    ids = list(range(5000001, 5000061))  # 60 muted users who left; with 203 and 204 that is 62 muted
     for uid in ids:
-        flow_bot.notme.toggle(111, uid)
+        flow_bot.mute.mute(111, uid, None)
     ia = _ia(fake_discord, 205)
-    await fake_discord.command("notmelist", ia)
-    listing = "\n".join(["<@201>"] + [f"`{uid}` (left server)" for uid in ids])
+    await fake_discord.command("autotranslate list", ia)
+    listing = "\n".join(["<@203> (indefinitely)", "<@204> (until <t:4102444800:R>)"]
+                        + [f"`{uid}` (left server) (indefinitely)" for uid in ids])
     assert len(listing) > 1000
-    # pinned as-is: the cut is by characters, so it can land mid-line (here inside the 42nd id)
-    assert ia.last.embed.to_dict()["fields"][0] == {
-        "name": "Opted out with /notme (61)", "value": listing[:1000] + "\n…and 61 total", "inline": False}
+    # the cut is by characters, so it can land mid-line (as /notmelist did)
+    assert ia.last.embed.to_dict()["fields"][2] == {
+        "name": "Muted by a mod (62)", "value": listing[:1000] + "\n…and 62 total", "inline": False}
+
+
+async def test_autotranslate_list_truncates_many_channel_overrides(flow_bot, fake_discord):
+    for cid in range(6000001, 6000061):
+        flow_bot.auto_translate.set_channel(111, cid, False)
+    ia = _ia(fake_discord, 205)
+    await fake_discord.command("autotranslate list", ia)
+    listing = "\n".join(["<#3001>: **ON**", "<#3002>: **OFF**"] + [f"<#{cid}>: **OFF**" for cid in range(6000001, 6000061)])
+    assert len(listing) > 1000
+    assert ia.last.embed.to_dict()["fields"][1] == {
+        "name": "Channel overrides (62)", "value": listing[:1000] + "\n…and 62 total", "inline": False}

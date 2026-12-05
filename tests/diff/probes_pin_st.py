@@ -92,11 +92,6 @@ def _guild_stores(ns):
     glossary = ns("GlossaryStore")()
     out["glossary"] = [glossary.add(111, "kirito"), glossary.add(111, "Asuna"), glossary.add(444, "x"),
                        glossary.remove(111, "GG"), glossary.remove(111, "gg"), glossary.terms(111), glossary.dump()]
-    notme = ns("NotMeStore")()
-    out["notme"] = [notme.toggle(111, 201), notme.toggle(111, 202), notme.set_locked(111, 202, True),
-                    notme.set_locked(111, 201, True), notme.set_locked(111, 202, False), notme.set_locked(111, 202, False),
-                    notme.is_opted_out(111, 202), notme.is_locked(111, 201), notme.user_ids(111),
-                    notme.locked_user_ids(111), notme.dump()]
     return out
 
 
@@ -128,14 +123,6 @@ def _stats_get_copy(ns):
     return [stats.dump(), stats.dirty]
 
 
-def _notme_unlock_unknown_guild(ns):
-    """CL-ST-5: a no-op unlock in a guild with no lock list must not leave an empty entry."""
-    notme = ns("NotMeStore")()
-    result = notme.set_locked(999, 5, False)
-    notme.toggle(111, 205)  # any save writes the whole file
-    return [result, notme.dump()]
-
-
 PROBES = {
     "translatebot/cache.py:TranslationCache[pin-st]": _cache_run,
     "translatebot/cache.py:BoundedDict[pin-st]": _bounded,
@@ -146,5 +133,4 @@ PROBES = {
     "translatebot/stores/usage.py:*[pin-st]": _usage_stores,
     # Last: probes that save to the shared data files must not feed the ones above (the data dir is shared in order).
     "translatebot/stores/usage.py:StatsStore.get[pin-st]": _stats_get_copy,
-    "translatebot/stores/guild.py:NotMeStore.set_locked[pin-st]": _notme_unlock_unknown_guild,
 }

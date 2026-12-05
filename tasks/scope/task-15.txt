@@ -1,0 +1,18 @@
+# base 5a51a4d, 139 areas probed
+CHANGED translatebot/bot/core.py:TranslateBot._auto_translate_applies[pin-bt]  diff: tasks/scope/task-15/translatebot_bot_core.py_TranslateBot._auto_translate_applies_pin-bt_.diff
+CHANGED translatebot/commands/glossary.py:register[pin-cm]  diff: tasks/scope/task-15/translatebot_commands_glossary.py_register_pin-cm_.diff
+CHANGED translatebot/commands/moderation.py:register[pin-cm]  diff: tasks/scope/task-15/translatebot_commands_moderation.py_register_pin-cm_.diff
+CHANGED translatebot/commands:/autotranslate  diff: tasks/scope/task-15/translatebot_commands__autotranslate.diff
+CHANGED translatebot/commands:/glossary  diff: tasks/scope/task-15/translatebot_commands__glossary.diff
+CHANGED translatebot/commands:/glossaryadd  diff: tasks/scope/task-15/translatebot_commands__glossaryadd.diff
+CHANGED translatebot/commands:/glossarylist  diff: tasks/scope/task-15/translatebot_commands__glossarylist.diff
+CHANGED translatebot/commands:/glossaryremove  diff: tasks/scope/task-15/translatebot_commands__glossaryremove.diff
+CHANGED translatebot/commands:/notme  diff: tasks/scope/task-15/translatebot_commands__notme.diff
+CHANGED translatebot/commands:/notmelist  diff: tasks/scope/task-15/translatebot_commands__notmelist.diff
+CHANGED translatebot/commands:/translate  diff: tasks/scope/task-15/translatebot_commands__translate.diff
+CHANGED translatebot/commands:/translatelock  diff: tasks/scope/task-15/translatebot_commands__translatelock.diff
+CHANGED translatebot/commands:/translatemute  diff: tasks/scope/task-15/translatebot_commands__translatemute.diff
+CHANGED translatebot/commands:/translaterange  diff: tasks/scope/task-15/translatebot_commands__translaterange.diff
+CHANGED translatebot/commands:/translateto  diff: tasks/scope/task-15/translatebot_commands__translateto.diff
+CHANGED translatebot/commands:/translateunmute  diff: tasks/scope/task-15/translatebot_commands__translateunmute.diff
+CHANGED 16 areas

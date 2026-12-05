@@ -27,6 +27,15 @@ def _sent(interaction):
     return [(s.kind, s.content, [e.to_dict() for e in s.embeds], s.ephemeral) for s in interaction.sent]
 
 
+def _registered(bot, name):
+    """True if the slash command "name" or "group sub" is on the bot's tree."""
+    parts = name.split()
+    command = bot.tree.get_command(parts[0])
+    for part in parts[1:]:
+        command = command.get_command(part) if isinstance(command, discord.app_commands.Group) else None
+    return command is not None
+
+
 def _script(ns, steps):
     """Run (command, guild_id or None for a DM, user_id, channel_id, options) steps; return replies and saves."""
     bot, world, saved = _world(ns)
@@ -38,6 +47,9 @@ def _script(ns, steps):
                 interaction = world.interaction(world.users[user_id], None)
             else:
                 interaction = world.interaction(world.member_of(guild_id, user_id), world.channels[channel_id])
+            if not _registered(bot, name):  # a command one side of the diff does not have (task 15 regrouped the menu)
+                out.append((name, guild_id, user_id, [], "no such command"))
+                continue
             options = {key: value(world) if callable(value) else value for key, value in options.items()}
             await world.command(name, interaction, reraise=False, **options)
             out.append((name, guild_id, user_id, _sent(interaction), repr(interaction.error)))
@@ -56,17 +68,17 @@ def _channel(channel_id):
 
 def _glossary(ns):
     return _script(ns, [
-        ("glossaryadd", None, 100, None, {"term": "x"}),
-        ("glossaryadd", 111, 206, 3000, {"term": "x"}),
-        ("glossaryadd", 111, 205, 3000, {"term": "   "}),
-        ("glossaryadd", 111, 205, 3000, {"term": " Excalibur "}),
-        ("glossaryadd", 111, 205, 3000, {"term": "Excalibur"}),
-        ("glossaryremove", 111, 205, 3000, {"term": "Excalibur"}),
-        ("glossaryremove", 111, 205, 3000, {"term": "nothing"}),
-        ("glossaryremove", 111, 206, 3000, {"term": "Kirito"}),
-        ("glossarylist", 111, 206, 3000, {}),
-        ("glossarylist", 333, 206, 5000, {}),
-        ("glossarylist", None, 100, None, {}),
+        ("glossary add", None, 100, None, {"term": "x"}),
+        ("glossary add", 111, 206, 3000, {"term": "x"}),
+        ("glossary add", 111, 205, 3000, {"term": "   "}),
+        ("glossary add", 111, 205, 3000, {"term": " Excalibur "}),
+        ("glossary add", 111, 205, 3000, {"term": "Excalibur"}),
+        ("glossary remove", 111, 205, 3000, {"term": "Excalibur"}),
+        ("glossary remove", 111, 205, 3000, {"term": "nothing"}),
+        ("glossary remove", 111, 206, 3000, {"term": "Kirito"}),
+        ("glossary list", 111, 206, 3000, {}),
+        ("glossary list", 333, 206, 5000, {}),
+        ("glossary list", None, 100, None, {}),
         ("stats", 111, 206, 3000, {}),
         ("stats", 333, 206, 5000, {}),
     ])
@@ -74,21 +86,17 @@ def _glossary(ns):
 
 def _moderation(ns):
     return _script(ns, [
-        ("autotranslate", 111, 206, 3000, {"enabled": "on"}),
-        ("autotranslate", 111, 205, 3000, {"enabled": "off"}),
-        ("autotranslate", 111, 205, 3000, {"enabled": "on", "channel": _channel(3002)}),
-        ("translatemute", 111, 205, 3000, {"user": _member(111, 206), "duration": "abc"}),
-        ("translatemute", 111, 205, 3000, {"user": _member(111, 202)}),
-        ("translatelock", 111, 205, 3000, {"user": _member(111, 203)}),
-        ("translatelock", 111, 205, 3000, {"user": _member(111, 203)}),
-        ("translateunmute", 111, 205, 3000, {"user": _member(111, 202)}),
-        ("translateunmute", 111, 205, 3000, {"user": _member(111, 206)}),
-        ("notme", 111, 206, 3000, {}),
-        ("notme", 111, 206, 3000, {}),
-        ("notme", 111, 204, 3000, {}),
-        ("notme", None, 100, None, {}),
-        ("notmelist", 111, 205, 3000, {}),
-        ("notmelist", 111, 206, 3000, {}),
+        ("autotranslate server", 111, 206, 3000, {"enabled": "on"}),
+        ("autotranslate server", 111, 205, 3000, {"enabled": "off"}),
+        ("autotranslate channel", 111, 205, 3000, {"enabled": "on", "channel": _channel(3002)}),
+        ("autotranslate channel", 111, 205, 3001, {"enabled": "off"}),
+        ("autotranslate mute", 111, 205, 3000, {"user": _member(111, 206), "duration": "abc"}),
+        ("autotranslate mute", 111, 205, 3000, {"user": _member(111, 202)}),
+        ("autotranslate unmute", 111, 205, 3000, {"user": _member(111, 202)}),
+        ("autotranslate unmute", 111, 205, 3000, {"user": _member(111, 206)}),
+        ("autotranslate list", 111, 205, 3000, {}),
+        ("autotranslate list", 111, 206, 3000, {}),
+        ("autotranslate list", None, 100, None, {}),
     ])
 
 
