@@ -456,7 +456,7 @@ Owns:        translatebot/commands/ask.py, translatebot/stores/usage.py (AskConf
 Does:
 - `ask_config.json` gains `user_system_prompts: {"<user id>": prompt}` and `system_user_ids: [ids]`. Existing keys keep
   their meaning; `system_prompt` stays the owner's prompt, which is the default for everyone. An old file loads unchanged.
-- Effective prompt for user U: `system_override` (see below) > U's own prompt > `system_prompt` > `DEFAULT_ASK_SYSTEM_PROMPT`.
+- Effective prompt for user U: `system_override` (see below) > U's own prompt > `DEFAULT_ASK_SYSTEM_PROMPT`. The owner's own prompt is `system_prompt`, used for the owner only, never as others' default (decisions.md 31).
 - `/askallow user remove? system?`: `system:true` adds U to the allow-list and grants the prompt permission;
   `system:false` revokes it and deletes U's prompt; `remove:true` removes U, their permission and their prompt.
 - `/asksystem prompt?`: usable by the owner and by allowed users with the permission (while `/askaccess` is on).
