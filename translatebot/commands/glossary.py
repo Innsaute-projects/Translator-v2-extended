@@ -4,14 +4,15 @@ import discord
 from discord import app_commands
 
 from translatebot.bot.core import TranslateBot
-from translatebot.commands.helpers import _guild_id, _require_admin, _require_guild
+from translatebot.commands.helpers import _guild_id, _require_guild, _require_guild_admin
 
 
 def register(bot: TranslateBot) -> None:
+    """Add the glossary commands and /stats to bot.tree."""
     @bot.tree.command(name="glossaryadd", description="Mod only. Add a term the translator should never translate.")
     @app_commands.describe(term="The word/name to leave untouched")
     async def glossaryadd_command(interaction: discord.Interaction, term: str):
-        if not await _require_guild(interaction) or not await _require_admin(interaction):
+        if not await _require_guild_admin(interaction):
             return
         term = term.strip()
         if not term:
@@ -26,7 +27,7 @@ def register(bot: TranslateBot) -> None:
     @bot.tree.command(name="glossaryremove", description="Mod only. Remove a term from the glossary.")
     @app_commands.describe(term="The word/name to remove")
     async def glossaryremove_command(interaction: discord.Interaction, term: str):
-        if not await _require_guild(interaction) or not await _require_admin(interaction):
+        if not await _require_guild_admin(interaction):
             return
         term = term.strip()
         if bot.glossary.remove(_guild_id(interaction), term):

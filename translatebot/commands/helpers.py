@@ -11,10 +11,12 @@ from translatebot.text import _parse_message_link
 
 
 def is_owner(interaction: discord.Interaction) -> bool:
+    """True for the bot owner (OWNER_USER_ID), in any server or DM."""
     return interaction.user.id == OWNER_USER_ID
 
 
 def is_admin(interaction: discord.Interaction) -> bool:
+    """True for the server's owner or a member with Administrator; always False in a DM."""
     user, guild = interaction.user, interaction.guild
     if guild is None or not isinstance(user, discord.Member):
         return False
@@ -22,6 +24,7 @@ def is_admin(interaction: discord.Interaction) -> bool:
 
 
 async def _require(interaction: discord.Interaction, allowed: bool, denial: str) -> bool:
+    """Return `allowed`; when False, first answer the user with `denial` (ephemeral). Every _require_* builds on it."""
     if not allowed:
         await interaction.response.send_message(denial, ephemeral=True)
     return allowed
@@ -41,6 +44,11 @@ async def _require_admin(interaction: discord.Interaction, action: str = "do thi
     return await _require(interaction, is_admin(interaction), f"Only the server owner or an administrator can {action}.")
 
 
+async def _require_guild_admin(interaction: discord.Interaction, action: str = "do this") -> bool:
+    """Mod-only server commands: in a server, and by its owner or an administrator (one denial at most)."""
+    return await _require_guild(interaction) and await _require_admin(interaction, action)
+
+
 async def _require_owner(interaction: discord.Interaction, action: str = "do this") -> bool:
     return await _require(interaction, is_owner(interaction), f"Only the bot owner can {action}.")
 
@@ -53,17 +61,19 @@ async def _require_ask_access(interaction: discord.Interaction, bot: TranslateBo
 
 
 def _guild_id(interaction: discord.Interaction) -> int:
+    """The server id, for commands that already passed a server check; raises RuntimeError in a DM."""
     if interaction.guild_id is None:
         raise RuntimeError("Guild ID required for a server-only command")
     return interaction.guild_id
 
 
 def _on_demand_note() -> str:
+    """The footnote for replies that switch auto-translation off: on-demand translation still works."""
     reaction = f", including the {cfg.FORCE_TRANSLATE_EMOJI} reaction (which posts publicly)" if cfg.FORCE_TRANSLATE_EMOJI else ""
     return f"-# This only affects auto-translation. Anyone can still translate these messages on demand{reaction}."
 
 
-_NO_ACCESS ="❌ Couldn't find that message, or you don't have access to it."
+_NO_ACCESS = "❌ Couldn't find that message, or you don't have access to it."
 
 
 async def _readable_channel(interaction: discord.Interaction, channel_id: Optional[int]) -> Any:
@@ -85,16 +95,19 @@ async def _readable_channel(interaction: discord.Interaction, channel_id: Option
         return None
     if not _can_read(permissions):
         return None
-    if getattr(channel, "type", None) == discord.ChannelType.private_thread and not permissions.manage_threads:
-        if channel.get_member(user.id) is None:
-            try:
-                await channel.fetch_member(user.id)
-            except discord.HTTPException:
-                return None
+    # Reading a private thread also takes membership, unless the user can manage threads.
+    needs_membership = getattr(channel, "type", None) == discord.ChannelType.private_thread and not permissions.manage_threads
+    if not needs_membership or channel.get_member(user.id) is not None:
+        return channel
+    try:
+        await channel.fetch_member(user.id)
+    except discord.HTTPException:
+        return None
     return channel
 
 
 def _can_read(permissions: discord.Permissions) -> bool:
+    """Reading a message by link needs both View Channel and Read Message History."""
     return permissions.view_channel and permissions.read_message_history
 
 

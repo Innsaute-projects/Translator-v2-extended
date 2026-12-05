@@ -5,6 +5,8 @@ from translatebot.commands import admin, apikey, ask, glossary, moderation, tran
 
 
 def register_commands(bot: TranslateBot) -> None:
+    """Add every slash command and the Translate menu to bot.tree (call once, before the bot starts)."""
+    # Groups register in the original single-file order, so the command list Discord receives is unchanged.
     admin.register(bot)
     apikey.register(bot)
     ask.register(bot)
