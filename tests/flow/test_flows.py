@@ -38,7 +38,7 @@ async def test_translate_with_typed_text_answers_ephemerally(flow_bot, fake_disc
     channel = fake_discord.channels[3000]
     interaction = fake_discord.interaction(fake_discord.member_of(111, 206), channel)
 
-    await fake_discord.command("translate", interaction, text="Vielen Dank")
+    await fake_discord.command("translate text", interaction, text="Vielen Dank")
 
     assert interaction.response.deferred_ephemeral is True
     reply = interaction.last
@@ -49,15 +49,15 @@ async def test_translate_with_typed_text_answers_ephemerally(flow_bot, fake_disc
     assert fake_model.requests[0].payload == {"text": "Vielen Dank", "context": "", "query": ""}
 
 
-async def test_glossaryadd_persists_to_data_dir(flow_bot, fake_discord, data_dir):
+async def test_glossary_add_persists_to_data_dir(flow_bot, fake_discord, data_dir):
     channel = fake_discord.channels[3000]
     admin = fake_discord.interaction(fake_discord.member_of(111, 205), channel)
-    await fake_discord.command("glossaryadd", admin, term="  Excalibur ")
+    await fake_discord.command("glossary add", admin, term="  Excalibur ")
     assert (admin.last.content, admin.last.ephemeral) == ("✅ Added `Excalibur` to the glossary.", True)
     assert json.loads((data_dir / "glossary.json").read_text())["111"] == ["Kirito", "GG", "Excalibur"]
 
     member = fake_discord.interaction(fake_discord.member_of(111, 206), channel)
-    await fake_discord.command("glossaryadd", member, term="Durandal")
+    await fake_discord.command("glossary add", member, term="Durandal")
     assert member.last.content == "Only the server owner or an administrator can do this."
     assert "Durandal" not in (data_dir / "glossary.json").read_text()
 
@@ -69,7 +69,7 @@ async def test_rate_limit_429_puts_the_key_on_cooldown(flow_bot, fake_discord, f
     key1, key2 = flow_bot.keys.keys
     channel, user = fake_discord.channels[3000], fake_discord.member_of(111, 206)
 
-    first = await fake_discord.command("translate", fake_discord.interaction(user, channel), text="Hallo zusammen")
+    first = await fake_discord.command("translate text", fake_discord.interaction(user, channel), text="Hallo zusammen")
 
     assert [r.api_key for r in fake_model.requests] == ["test-key-1", "test-key-2"]  # failed over to key2
     assert first.last.embed.description == "Hello everyone"
@@ -78,7 +78,7 @@ async def test_rate_limit_429_puts_the_key_on_cooldown(flow_bot, fake_discord, f
     assert 55 < key1.cooldown_until - time.monotonic() <= 60
     assert key1.status().startswith("cooling down") and key2.status() == "ready"
 
-    await fake_discord.command("translate", fake_discord.interaction(user, channel), text="Gute Nacht")
+    await fake_discord.command("translate text", fake_discord.interaction(user, channel), text="Gute Nacht")
     assert fake_model.requests[-1].api_key == "test-key-2"  # key1 is skipped while it cools down
 
 
@@ -149,6 +149,6 @@ async def test_group_choice_and_autocomplete_commands(flow_bot, fake_discord, fa
     assert [c.value for c in choices] == ["key3"]
 
     admin = fake_discord.interaction(fake_discord.member_of(111, 205), channel)
-    await fake_discord.command("autotranslate", admin, enabled="off", channel=channel)
+    await fake_discord.command("autotranslate channel", admin, enabled="off", channel=channel)
     assert admin.last.content == "✅ Auto-translation is now **OFF** in <#3000>."
     assert json.loads((data_dir / "auto_translate.json").read_text())["111"]["channels"]["3000"] is False

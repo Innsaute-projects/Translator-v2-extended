@@ -62,15 +62,12 @@ def _settings(ns):
 
 def _stores(ns):
     out = {}
-    for name in ("GuildAuthStore", "AutoTranslateStore", "MuteStore", "GlossaryStore", "NotMeStore",
+    for name in ("GuildAuthStore", "AutoTranslateStore", "MuteStore", "GlossaryStore",
                  "StatsStore", "CommandSyncStore", "AskConfigStore", "ApiKeyStore"):
         out[name] = ns(name)().dump()
     glossary = ns("GlossaryStore")()
     out["GlossaryStore.ops"] = [glossary.add(111, "gg"), glossary.add(111, "Nami"), glossary.remove(222, "nakama"),
                                 glossary.terms(111), glossary.terms(222)]
-    notme = ns("NotMeStore")()
-    out["NotMeStore.ops"] = [notme.toggle(111, 201), notme.toggle(111, 205), notme.set_locked(111, 205, True),
-                             notme.user_ids(111), notme.locked_user_ids(111)]
     auto = ns("AutoTranslateStore")()
     out["AutoTranslateStore.is_enabled"] = [auto.is_enabled(g, c, p) for g, c, p in
                                             [(111, 3001, None), (111, 3002, None), (111, 9, 3002), (222, 9, None),

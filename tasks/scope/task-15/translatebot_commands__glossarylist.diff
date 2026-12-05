@@ -1,0 +1,5 @@
+--- 5a51a4d
++++ current
+@@ -1 +1 @@
+-{'name': 'glossarylist', 'description': 'Show the current glossary.', 'type': 1, 'options': [], 'nsfw': False, 'dm_permission': True, 'default_member_permissions': None, 'contexts': None, 'integration_types': None}
++<absent>

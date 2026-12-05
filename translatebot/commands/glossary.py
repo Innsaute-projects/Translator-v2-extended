@@ -8,10 +8,12 @@ from translatebot.commands.helpers import _guild_id, _require_guild, _require_gu
 
 
 def register(bot: TranslateBot) -> None:
-    """Add the glossary commands and /stats to bot.tree."""
-    @bot.tree.command(name="glossaryadd", description="Mod only. Add a term the translator should never translate.")
+    """Add the /glossary group (add, remove, list) and /stats to bot.tree."""
+    glossary_group = app_commands.Group(name="glossary", description="Terms the translator should never translate.")
+
+    @glossary_group.command(name="add", description="Mod only. Add a term the translator should never translate.")
     @app_commands.describe(term="The word/name to leave untouched")
-    async def glossaryadd_command(interaction: discord.Interaction, term: str):
+    async def glossary_add(interaction: discord.Interaction, term: str):
         if not await _require_guild_admin(interaction):
             return
         term = term.strip()
@@ -24,9 +26,9 @@ def register(bot: TranslateBot) -> None:
             text = f"`{term}` is already in the glossary."
         await interaction.response.send_message(text, ephemeral=True)
 
-    @bot.tree.command(name="glossaryremove", description="Mod only. Remove a term from the glossary.")
+    @glossary_group.command(name="remove", description="Mod only. Remove a term from the glossary.")
     @app_commands.describe(term="The word/name to remove")
-    async def glossaryremove_command(interaction: discord.Interaction, term: str):
+    async def glossary_remove(interaction: discord.Interaction, term: str):
         if not await _require_guild_admin(interaction):
             return
         term = term.strip()
@@ -37,13 +39,15 @@ def register(bot: TranslateBot) -> None:
             text = f"`{term}` wasn't in the glossary."
         await interaction.response.send_message(text, ephemeral=True)
 
-    @bot.tree.command(name="glossarylist", description="Show the current glossary.")
-    async def glossarylist_command(interaction: discord.Interaction):
+    @glossary_group.command(name="list", description="Show the current glossary.")
+    async def glossary_list(interaction: discord.Interaction):
         if not await _require_guild(interaction):
             return
         terms = bot.glossary.terms(_guild_id(interaction))
         text = ("**Glossary:**\n" + "\n".join(f"• {t}" for t in terms)) if terms else "The glossary is empty."
         await interaction.response.send_message(text, ephemeral=True)
+
+    bot.tree.add_command(glossary_group)
 
     @bot.tree.command(name="stats", description="Show translation stats for this server.")
     async def stats_command(interaction: discord.Interaction):

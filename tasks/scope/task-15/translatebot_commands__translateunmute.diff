@@ -1,0 +1,5 @@
+--- 5a51a4d
++++ current
+@@ -1 +1 @@
+-{'name': 'translateunmute', 'description': "Mod only. Unmute a user's auto-translation.", 'type': 1, 'options': [{'type': 6, 'name': 'user', 'description': 'The user to unmute', 'required': True}], 'nsfw': False, 'dm_permission': True, 'default_member_permissions': None, 'contexts': None, 'integration_types': None}
++<absent>

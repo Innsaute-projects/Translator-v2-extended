@@ -1,4 +1,4 @@
-"""Per-guild stores: auth, auto-translate, mute, glossary and not-me."""
+"""Per-guild stores: auth, auto-translate, mute and glossary."""
 
 import time
 from typing import Any, Dict, List, Optional, Set, Tuple
@@ -64,6 +64,11 @@ class AutoTranslateStore(JsonStore):
             if cid in entry["channels"]:
                 return entry["channels"][cid]
         return entry["enabled"]
+
+    def settings(self, guild_id: int) -> Tuple[bool, List[Tuple[int, bool]]]:
+        """(the server setting, [(channel id, its override)] sorted by channel id), for display."""
+        entry = self.guilds.get(guild_id, {"enabled": True, "channels": {}})
+        return entry["enabled"], sorted(entry["channels"].items())
 
     def _entry(self, guild_id: int) -> dict:
         """The guild's settings, created (on, no overrides) when it has none yet."""
@@ -160,57 +165,3 @@ class GlossaryStore(JsonStore):
         self.guilds[guild_id].remove(existing)
         self.save()
         return True
-
-
-class NotMeStore(JsonStore):
-    """Users who opted out of auto-translation with /notme, and users an admin locked in."""
-    filename = "notme.json"
-
-    def load(self, raw: Any) -> None:
-        self.opted_out: Dict[int, Set[int]] = {int(gid): set(uids) for gid, uids in raw.get("opted_out", {}).items()}
-        self.locked: Dict[int, Set[int]] = {int(gid): set(uids) for gid, uids in raw.get("locked_users", {}).items()}
-
-    def dump(self) -> Any:
-        return {
-            "opted_out": {str(gid): sorted(uids) for gid, uids in self.opted_out.items()},
-            "locked_users": {str(gid): sorted(uids) for gid, uids in self.locked.items()},
-        }
-
-    def is_opted_out(self, guild_id: int, user_id: int) -> bool:
-        """True if the user turned their own auto-translation off with /notme."""
-        return user_id in self.opted_out.get(guild_id, set())
-
-    def is_locked(self, guild_id: int, user_id: int) -> bool:
-        """True if an admin forced auto-translation on for this user."""
-        return user_id in self.locked.get(guild_id, set())
-
-    def toggle(self, guild_id: int, user_id: int) -> bool:
-        """Returns True if the user is now opted out."""
-        users = self.opted_out.setdefault(guild_id, set())
-        now_opted_out = user_id not in users
-        if now_opted_out:
-            users.add(user_id)
-        else:
-            users.discard(user_id)
-        self.save()
-        return now_opted_out
-
-    def set_locked(self, guild_id: int, user_id: int, locked: bool) -> bool:
-        """Lock a user into auto-translation (clearing their opt-out) or unlock them. Returns True if anything changed."""
-        if locked == (user_id in self.locked.get(guild_id, set())):
-            return False
-        if locked:
-            self.locked.setdefault(guild_id, set()).add(user_id)
-            self.opted_out.get(guild_id, set()).discard(user_id)
-        else:
-            self.locked[guild_id].discard(user_id)
-        self.save()
-        return True
-
-    def user_ids(self, guild_id: int) -> List[int]:
-        """The opted-out users, sorted."""
-        return sorted(self.opted_out.get(guild_id, set()))
-
-    def locked_user_ids(self, guild_id: int) -> List[int]:
-        """The locked users, sorted."""
-        return sorted(self.locked.get(guild_id, set()))

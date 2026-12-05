@@ -16,7 +16,7 @@ from translatebot.config import (
 )
 from translatebot.text import detect_foreign_language, _channel_is_watched, _emoji_key, _truncate
 from translatebot.cache import TranslationResult, TranslationCache, BoundedDict
-from translatebot.stores.guild import GuildAuthStore, AutoTranslateStore, MuteStore, GlossaryStore, NotMeStore
+from translatebot.stores.guild import GuildAuthStore, AutoTranslateStore, MuteStore, GlossaryStore
 from translatebot.stores.usage import StatsStore, CommandSyncStore, AskConfigStore
 from translatebot.context import format_context, gather_context
 from translatebot.api.parsing import TranslationItem, batch_budget
@@ -46,7 +46,6 @@ class TranslateBot(commands.Bot):
         self.auth = GuildAuthStore()
         self.auto_translate = AutoTranslateStore()
         self.glossary = GlossaryStore()
-        self.notme = NotMeStore()
         self.mute = MuteStore()
         self.stats = StatsStore()
         self.ask_config = AskConfigStore()
@@ -186,7 +185,7 @@ class TranslateBot(commands.Bot):
 
     def _auto_translate_applies(self, message: discord.Message) -> bool:
         """A non-empty message by a human, in a watched channel of an activated server with auto-translation on,
-        from an author who is neither muted nor opted out (/notme)."""
+        from an author who is not muted."""
         guild = message.guild
         if guild is None or message.author.bot or message.author.id in IGNORED_USER_IDS:
             return False
@@ -196,7 +195,6 @@ class TranslateBot(commands.Bot):
             and self.auth.is_authorized(guild.id)
             and self.auto_translate.is_enabled(guild.id, message.channel.id, getattr(message.channel, "parent_id", None))
             and not self.mute.is_muted(guild.id, message.author.id)
-            and not self.notme.is_opted_out(guild.id, message.author.id)
         )
 
     async def on_message(self, message: discord.Message):

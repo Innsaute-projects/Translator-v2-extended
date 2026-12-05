@@ -33,7 +33,6 @@ def _log_channel(fake_discord):
 
 @pytest.mark.parametrize("channel_id, user_id, text", [
     (3001, 203, GERMAN),        # muted forever
-    (3001, 201, GERMAN),        # /notme
     (3002, 206, GERMAN),        # auto-translation off in this channel
     (4000, 206, GERMAN),        # guild 222: auto off
     (5000, 206, GERMAN),        # guild 333: not activated

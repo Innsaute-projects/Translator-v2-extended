@@ -39,7 +39,7 @@ def collect(make_bot) -> dict:
 
     stores = {}
     for cls in (guild.GuildAuthStore, guild.AutoTranslateStore, guild.MuteStore, guild.GlossaryStore,
-                guild.NotMeStore, usage.StatsStore, usage.CommandSyncStore, usage.AskConfigStore, ApiKeyStore):
+                usage.StatsStore, usage.CommandSyncStore, usage.AskConfigStore, ApiKeyStore):
         stores[cls.filename] = _plain(cls().dump())
 
     return {"command": {f"*|{k}": v for k, v in commands.items()},

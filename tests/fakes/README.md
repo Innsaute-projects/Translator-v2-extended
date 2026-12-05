@@ -8,10 +8,10 @@ async def test_x(flow_bot, fake_discord, fake_model):
     ch, frieda = fake_discord.channels[3001], fake_discord.member_of(111, 206)
     await fake_discord.say(ch, frieda, "Guten Morgen, wie geht es euch allen?")   # on_message
     [post] = await fake_discord.until(lambda: ch.sent)          # Sent records; or: await fake_discord.settle()
-    i = await fake_discord.command("translate", fake_discord.interaction(frieda, ch), text="Danke")  # i.last.ephemeral
+    i = await fake_discord.command("translate text", fake_discord.interaction(frieda, ch), text="Danke")  # i.last.ephemeral
 ```
-**Standard world** (mirrors `fixtures/data`). Bot user 900 (`guild.me`). Users 100 Owner (bot owner), 201 Ana (/notme
-in 111), 202 Ben (locked in 111), 203 Chen (muted forever in 111), 204 Dara (muted to 2100 in 111), 205 Mod
+**Standard world** (mirrors `fixtures/data`). Bot user 900 (`guild.me`). Users 100 Owner (bot owner), 201 Ana (opted out in
+the ignored notme.json), 202 Ben (locked there), 203 Chen (muted forever in 111), 204 Dara (muted to 2100 in 111), 205 Mod
 (administrator, owner of every guild), 206 Frieda (no state). Guild 111 Alpha (activated; auto on): 3000 general,
 3001 translate-on, 3002 translate-off, public thread 3100 in 3000. Guild 222 Beta (activated; auto off): 4000
 general, 4001 translate-on. Guild 333 Gamma (not activated; members 100, 205, 206): 5000 general.
@@ -25,7 +25,7 @@ to the world; these are the only way in: bot code that reads `bot.guilds` or oth
 `start()` runs `setup_hook`; `stop()` closes the bot and cancels every task begun since start() (`flow_bot` does all).
 **Events** (await the handler directly, so exceptions reach the test): `say(channel, author, text, reply_to=)`,
 `edit(message, text)`, `delete(*messages)` (raw single or bulk event), `react(message, member, emoji="🌐")`.
-**Commands**: `command("glossaryadd" | "apikey add", interaction, **options)` checks option names, required
+**Commands**: `command("stats" | "glossary add", interaction, **options)` checks option names, required
 options, choices (plain values become `Choice`), min/max, 6000-char strings; then runs the callback. If it raises,
 the tree's error handler answers (as in production), `interaction.error` keeps it and it is re-raised unless
 `reraise=False`. `context_menu("Translate", interaction, message)`; `autocomplete("apikey remove", "name", i, "k")`.

@@ -5,7 +5,7 @@ import types
 import pytest
 
 from translatebot.stores import guild as guild_module
-from translatebot.stores.guild import AutoTranslateStore, GlossaryStore, GuildAuthStore, MuteStore, NotMeStore
+from translatebot.stores.guild import AutoTranslateStore, GlossaryStore, GuildAuthStore, MuteStore
 
 
 def saved(data_dir, name):
@@ -97,6 +97,16 @@ def test_auto_is_enabled_does_not_create_entries(data_dir):
     store = AutoTranslateStore()
     store.is_enabled(333, 1)
     assert 333 not in store.guilds
+
+
+def test_auto_settings_for_display(data_dir):  # task 15: read by /autotranslate list
+    store = AutoTranslateStore()
+    store.set_channel(111, 2999, True)
+    assert store.settings(111) == (True, [(2999, True), (3001, True), (3002, False)])  # sorted by channel id
+    assert store.settings(222) == (False, [(4001, True)])
+    before = saved(data_dir, "auto_translate.json")
+    assert store.settings(333) == (True, [])  # no entry: the defaults, and none is created
+    assert 333 not in store.guilds and saved(data_dir, "auto_translate.json") == before
 
 
 # -- MuteStore -------------------------------------------------------------------------------
@@ -209,63 +219,3 @@ def test_glossary_find_uses_lower_not_casefold(data_dir):
     store = GlossaryStore()
     store.guilds[111].append("Straße")
     assert store.add(111, "STRASSE") is True  # lower() keeps the sharp s distinct from ss
-
-
-# -- NotMeStore ------------------------------------------------------------------------------
-
-def test_notme_load_dump(data_dir):
-    store = NotMeStore()
-    assert store.opted_out == {111: {201}, 222: set()}
-    assert store.locked == {111: {202}}
-    assert store.dump() == {"opted_out": {"111": [201], "222": []}, "locked_users": {"111": [202]}}
-
-
-def test_notme_queries(data_dir):
-    store = NotMeStore()
-    assert store.is_opted_out(111, 201) and not store.is_opted_out(111, 202) and not store.is_opted_out(9, 201)
-    assert store.is_locked(111, 202) and not store.is_locked(111, 201) and not store.is_locked(9, 202)
-    assert store.user_ids(111) == [201] and store.user_ids(9) == []
-    assert store.locked_user_ids(111) == [202] and store.locked_user_ids(9) == []
-
-
-def test_notme_toggle(data_dir):
-    store = NotMeStore()
-    assert store.toggle(111, 205) is True
-    assert store.toggle(111, 205) is False
-    assert store.toggle(111, 201) is False       # was opted out, now back in
-    assert store.toggle(333, 1) is True
-    assert saved(data_dir, "notme.json")["opted_out"] == {"111": [], "222": [], "333": [1]}
-
-
-def test_notme_toggle_ignores_lock(data_dir):
-    store = NotMeStore()
-    assert store.toggle(111, 202) is True  # a locked user can still be toggled here; the caller checks the lock
-    assert store.is_locked(111, 202)
-
-
-def test_notme_set_locked(data_dir):
-    store = NotMeStore()
-    assert store.set_locked(111, 202, True) is False      # already locked
-    assert store.set_locked(111, 201, True) is True       # locking clears the opt-out
-    assert store.opted_out[111] == set() and store.locked[111] == {201, 202}
-    assert store.set_locked(111, 201, False) is True
-    assert store.set_locked(111, 201, False) is False
-    assert store.set_locked(999, 5, False) is False
-    assert 999 not in store.locked  # CL-ST-5 (decisions.md:20): a no-op unlock creates no entry
-    assert saved(data_dir, "notme.json")["locked_users"]["111"] == [202]
-
-
-def test_notme_noop_unlock_leaves_no_empty_entry_in_the_file(data_dir):  # CL-ST-5 (decisions.md:20)
-    store = NotMeStore()
-    assert store.set_locked(999, 5, False) is False
-    store.toggle(111, 205)  # any save writes the whole file
-    assert saved(data_dir, "notme.json")["locked_users"] == {"111": [202]}
-    store.set_locked(111, 202, False)  # a real unlock keeps its (now empty) entry
-    assert saved(data_dir, "notme.json")["locked_users"] == {"111": []}
-
-
-def test_notme_set_locked_unknown_guild_does_not_create_opt_out_entry(data_dir):
-    store = NotMeStore()
-    store.set_locked(777, 5, True)
-    assert 777 not in store.opted_out
-    assert store.locked[777] == {5}

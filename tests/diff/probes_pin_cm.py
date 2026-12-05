@@ -39,7 +39,11 @@ def _script(ns, steps):
             else:
                 interaction = world.interaction(world.member_of(guild_id, user_id), world.channels[channel_id])
             options = {key: value(world) if callable(value) else value for key, value in options.items()}
-            await world.command(name, interaction, reraise=False, **options)
+            try:
+                await world.command(name, interaction, reraise=False, **options)
+            except KeyError:  # a command one side of the diff does not have (task 15 regrouped the menu)
+                out.append((name, guild_id, user_id, [], "no such command"))
+                continue
             out.append((name, guild_id, user_id, _sent(interaction), repr(interaction.error)))
         return out
 
@@ -56,17 +60,17 @@ def _channel(channel_id):
 
 def _glossary(ns):
     return _script(ns, [
-        ("glossaryadd", None, 100, None, {"term": "x"}),
-        ("glossaryadd", 111, 206, 3000, {"term": "x"}),
-        ("glossaryadd", 111, 205, 3000, {"term": "   "}),
-        ("glossaryadd", 111, 205, 3000, {"term": " Excalibur "}),
-        ("glossaryadd", 111, 205, 3000, {"term": "Excalibur"}),
-        ("glossaryremove", 111, 205, 3000, {"term": "Excalibur"}),
-        ("glossaryremove", 111, 205, 3000, {"term": "nothing"}),
-        ("glossaryremove", 111, 206, 3000, {"term": "Kirito"}),
-        ("glossarylist", 111, 206, 3000, {}),
-        ("glossarylist", 333, 206, 5000, {}),
-        ("glossarylist", None, 100, None, {}),
+        ("glossary add", None, 100, None, {"term": "x"}),
+        ("glossary add", 111, 206, 3000, {"term": "x"}),
+        ("glossary add", 111, 205, 3000, {"term": "   "}),
+        ("glossary add", 111, 205, 3000, {"term": " Excalibur "}),
+        ("glossary add", 111, 205, 3000, {"term": "Excalibur"}),
+        ("glossary remove", 111, 205, 3000, {"term": "Excalibur"}),
+        ("glossary remove", 111, 205, 3000, {"term": "nothing"}),
+        ("glossary remove", 111, 206, 3000, {"term": "Kirito"}),
+        ("glossary list", 111, 206, 3000, {}),
+        ("glossary list", 333, 206, 5000, {}),
+        ("glossary list", None, 100, None, {}),
         ("stats", 111, 206, 3000, {}),
         ("stats", 333, 206, 5000, {}),
     ])
@@ -74,21 +78,17 @@ def _glossary(ns):
 
 def _moderation(ns):
     return _script(ns, [
-        ("autotranslate", 111, 206, 3000, {"enabled": "on"}),
-        ("autotranslate", 111, 205, 3000, {"enabled": "off"}),
-        ("autotranslate", 111, 205, 3000, {"enabled": "on", "channel": _channel(3002)}),
-        ("translatemute", 111, 205, 3000, {"user": _member(111, 206), "duration": "abc"}),
-        ("translatemute", 111, 205, 3000, {"user": _member(111, 202)}),
-        ("translatelock", 111, 205, 3000, {"user": _member(111, 203)}),
-        ("translatelock", 111, 205, 3000, {"user": _member(111, 203)}),
-        ("translateunmute", 111, 205, 3000, {"user": _member(111, 202)}),
-        ("translateunmute", 111, 205, 3000, {"user": _member(111, 206)}),
-        ("notme", 111, 206, 3000, {}),
-        ("notme", 111, 206, 3000, {}),
-        ("notme", 111, 204, 3000, {}),
-        ("notme", None, 100, None, {}),
-        ("notmelist", 111, 205, 3000, {}),
-        ("notmelist", 111, 206, 3000, {}),
+        ("autotranslate server", 111, 206, 3000, {"enabled": "on"}),
+        ("autotranslate server", 111, 205, 3000, {"enabled": "off"}),
+        ("autotranslate channel", 111, 205, 3000, {"enabled": "on", "channel": _channel(3002)}),
+        ("autotranslate channel", 111, 205, 3001, {"enabled": "off"}),
+        ("autotranslate mute", 111, 205, 3000, {"user": _member(111, 206), "duration": "abc"}),
+        ("autotranslate mute", 111, 205, 3000, {"user": _member(111, 202)}),
+        ("autotranslate unmute", 111, 205, 3000, {"user": _member(111, 202)}),
+        ("autotranslate unmute", 111, 205, 3000, {"user": _member(111, 206)}),
+        ("autotranslate list", 111, 205, 3000, {}),
+        ("autotranslate list", 111, 206, 3000, {}),
+        ("autotranslate list", None, 100, None, {}),
     ])
 
 

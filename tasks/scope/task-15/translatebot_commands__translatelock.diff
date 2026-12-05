@@ -1,0 +1,5 @@
+--- 5a51a4d
++++ current
+@@ -1 +1 @@
+-{'name': 'translatelock', 'description': 'Mod only. Always auto-translate a user, overriding /notme. Run again to unlock.', 'type': 1, 'options': [{'type': 6, 'name': 'user', 'description': 'The user to lock or unlock', 'required': True}], 'nsfw': False, 'dm_permission': True, 'default_member_permissions': None, 'contexts': None, 'integration_types': None}
++<absent>
