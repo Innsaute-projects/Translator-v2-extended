@@ -2,7 +2,7 @@
 Plan: read commands/* + app.py; triage CL-CM-1..5 + split notes; tests/hunt/CM/*.py (xfail strict per confirmed
 finding), tasks/findings/CM.md, tests/diff/probes_cm.py; check-scope --base 7d31947; report.
 
-## Done (committed in "task 13: WIP ...")
+## Done (all steps; final commit "task 13: ...")
 - Read every function in commands/{__init__,helpers,admin,apikey,ask,moderation,glossary,translate}.py and app.py.
 - tests/hunt/CM/test_hunt_translate.py, test_hunt_moderation_glossary.py, test_hunt_ask_admin.py:
   `scripts/check.sh tests/hunt/CM` PASS (11 passed, 19 xfailed). With `--runxfail --tb=line` every xfail fails on
@@ -52,4 +52,4 @@ finding), tasks/findings/CM.md, tests/diff/probes_cm.py; check-scope --base 7d31
 ## Fake gaps
 - FakeGuild.fetch_channel for another server's channel raises NotFound; real discord.py raises InvalidData (ClientException). Both are caught.
 
-Open questions: none. Last check: tests/hunt/CM PASS (11 passed, 19 xfailed); check-scope UNCHANGED.
+Open questions: none. Last check: full check PASS (740 passed, 1 skipped, 19 xfailed); check-scope --base 7d31947 UNCHANGED. Status: built.
