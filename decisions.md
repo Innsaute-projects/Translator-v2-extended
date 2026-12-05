@@ -22,3 +22,6 @@
 2026-12-05  CL-TX-7 deferred to the bug-fix waves; CL-ST-3 optional tidy rejected (no code change); all suspected-bug CLs go to the batch-3 hunts (user, per recommendation)
 2026-12-05  Menu direction: /translateto dropped and folded into /translate (all options); glossary commands grouped as /glossary add|remove|list; /ask and /askreset kept; /askallow gains a system-prompt permission so allowed users can change the system prompt; /stats and /status stay separate (user)
 2026-12-05  /notme to be removed (auto-translation is meant to cover everyone); orchestrator to propose the rest of the auto-translate controls (user)
+2026-12-05  /ask system prompt becomes per-user: each user keeps their own, the owner's is the default; users with the askallow system permission may set theirs (user)
+2026-12-05  /translatelock dropped (it only overrode /notme); mute/unmute move under /autotranslate (server, channel, mute, unmute, list) (user)
+2026-12-05  Menu rework is its own task, run right after the batch-2 merge and before the bug hunts (user)
