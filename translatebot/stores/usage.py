@@ -108,8 +108,12 @@ class AskConfigStore(JsonStore):
         return user_id == OWNER_USER_ID or (self.can_use(user_id) and user_id in self.system_user_ids)
 
     def effective_system_prompt(self, user_id: int) -> Tuple[str, str]:
-        """The saved /ask system prompt for this user and where it comes from: 'own', 'owner' or 'default' ('' prompt)."""
-        if self.user_system_prompts.get(user_id):
+        """The saved /ask system prompt for this user and where it comes from: 'own', 'owner' or 'default' ('' prompt).
+
+        A user's own prompt applies only while they may set one right now; the owner always uses `system_prompt`.
+        Prompts of users without the permission stay on disk but are not applied.
+        """
+        if user_id != OWNER_USER_ID and self.can_set_system_prompt(user_id) and self.user_system_prompts.get(user_id):
             return self.user_system_prompts[user_id], "own"
         if self.system_prompt:
             return self.system_prompt, "owner"
@@ -175,9 +179,10 @@ class AskConfigStore(JsonStore):
     def disallow(self, user_id: int) -> bool:
         """Remove the user from the list, together with their permission and prompt. False if they weren't on it."""
         was_listed = user_id in self.allowed_user_ids
+        changed = was_listed or user_id in self.system_user_ids or user_id in self.user_system_prompts
         self.allowed_user_ids.discard(user_id)
         self.system_user_ids.discard(user_id)
         self.user_system_prompts.pop(user_id, None)
-        if was_listed:
+        if changed:
             self.save()
         return was_listed

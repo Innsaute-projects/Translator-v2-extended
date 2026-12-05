@@ -73,7 +73,7 @@ async def test_each_precedence_step(flow_bot, fake_discord, fake_model):
 
 async def test_other_users_keep_the_owner_default_when_one_user_sets_their_own(flow_bot, fake_discord, fake_model):
     await grant(fake_discord)
-    await run(fake_discord, "askallow", OWNER, user=fake_discord.users[203], system=False)  # allowed, no permission
+    await run(fake_discord, "askallow", OWNER, user=fake_discord.users[203])  # allowed, no permission
     await run(fake_discord, "asksystem", ANA, prompt="Ana's own.")
     assert await ask_system(fake_discord, fake_model, 203) == DEFAULT
     await run(fake_discord, "asksystem", OWNER, prompt="Owner default.")
@@ -109,6 +109,14 @@ async def test_askallow_system_false_revokes_and_deletes_the_prompt(flow_bot, fa
 
     nothing = await run(fake_discord, "askallow", OWNER, user=fake_discord.users[ANA], system=False)
     assert nothing.last.content == "<@201> is already on the `/ask` allow-list.\n<@201> had no system-prompt permission."
+
+
+async def test_askallow_system_false_never_adds_a_user(flow_bot, fake_discord, data_dir):
+    before = saved(data_dir)
+    interaction = await run(fake_discord, "askallow", OWNER, user=fake_discord.users[STRANGER], system=False)
+    assert (interaction.last.content, interaction.last.ephemeral) == ("<@206> isn't on the `/ask` allow-list.", True)
+    assert saved(data_dir) == before
+    assert flow_bot.ask_config.allowed_user_ids == {201} and flow_bot.ask_config.system_user_ids == set()
 
 
 async def test_askallow_remove_deletes_the_user_their_permission_and_their_prompt(flow_bot, fake_discord, data_dir):
@@ -216,3 +224,67 @@ async def test_system_override_is_refused_for_a_permitted_user_once_access_is_of
     interaction = await run(fake_discord, "ask", ANA, prompt="hi", system_override="x")
     assert interaction.last.content == "You're not allowed to use this command. Ask the bot owner to add you with `/askallow`."
     assert fake_model.requests == []
+
+
+# --- stored prompts apply only while the user may set prompts right now ------------------------------------------------
+
+STALE_FILE = {
+    "system_prompt": "Owner default.", "allowed_user_ids": [201, 203], "access_enabled": True,
+    "usage_day": "2026-12-01", "usage_count": 3,
+    "user_system_prompts": {"100": "Owner entry.", "201": "Ana's own.", "203": "No permission.", "206": "Not allowed."},
+    "system_user_ids": [201],
+}
+
+
+def test_a_prompt_applies_only_to_a_user_who_may_set_prompts_now(data_dir):
+    from translatebot.stores.usage import AskConfigStore
+    (data_dir / "ask_config.json").write_text(json.dumps(STALE_FILE), encoding="utf-8")
+    store = AskConfigStore()
+    assert store.effective_system_prompt(201) == ("Ana's own.", "own")
+    assert store.effective_system_prompt(203) == ("Owner default.", "owner")  # allowed, but no permission
+    assert store.effective_system_prompt(206) == ("Owner default.", "owner")  # not even allowed
+    assert store.effective_system_prompt(OWNER) == ("Owner default.", "owner")  # an owner entry is ignored
+    assert store.user_system_prompts[203] == "No permission."  # stays in the store ...
+    assert json.loads(json.dumps(store.dump()))["user_system_prompts"]["203"] == "No permission."  # ... and on disk
+
+    store.access_enabled = False
+    assert store.effective_system_prompt(201) == ("Owner default.", "owner")  # access off: not applied
+    assert store.user_system_prompts[201] == "Ana's own."
+
+
+async def test_ask_ignores_stored_prompts_of_users_without_the_permission(flow_bot, fake_discord, fake_model):
+    flow_bot.ask_config.load(STALE_FILE)
+    assert await ask_system(fake_discord, fake_model, ANA) == "Ana's own."
+    assert await ask_system(fake_discord, fake_model, 203) == "Owner default."
+    assert await ask_system(fake_discord, fake_model, OWNER) == "Owner default."
+
+    await run(fake_discord, "askaccess", OWNER, enabled=False)
+    flow_bot.ask_config.access_enabled = False
+    refused = await run(fake_discord, "ask", ANA, prompt="hi")  # access off: she cannot ask at all
+    assert refused.last.content.startswith("You're not allowed")
+
+
+async def test_the_owners_asksystem_view_ignores_an_owner_entry(flow_bot, fake_discord):
+    flow_bot.ask_config.load(STALE_FILE)
+    view = await run(fake_discord, "asksystem", OWNER)
+    assert view.last.content == "Current `/ask` system prompt:\n```Owner default.```"
+    flow_bot.ask_config.system_prompt = ""
+    view = await run(fake_discord, "asksystem", OWNER)
+    assert view.last.content == "Current `/ask` system prompt:\n```(default)\n" + DEFAULT_ASK_SYSTEM_PROMPT + "```"
+
+
+# --- disallow saves whenever anything changed ---------------------------------------------------------------------------
+
+def test_disallow_saves_when_only_the_permission_or_prompt_was_left(data_dir):
+    from translatebot.stores.usage import AskConfigStore
+    left_over = {**STALE_FILE, "allowed_user_ids": [201], "system_user_ids": [201, 206]}
+    (data_dir / "ask_config.json").write_text(json.dumps(left_over), encoding="utf-8")
+    store = AskConfigStore()
+    assert store.disallow(206) is False  # not on the allow-list, as before ...
+    data = saved(data_dir)  # ... yet the leftover permission and prompt are gone from disk
+    assert data["system_user_ids"] == [201] and "206" not in data["user_system_prompts"]
+
+    assert store.disallow(203) is False  # only a stored prompt was left
+    assert "203" not in saved(data_dir)["user_system_prompts"]
+    assert store.disallow(201) is True
+    assert saved(data_dir)["allowed_user_ids"] == [] and saved(data_dir)["system_user_ids"] == []

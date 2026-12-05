@@ -126,6 +126,14 @@ def register(bot: TranslateBot) -> None:
                 text = f"✅ Removed {user.mention} from the `/ask` allow-list."
             else:
                 text = f"{user.mention} wasn't on the `/ask` allow-list."
+        elif system is False:  # only ever takes the permission away; never adds anyone
+            if user.id not in config.allowed_user_ids:
+                text = f"{user.mention} isn't on the `/ask` allow-list."
+            elif config.revoke_system(user.id):
+                text = (f"{user.mention} is already on the `/ask` allow-list.\n"
+                        f"✅ {user.mention} may no longer set their own `/ask` system prompt; their prompt was deleted.")
+            else:
+                text = f"{user.mention} is already on the `/ask` allow-list.\n{user.mention} had no system-prompt permission."
         else:
             if config.allow(user.id):
                 text = f"✅ Added {user.mention} to the `/ask` allow-list."
@@ -136,13 +144,8 @@ def register(bot: TranslateBot) -> None:
                     text += f"\n✅ {user.mention} may now set their own `/ask` system prompt with `/asksystem`."
                 else:
                     text += f"\n{user.mention} already may set their own `/ask` system prompt."
-            elif system is False:
-                if config.revoke_system(user.id):
-                    text += f"\n✅ {user.mention} may no longer set their own `/ask` system prompt; their prompt was deleted."
-                else:
-                    text += f"\n{user.mention} had no system-prompt permission."
-            if not config.access_enabled:
-                text += "\n-# Access is currently **disabled** — turn it on with `/askaccess enabled:true`."
+        if not remove and user.id in config.allowed_user_ids and not config.access_enabled:
+            text += "\n-# Access is currently **disabled** — turn it on with `/askaccess enabled:true`."
         await interaction.response.send_message(text, ephemeral=True)
 
     @bot.tree.command(name="askaccess", description="Owner utility. Toggle whether allowed users can use /ask.")
