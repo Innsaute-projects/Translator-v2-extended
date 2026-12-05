@@ -11,7 +11,7 @@ from translatebot.prompts import DEFAULT_ASK_SYSTEM_PROMPT
 
 DEFAULT = DEFAULT_ASK_SYSTEM_PROMPT.strip()
 DENIED_ASK = "You're not allowed to use this command. Ask the bot owner to add you with `/askallow`."
-DENIED_OWNER_SYSTEM = "Only the bot owner can use this command."
+DENIED_SYSTEM = "You're not allowed to use this command. Ask the bot owner to allow you with `/askallow` and `system:true`."
 DENIED_OWNER_ACCESS = "Only the bot owner can manage /ask access."
 CHANNEL_SUFFIX = (
     "\n\nThe user shared the last {count} messages from this Discord channel, "
@@ -70,7 +70,7 @@ async def test_ask_refuses_once_the_daily_quota_is_used_up(flow_bot, fake_discor
     today = discord.utils.utcnow().date().isoformat()
     assert read_ask_config(data_dir) == {
         "system_prompt": "", "allowed_user_ids": [201], "access_enabled": True,
-        "usage_day": today, "usage_count": 1}
+        "usage_day": today, "usage_count": 1, "user_system_prompts": {}, "system_user_ids": []}
 
 
 async def test_ask_quota_of_zero_means_unlimited(flow_bot, fake_discord, fake_model):
@@ -250,9 +250,11 @@ async def test_empty_channel_adds_nothing(flow_bot, fake_discord, fake_model):
 
 # --- /asksystem -----------------------------------------------------------------------------------------------------
 
-async def test_asksystem_refuses_anyone_but_the_owner(flow_bot, fake_discord, fake_model):
-    interaction = await fake_discord.command("asksystem", dm(fake_discord, 206))
-    assert (interaction.last.content, interaction.last.ephemeral) == (DENIED_OWNER_SYSTEM, True)
+async def test_asksystem_refuses_a_user_without_the_permission(flow_bot, fake_discord, fake_model):
+    # decisions.md 25: not on the list at all (206) and on the list without the permission (201) are both refused
+    for user_id in (206, 201):
+        interaction = await fake_discord.command("asksystem", dm(fake_discord, user_id))
+        assert (interaction.last.content, interaction.last.ephemeral) == (DENIED_SYSTEM, True)
 
 
 async def test_asksystem_view_shows_the_default_when_nothing_is_saved(flow_bot, fake_discord):
@@ -272,7 +274,7 @@ async def test_asksystem_set_is_saved_stripped_and_used_by_ask(flow_bot, fake_di
     assert (set_reply.last.content, set_reply.last.ephemeral) == ("✅ `/ask` system prompt updated.", True)
     assert read_ask_config(data_dir) == {
         "system_prompt": "Be brief.", "allowed_user_ids": [201], "access_enabled": True,
-        "usage_day": "2026-12-01", "usage_count": 3}
+        "usage_day": "2026-12-01", "usage_count": 3, "user_system_prompts": {}, "system_user_ids": []}
 
     view = await fake_discord.command("asksystem", dm(fake_discord, 100))
     assert view.last.content == "Current `/ask` system prompt:\n```Be brief.```"

@@ -144,14 +144,14 @@ def test_ask_load_dump(data_dir):
     assert (store.system_prompt, store.allowed_user_ids, store.access_enabled, store.usage_day, store.usage_count) == (
         "", {201}, True, "2026-12-01", 3)
     assert store.dump() == {"system_prompt": "", "allowed_user_ids": [201], "access_enabled": True,
-                            "usage_day": "2026-12-01", "usage_count": 3}
+                            "usage_day": "2026-12-01", "usage_count": 3, "user_system_prompts": {}, "system_user_ids": []}
 
 
 def test_ask_load_defaults(data_dir):
     (data_dir / "ask_config.json").write_text("{}", encoding="utf-8")
     store = AskConfigStore()
     assert store.dump() == {"system_prompt": "", "allowed_user_ids": [], "access_enabled": False,
-                            "usage_day": "", "usage_count": 0}
+                            "usage_day": "", "usage_count": 0, "user_system_prompts": {}, "system_user_ids": []}
 
 
 def test_ask_can_use(data_dir):

@@ -6,7 +6,7 @@ import discord
 from discord import app_commands
 
 from translatebot.bot.core import TranslateBot
-from translatebot.commands.helpers import _require_ask_access, _require_owner
+from translatebot.commands.helpers import _require, _require_ask_access, _require_owner, is_owner
 from translatebot.config import ASK_HISTORY_MAX_TURNS, ASK_MAX_CHANNEL_HISTORY, MAX_INPUT_CHARS, cfg
 from translatebot.context import format_context, gather_channel_history
 from translatebot.prompts import DEFAULT_ASK_SYSTEM_PROMPT
@@ -14,7 +14,7 @@ from translatebot.text import _truncate
 
 
 def register(bot: TranslateBot) -> None:
-    """Add /ask and its owner utilities (/asksystem, /askreset, /askallow, /askaccess) to bot.tree."""
+    """Add /ask, /asksystem, /askreset and the owner utilities (/askallow, /askaccess) to bot.tree."""
     # --- /ask ---
 
     @bot.tree.command(name="ask", description="Ask the AI anything (owner, plus anyone the owner has allowed).")
@@ -22,7 +22,7 @@ def register(bot: TranslateBot) -> None:
         prompt="What to ask the AI",
         include_history="Include recent /ask conversation as context (default: off)",
         channel_history=f"Include up to N recent messages from this channel as context (0 = off, max {ASK_MAX_CHANNEL_HISTORY})",
-        system_override="One-off system prompt for just this call (doesn't change your saved one)",
+        system_override="One-off system prompt for this call only (owner and users allowed to set a system prompt)",
         public="Post the reply visibly instead of just to you (default: off)",
     )
     async def ask_command(
@@ -35,6 +35,10 @@ def register(bot: TranslateBot) -> None:
     ):
         if not await _require_ask_access(interaction, bot):
             return
+        if system_override and not await _require(
+            interaction, bot.ask_config.can_set_system_prompt(interaction.user.id), _NO_SYSTEM_OVERRIDE
+        ):
+            return
         if len(prompt) > MAX_INPUT_CHARS:
             await interaction.response.send_message(f"❌ Keep `prompt` under {MAX_INPUT_CHARS} characters.", ephemeral=True)
             return
@@ -45,7 +49,8 @@ def register(bot: TranslateBot) -> None:
             return
         await interaction.response.defer(ephemeral=not public)
 
-        system_prompt = (system_override or bot.ask_config.system_prompt or DEFAULT_ASK_SYSTEM_PROMPT).strip()
+        saved_prompt, _ = bot.ask_config.effective_system_prompt(interaction.user.id)
+        system_prompt = (system_override or saved_prompt or DEFAULT_ASK_SYSTEM_PROMPT).strip()
         shared_messages = await gather_channel_history(interaction.channel, channel_history)
         if shared_messages:
             system_prompt += _channel_history_note(shared_messages)
@@ -65,23 +70,35 @@ def register(bot: TranslateBot) -> None:
         for embed in _reply_embeds(reply, prompt, footer_bits):
             await interaction.followup.send(embed=embed, ephemeral=not public)
 
-    @bot.tree.command(name="asksystem", description="Owner utility.")
+    @bot.tree.command(name="asksystem", description="Set your own /ask system prompt (owner, or users allowed to).")
     @app_commands.describe(prompt="New system prompt for /ask. Leave empty to view current. 'reset' restores the default.")
-    @app_commands.default_permissions(administrator=True)
     async def asksystem_command(interaction: discord.Interaction, prompt: Optional[str] = None):
-        if not await _require_owner(interaction, "use this command"):
+        user_id = interaction.user.id
+        if not await _require(interaction, bot.ask_config.can_set_system_prompt(user_id), _NO_SYSTEM_PERMISSION):
             return
+        owner = is_owner(interaction)
         if prompt is None:
-            shown = bot.ask_config.system_prompt or f"(default)\n{DEFAULT_ASK_SYSTEM_PROMPT}"
-            text = f"Current `/ask` system prompt:\n```{_truncate(shown, 1900)}```"
+            saved, source = bot.ask_config.effective_system_prompt(user_id)
+            shown = saved or f"(default)\n{DEFAULT_ASK_SYSTEM_PROMPT}"
+            if owner:
+                text = f"Current `/ask` system prompt:\n```{_truncate(shown, 1900)}```"
+            else:
+                text = f"Your current `/ask` system prompt ({_SOURCES[source]}):\n```{_truncate(shown, 1900)}```"
         elif prompt.strip().lower() in {"reset", "default", "none", ""}:
-            bot.ask_config.set_system_prompt("")
-            text = "✅ `/ask` system prompt reset to the default."
+            if owner:
+                bot.ask_config.set_system_prompt("")
+                text = "✅ `/ask` system prompt reset to the default."
+            else:
+                bot.ask_config.set_user_system_prompt(user_id, "")
+                text = "✅ Your own `/ask` system prompt was cleared; the default applies again."
         elif len(prompt) > MAX_INPUT_CHARS:
             text = f"❌ Keep it under {MAX_INPUT_CHARS} characters."
-        else:
+        elif owner:
             bot.ask_config.set_system_prompt(prompt)
             text = "✅ `/ask` system prompt updated."
+        else:
+            bot.ask_config.set_user_system_prompt(user_id, prompt)
+            text = "✅ Your `/ask` system prompt updated."
         await interaction.response.send_message(text, ephemeral=True)
 
     @bot.tree.command(name="askreset", description="Clear your own /ask conversation history.")
@@ -92,22 +109,39 @@ def register(bot: TranslateBot) -> None:
         await interaction.response.send_message(f"✅ Cleared {cleared} entries from your `/ask` history.", ephemeral=True)
 
     @bot.tree.command(name="askallow", description="Owner utility. Allow or remove a user's access to /ask.")
-    @app_commands.describe(user="The user to allow or remove", remove="Remove them instead of adding them (default: off)")
+    @app_commands.describe(
+        user="The user to allow or remove",
+        remove="Remove them (and their system-prompt permission and prompt) instead of adding them (default: off)",
+        system="Let them set their own /ask system prompt (true), or take that away and delete their prompt (false)",
+    )
     @app_commands.default_permissions(administrator=True)
-    async def askallow_command(interaction: discord.Interaction, user: discord.User, remove: bool = False):
+    async def askallow_command(
+        interaction: discord.Interaction, user: discord.User, remove: bool = False, system: Optional[bool] = None
+    ):
         if not await _require_owner(interaction, "manage /ask access"):
             return
+        config = bot.ask_config
         if remove:
-            if bot.ask_config.disallow(user.id):
+            if config.disallow(user.id):
                 text = f"✅ Removed {user.mention} from the `/ask` allow-list."
             else:
                 text = f"{user.mention} wasn't on the `/ask` allow-list."
         else:
-            if bot.ask_config.allow(user.id):
+            if config.allow(user.id):
                 text = f"✅ Added {user.mention} to the `/ask` allow-list."
             else:
                 text = f"{user.mention} is already on the `/ask` allow-list."
-            if not bot.ask_config.access_enabled:
+            if system is True:
+                if config.grant_system(user.id):
+                    text += f"\n✅ {user.mention} may now set their own `/ask` system prompt with `/asksystem`."
+                else:
+                    text += f"\n{user.mention} already may set their own `/ask` system prompt."
+            elif system is False:
+                if config.revoke_system(user.id):
+                    text += f"\n✅ {user.mention} may no longer set their own `/ask` system prompt; their prompt was deleted."
+                else:
+                    text += f"\n{user.mention} had no system-prompt permission."
+            if not config.access_enabled:
                 text += "\n-# Access is currently **disabled** — turn it on with `/askaccess enabled:true`."
         await interaction.response.send_message(text, ephemeral=True)
 
@@ -125,7 +159,17 @@ def register(bot: TranslateBot) -> None:
         else:
             allowed = ", ".join(f"<@{uid}>" for uid in sorted(bot.ask_config.allowed_user_ids)) or "(none)"
             text = f"`/ask` access for allowed users is currently **{state}**.\nAllowed users: {allowed}"
+            if bot.ask_config.system_user_ids:
+                with_prompt = ", ".join(f"<@{uid}>" for uid in sorted(bot.ask_config.system_user_ids))
+                text += f"\nMay set their own system prompt: {with_prompt}"
         await interaction.response.send_message(text, ephemeral=True)
+
+
+_NO_SYSTEM_OVERRIDE = "❌ Only the bot owner and users allowed to set a system prompt can use `system_override`."
+_NO_SYSTEM_PERMISSION = (
+    "You're not allowed to use this command. Ask the bot owner to allow you with `/askallow` and `system:true`."
+)
+_SOURCES = {"own": "your own prompt", "owner": "the owner's default prompt", "default": "the built-in default"}
 
 
 def _channel_history_note(shared_messages: List[discord.Message]) -> str:

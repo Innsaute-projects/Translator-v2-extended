@@ -1,0 +1,5 @@
+--- 5a51a4d
++++ current
+@@ -1 +1 @@
+-{'name': 'asksystem', 'description': 'Owner utility.', 'type': 1, 'options': [{'type': 3, 'name': 'prompt', 'description': "New system prompt for /ask. Leave empty to view current. 'reset' restores the default.", 'required': False}], 'nsfw': False, 'dm_permission': True, 'default_member_permissions': 8, 'contexts': None, 'integration_types': None}
++{'name': 'asksystem', 'description': 'Set your own /ask system prompt (owner, or users allowed to).', 'type': 1, 'options': [{'type': 3, 'name': 'prompt', 'description': "New system prompt for /ask. Leave empty to view current. 'reset' restores the default.", 'required': False}], 'nsfw': False, 'dm_permission': True, 'default_member_permissions': None, 'contexts': None, 'integration_types': None}
