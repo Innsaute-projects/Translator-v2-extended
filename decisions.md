@@ -17,3 +17,8 @@
 2026-12-04  Pause after the batch-1 merge: report to the user and wait for their go-ahead before starting batch 2 (user)
 2026-12-05  Go-ahead for batch 2 (tasks 5–9); task 5 done by the orchestrator directly (mechanical) (user)
 2026-12-05  Batch-1 worktrees and their merged branches removed (user)
+2026-12-05  Cleanup approved: CL-TX-1 (delete _text), CL-TX-2 + CL-BT-9 (constants to config.py; orchestrator applies after merge), CL-TX-3 (strict _flag; blank rejected by /config, startup default kept), CL-ST-4, CL-ST-5, CL-BT-5 (log-channel alert at most once per channel per 10 min) (user)
+2026-12-05  CL-BT-4 rejected: edited messages keep their old translation posts on purpose (fun ones must not be lost) (user)
+2026-12-05  CL-TX-7 deferred to the bug-fix waves; CL-ST-3 optional tidy rejected (no code change); all suspected-bug CLs go to the batch-3 hunts (user, per recommendation)
+2026-12-05  Menu direction: /translateto dropped and folded into /translate (all options); glossary commands grouped as /glossary add|remove|list; /ask and /askreset kept; /askallow gains a system-prompt permission so allowed users can change the system prompt; /stats and /status stay separate (user)
+2026-12-05  /notme to be removed (auto-translation is meant to cover everyone); orchestrator to propose the rest of the auto-translate controls (user)
