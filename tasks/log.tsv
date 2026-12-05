@@ -90,3 +90,5 @@
 2026-12-05 12:15:48	16	built	owner prompt applies to owner only (dec. 31); check PASS (709)
 2026-12-05 12:16:21	16	verify	NO CONCERNS
 2026-12-05 12:16:28	16	done	verify NO CONCERNS (round 3, 38ba43a): decisions.md 31 applied; plan.md on restructure already carries line 31
+2026-12-05 12:17:07	15	verify	CONCERNS 2
+2026-12-05 12:18:03	15	note	review fix 1 committed; fix 2 (blank /translate message|text reply texts) waits on the user's confirmation

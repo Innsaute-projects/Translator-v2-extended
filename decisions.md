@@ -29,3 +29,4 @@
 2026-12-05  `baseline` tag moved to the cleaned code (bc952a8); the original single file stays as tag `baseline-original` (user)
 2026-12-05  Merged worktrees may be removed without asking once their code is merged (user, standing permission)
 2026-12-05  The owner's /ask system prompt applies to the owner only; users without their own prompt use the built-in default (reverses 'owner's is the default' in line 25) (user)
+2026-12-05  /translate message|text with a blank value reply "❌ Provide a `message` (link or ID)." / "❌ Provide some `text` to translate." instead of the either/or text (user)
