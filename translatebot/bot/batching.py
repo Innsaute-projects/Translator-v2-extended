@@ -12,6 +12,13 @@ from translatebot.api.parsing import TranslationItem
 
 @dataclass
 class PendingMessage:
+    """One request to translate a message into TARGET_LANGUAGE.
+
+    `forced` requests (context menu, reaction) translate whatever the language; they post publicly only if `public`,
+    otherwise the result goes only to `interactions` (the users who asked). `updated` marks an edited message.
+    `requested_by` names who reacted, for the embed footer.
+    """
+
     message: discord.Message
     detected_language: str = "?"
     forced: bool = False
@@ -22,6 +29,7 @@ class PendingMessage:
 
     @property
     def posts_publicly(self) -> bool:
+        """Auto-translations always post in the channel; forced ones only when asked to."""
         return not self.forced or self.public
 
     def absorb(self, other: "PendingMessage") -> None:
@@ -35,9 +43,12 @@ class PendingMessage:
 
 @dataclass
 class TranslationBatch:
+    """The open batch of one channel: its requests, the timer task that will flush it, and when it was opened."""
+
     messages: List[PendingMessage] = field(default_factory=list)
     task: Optional[asyncio.Task] = None
     opened_at: float = field(default_factory=time.monotonic)
 
 
 QueuedItem = Tuple[PendingMessage, TranslationItem]
+"""A request and the exact text (plus context) sent for it; the text is compared later to spot edits."""
