@@ -63,7 +63,7 @@ def _parsers(ns):
         parse = ns("_number")(*kwargs, positive=name == "float>0")
         out[f"_number[{name}]"] = [_try(parse, r) for r in NUMBER_INPUTS]
     out["_choice"] = [_try(ns("_choice")("low", "medium", "high"), r) for r in ["low", " HIGH ", "x", ""]]
-    out["_flag"] = [ns("_flag")(r) for r in ["1", "true", " YES ", "on", "0", "off", "", "ture", "enabled"]]
+    out["_flag"] = [_try(ns("_flag"), r) for r in ["1", "true", " YES ", "on", "0", "off", "", "ture", "enabled"]]
     out["_optional_id"] = [_try(ns("_optional_id"), r) for r in ID_INPUTS]
     out["_personality"] = [_try(ns("_personality"), r) for r in PERSONALITY_INPUTS]
     out["_force_emoji"] = [_try(ns("_force_emoji"), r) for r in EMOJI_INPUTS]

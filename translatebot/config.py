@@ -122,8 +122,13 @@ def _choice(*options: str) -> Callable[[str], str]:
 
 
 def _flag(raw: str) -> bool:
-    """True for 1/true/yes/on; anything else, a typo included, is False."""
-    return raw.strip().lower() in ("1", "true", "yes", "on")
+    """True for 1/true/yes/on, False for 0/false/no/off (any case); anything else is refused."""
+    value = raw.strip().lower()
+    if value in ("1", "true", "yes", "on"):
+        return True
+    if value in ("0", "false", "no", "off"):
+        return False
+    raise ValueError("must be 'true' or 'false'")
 
 
 def _optional_id(raw: str) -> Optional[int]:

@@ -82,11 +82,17 @@ def test_choice():
 
 
 @pytest.mark.parametrize("raw, expected", [
-    ("1", True), ("true", True), (" YES ", True), ("on", True),
-    ("0", False), ("false", False), ("no", False), ("off", False), ("", False), ("ture", False), ("enabled", False),
+    ("1", True), ("true", True), (" YES ", True), ("on", True), ("True", True),
+    ("0", False), ("false", False), ("no", False), ("off", False), (" OFF ", False),
 ])
 def test_flag(raw, expected):
     assert _flag(raw) is expected
+
+
+@pytest.mark.parametrize("raw", ["", "  ", "ture", "enabled", "y", "2"])
+def test_flag_rejects_everything_else(raw):
+    # CL-TX-3 (approved, decisions.md:20): a typo used to read as False without any error.
+    assert _error(_flag, raw) == "must be 'true' or 'false'"
 
 
 @pytest.mark.parametrize("raw, expected", [
@@ -206,6 +212,14 @@ def test_load_config_returns_cross_setting_problems_only_when_no_errors(monkeypa
     monkeypatch.setenv("TARGET_LANGUAGE", "xx")
     errors = load_config()
     assert len(errors) == 1 and errors[0].startswith("TARGET_LANGUAGE")
+
+
+def test_load_config_blank_flag_falls_back_to_the_default(monkeypatch):
+    monkeypatch.setenv("ENABLE_REASONING", "")
+    assert load_config() == []
+    assert cfg.ENABLE_REASONING is True
+    monkeypatch.setenv("ENABLE_REASONING", "ture")
+    assert load_config() == ["ENABLE_REASONING must be 'true' or 'false'"]
 
 
 def test_load_config_blank_values(monkeypatch):
