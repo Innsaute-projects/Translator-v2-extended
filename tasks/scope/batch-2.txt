@@ -1,0 +1,6 @@
+# base baseline, 141 areas probed
+CHANGED translatebot/config.py:SETTINGS/ENABLE_REASONING  diff: tasks/scope/batch-2/translatebot_config.py_SETTINGS_ENABLE_REASONING.diff
+CHANGED translatebot/config.py:parsers[pin]/_flag  diff: tasks/scope/batch-2/translatebot_config.py_parsers_pin___flag.diff
+CHANGED translatebot/stores/guild.py:NotMeStore.set_locked[pin-st]  diff: tasks/scope/batch-2/translatebot_stores_guild.py_NotMeStore.set_locked_pin-st_.diff
+CHANGED translatebot/stores/usage.py:StatsStore.get[pin-st]  diff: tasks/scope/batch-2/translatebot_stores_usage.py_StatsStore.get_pin-st_.diff
+CHANGED 4 areas

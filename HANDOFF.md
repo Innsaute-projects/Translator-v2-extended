@@ -1,10 +1,10 @@
 # HANDOFF (orchestrator state; overwritten, not appended)
-**Where:** branch `restructure`, batch 2 base 6d87539. Task 5 done (27685cb). Tasks 6–9: preserving work built + verified NO CONCERNS; not merged.
-**In flight:** none running. Worktrees (owners resumable by SendMessage): 6 agent-ab9ce1bab6dc157fb, 7 agent-a6d89b3be7a340334, 8 agent-a8f0623e5eb0f6a35, 9 agent-a26aeac10a5dbda7d.
+**Where:** branch `restructure`. Batch 2 (tasks 5–9) merged at e2c28b0: check 687 PASS, seams 24 PASS, scope batch-2 CHANGED 4 (all approved: TX-3 ×2, ST-4, ST-5).
+Task 17 (orchestrator: CL-TX-2 + CL-BT-9 constants into config.py) committed bc952a8; verifier running (sonnet).
+**In flight:** task-17 verifier. Batch-2 worktrees (6 ab9ce…, 7 a6d89…, 8 a8f06…, 9 a26ae…) still exist; remove once the user agrees.
 **Open:**
-- Waiting on the user: answers to 27 proposals (tasks/proposals/cleanup-{TX,ST,BT,CM}.md in each worktree). Recommended: approve TX-1,2,3, BT-9, ST-4,5, BT-5 (10 min); defer BT-4, TX-7; reject ST-3 optional tidy; suspected bugs → hunts. Silence approves none.
-- If approved, TX-2 + BT-9 (module-map moves, cross-area) are applied by the orchestrator after the merge.
-- Merge items: add task 6 names (_SECONDS_PER_UNIT, _entries_by_id) and task 9's 12 helpers (task-9.report.md) to module_map.json. Task 9 contains cherry-pick of 9babb77 (fakes).
-**Next:** relay answers to owners → they apply approved CLs (one commit each) → re-verify → merge 6→9 → ask user to move `baseline`.
-**Read first:** plan.md (Tasks 6–9, Cleanup proposals), decisions.md, tasks/log.tsv, task-{6..9}.verify.txt.
+- Ask the user: move `baseline` tag to the cleaned code (explicit yes needed); remove batch-2 worktrees.
+- Bugs for hunts: tasks/proposals/cleanup-*.md (suspected-bug entries) + tasks/findings/split-notes-*.md.
+**Next:** task 17 verify → done; then batch 2b: snapshot commit, launch task 15 (owner, opus) and 16 (owner, sonnet) per plan.md "Tasks 15–16".
+**Read first:** plan.md (Tasks 15–16, Batches), decisions.md (lines 20–28), tasks/log.tsv.
 **Notes:** never start the bot (.env has a live token). Host RAM ~2.8 GB free.

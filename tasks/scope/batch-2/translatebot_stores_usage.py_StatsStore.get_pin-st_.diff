@@ -1,0 +1,5 @@
+--- baseline
++++ current
+@@ -1 +1 @@
+-[{'111': {'total': 14, 'by_language': {'ja': 8, 'fr': 5, 'de': 1, 'xx': 1}, 'since': '2026-11-01T00:00:00+00:00', 'api_calls': 5, 'cache_hits': 3}}, False]
++[{'111': {'total': 14, 'by_language': {'ja': 8, 'fr': 5, 'de': 1}, 'since': '2026-11-01T00:00:00+00:00', 'api_calls': 5, 'cache_hits': 3}}, False]

@@ -69,3 +69,4 @@
 2026-12-05 12:03:46	8	built	verify CONCERNS 1 fixed: unsent alert no longer consumes the window; check PASS, scope UNCHANGED
 2026-12-05 12:04:27	8	verify	NO CONCERNS
 2026-12-05 12:04:38	8	done	verify NO CONCERNS (round 3, 83d2222): CL-BT-5 applied with unsent-alert fix
+2026-12-05 12:06:34	17	built	orchestrator: CL-TX-2 + CL-BT-9 applied (bc952a8); check PASS, seams PASS, scope vs e2c28b0 UNCHANGED

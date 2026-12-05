@@ -1,0 +1,5 @@
+--- baseline
++++ current
+@@ -1 +1 @@
+-[False, False, False, False, False, False, False, False, False, False, True, False, False, False, False, False, False, False, False, False]
++["ValueError: must be 'true' or 'false'", "ValueError: must be 'true' or 'false'", "ValueError: must be 'true' or 'false'", "ValueError: must be 'true' or 'false'", "ValueError: must be 'true' or 'false'", False, False, "ValueError: must be 'true' or 'false'", "ValueError: must be 'true' or 'false'", "ValueError: must be 'true' or 'false'", True, False, "ValueError: must be 'true' or 'false'", "ValueError: must be 'true' or 'false'", "ValueError: must be 'true' or 'false'", "ValueError: must be 'true' or 'false'", "ValueError: must be 'true' or 'false'", "ValueError: must be 'true' or 'false'", "ValueError: must be 'true' or 'false'", "ValueError: must be 'true' or 'false'"]
