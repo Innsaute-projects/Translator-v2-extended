@@ -45,3 +45,20 @@
 - The hunts' `Multi-server: yes` findings should map onto L1–L8 and fold into M2a–c.
 - The Discord limits in §5 (the 100-server verification cap, privileged intents, 2,500-server sharding) are from
   memory, not verified online; no web search was made, to keep queries off this machine.
+
+## Resume: hosting check (512 MB RAM, 1 GB disk; decisions.md 34)
+- Added §5.1 to the proposal and questions Q10–Q12.
+- I measured with a standalone script (no `translatebot` import, run with the `.venv` Python `-I`):
+  - Python + discord.py + aiohttp: 50 MB; with langdetect loaded: **112 MB base**.
+  - The translation cache (config.py:49-50) holds 18 MB with typical messages (the 20,000-entry cap binds first).
+    At the 20 M character cap it holds 38 MB with CJK text and 58 MB with emoji-heavy text. It is bot-wide, so it
+    does not grow with servers. The default is safe; Q11 offers lowering `CACHE_MAX_CHARS` to 8 M (about 25 MB).
+  - The dev venv is 63 MB on disk.
+- Not measured (marked *estimate* in §5.1):
+  - The member cache, about 1 KB per member. `intents.members` (core.py:40) downloads every server's members at
+    startup, which fills 512 MB at about 300,000 members. This is the default that must change at scale (Q10).
+    The proposed change is no startup chunking, a fetch of the owner in `on_guild_join`, and `<@id>` in
+    `/autotranslate list`; it adds moderation.py to M2a's files.
+  - Disk: `data/` is about 1–2 KB per server. Logs are about 150 B per translated message (core.py:349, 450).
+    If the host keeps stdout on the same disk without rotation, about 15 MB a day at 100,000 messages fills 1 GB
+    in about 2 months (Q12).

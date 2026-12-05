@@ -24,8 +24,14 @@ configuration, and nothing one server does changes another.
   1. A behaviour-preserving plumbing task (M1).
   2. Three parallel behaviour tasks on disjoint files (M2a–c).
   3. An isolation test suite (M3).
-- Nine questions for the user (section 6). Q3 (`WATCHED_CHANNEL_IDS`) and Q5 (dedicated-channel fallback) change
+- Twelve questions for the user (section 6). Q3 (`WATCHED_CHANNEL_IDS`) and Q5 (dedicated-channel fallback) change
   the design. The others only tune it.
+- Hosting check (512 MB RAM, 1 GB disk; section 5.1):
+  - The base process is 112 MB, and the translation cache is at most about 60 MB. Neither grows with the number of
+    servers.
+  - The member cache does grow with servers, at about 1 KB per member; its default must change for many or large
+    servers (Q10).
+  - On disk, only unrotated logs are a risk (Q12).
 
 ## 1. Inventory of process-globals
 Scope legend:
@@ -60,7 +66,7 @@ Scope legend:
 | `TOKEN`, `MASTER_PASSWORD`, `OWNER_USER_ID` | config.py:44-46 | app.py:19; admin.py:61; helpers.py:15, stores/usage.py:104, 108, 116 | global | the owner activates servers (`/password`) and owns keys and `/ask` |
 | `WATCHED_CHANNEL_IDS` | config.py:47 | text.py:62-66 (`_channel_is_watched`) ← core.py:194 (auto), core.py:283 (reaction), translate.py:36-38 (context menu, whose reply names the variable) | **server, or dropped (Q3)** | channel ids are unique across Discord. Setting it for one server leaves every other server's channels unwatched (L1) |
 | `IGNORED_USER_IDS` | config.py:48 | core.py:190 | global | user ids are global (other bots, abusers). Per-server muting already exists: `/autotranslate mute` |
-| `CACHE_MAX_ENTRIES`, `CACHE_MAX_CHARS` | config.py:49-50 | cache.py:30; shown by `/stats` (commands/glossary.py:65) | global | one cache, one memory budget. `/stats` shows the bot-wide cache size in every server (harmless; note only) |
+| `CACHE_MAX_ENTRIES`, `CACHE_MAX_CHARS` | config.py:49-50 | cache.py:30; shown by `/stats` (commands/glossary.py:65) | global | one cache, one memory budget: at most about 60 MB at the default caps (section 5.1, Q11). `/stats` shows the bot-wide cache size in every server (harmless; note only) |
 | `RANGE_TRANSLATE_COOLDOWN` | config.py:51 | translate.py:96-100, 110, 119 | per-user (global) | the cooldown follows the user across servers; that is fine |
 | `PASSWORD_ATTEMPT_COOLDOWN` | config.py:52 | admin.py:51-59 | per-user (global) | owner-only command |
 | `RANGE_QUEUE_MAX` | config.py:53 | translate.py:102-104, 111, 117 (`bot.range_queue_size`) | **both**: the global cap stays, plus a per-server cap | one server can fill all 3 slots and block every other server (L7) |
@@ -288,7 +294,9 @@ Batch M2 runs three tasks in parallel, each changing behaviour:
   - the `on_ready` migration (3.8);
   - the whole Q3 option: `_channel_is_watched` in text.py and its three callers (core.py:194, 283 and
     translate.py:36-38), together, so no other task depends on it;
-  - round-robin in `_take_packed`, only if Q6 says so.
+  - round-robin in `_take_packed`, only if Q6 says so;
+  - only if Q10 says yes, the member cache change (section 5.1). This adds `commands/moderation.py` (the
+    `/autotranslate list` lookup) to M2a's files.
 - Shared: `commands/translate.py` with M2c. M2a edits only the context-menu block and M2c everything else; the
   hunks are disjoint.
 
@@ -349,6 +357,65 @@ The orchestrator, after M2: the snapshot update, the module map and the seams.
 - **Shared API budget**: every server spends the owner's keys. No per-server quota exists (Q6).
 - **Overlap with the hunts**: L1–L8 may come back as `Multi-server: yes` findings. The orchestrator maps them to
   M2a–c (section 2 gives the mapping by file).
+- **Hosting limits** (512 MB RAM, 1 GB disk; decisions.md 34): see 5.1.
+
+### 5.1 Hosting check: 512 MB RAM, 1 GB disk (decisions.md 34)
+Method:
+- I measured with a standalone script that does not import `translatebot`: the `.venv` libraries, plus a copy of
+  the cache's entry layout filled to its caps. Peak RSS comes from `ru_maxrss`; the cache size from `tracemalloc`.
+- Python 3.14.4 on this machine; the host may differ by a few MB.
+- Figures marked *estimate* were not measured.
+
+**RAM: one process, whatever the number of servers**
+| Part | Size | Grows with servers? | Notes |
+|---|---|---|---|
+| Python + discord.py + aiohttp | 50 MB (measured) | no | |
+| langdetect profiles (loaded on the first detection) | +62 MB → **112 MB base** (measured) | no | |
+| Translation cache, typical messages (20,000 entries of about 310 characters) | **18 MB** (measured) | no; capped by `CACHE_MAX_ENTRIES` (config.py:49) | the entry cap binds first: 20,000 × 310 is about 6.2 M characters, far under the 20 M character cap |
+| Translation cache at the 20 M character cap (config.py:50), CJK source text | **38 MB** (measured) | no | CJK text costs 2 bytes per character in Python |
+| Same, emoji-heavy source text | **58 MB** (measured) | no | emoji cost 4 bytes per character; this is the cache's realistic worst case |
+| discord.py message cache (`max_messages` default 1,000) | about 5–10 MB (*estimate*) | no | |
+| Remembered message ids (`_translated`, `_deleted`, `_posts` and `_reaction_translated`, 5,000 each; core.py:70-74) | under 3 MB (*estimate*) | no | bounded |
+| Per-server objects (guild, channels, roles, emoji) | about 50–200 KB per server (*estimate*) | **yes** | 100 servers is about 5–20 MB |
+| **Member cache**: `intents.members = True` (core.py:40) makes discord.py download and keep **every member of every server** at startup (member chunking) | about 1 KB per member (*estimate*) | **yes, the largest by far** | 100 servers × 1,000 members is about 100 MB; 300,000 members across all servers is about 300 MB, which fills the 512 MB limit with the base |
+| Stores, `/ask` history, cooldowns | under 1 MB per 100 servers (*estimate*) | slowly | `/ask` history is limited to allowed users × 12 turns |
+
+Conclusions on RAM:
+- The translation cache default is **safe**: at most about 60 MB, and the cap is bot-wide, so more servers don't
+  raise it.
+  - Lowering `CACHE_MAX_CHARS` to 8,000,000 would bound the worst case at about 25 MB without changing typical hit
+    rates, since the entry cap binds first for normal messages.
+  - It is an `.env` value, so the user can change it without a code change (Q11).
+- The **member cache must change if the bot is meant for more than a few large servers** (Q10).
+  - Only three places rely on cached members:
+    - `guild.owner` in `on_guild_join` (core.py:170, 173): it DMs the server owner;
+    - `guild.get_member` in `/autotranslate list` (moderation.py:103): it shows "(left server)" for any member not
+      cached;
+    - `channel.get_member` for private threads (helpers.py:100), which already falls back to `fetch_member`.
+  - Proposed change:
+    - pass `chunk_guilds_at_startup=False` and `member_cache_flags=MemberCacheFlags.from_intents(intents)` in
+      `TranslateBot.__init__`;
+    - `on_guild_join` uses `await guild.fetch_member(guild.owner_id)`;
+    - `/autotranslate list` shows `<@uid>` mentions, which Discord renders itself, instead of the cache lookup.
+  - The intent itself stays: interactions and reactions carry their member.
+  - Files: core.py (M2a) and moderation.py. moderation.py is not in M2's Owns yet, so the orchestrator would add
+    it to M2a.
+- Budget at 100 servers of 500 members, with the member cache as it is today: about 112 + 60 + 50 + 10 + 10, which
+  is about **240 MB**. That fits, with about 2× headroom for memory fragmentation, which Python does not return to
+  the OS.
+- At about 300,000 cached members in total, memory is exhausted. With the proposed change, the members held in
+  memory are only those seen in events.
+
+**Disk (1 GB)**
+| Part | Size | Notes |
+|---|---|---|
+| Code | under 1 MB | |
+| Virtualenv | 63 MB (measured, this machine's dev venv including pytest and vulture) | runtime-only dependencies are smaller |
+| `data/` per server | about 1–2 KB (*estimate*): stats about 300 B, `guild_config.json` about 200 B, overrides, glossary, mutes | 1,000 servers is about 2 MB; files are rewritten whole with a `.tmp` swap (stores/base.py:33-42), so the peak is twice the largest file |
+| **Logs** | about 150 B per translated message: "Queued message …" (core.py:349) plus "Sending …" per call (core.py:450), at INFO (config.py:31) | logs go to stdout. **If the host keeps stdout on the same disk without rotation**, 100,000 messages a day is about 15 MB a day, so 1 GB fills in about 2 months (Q12) |
+
+Conclusion on disk: data and code are far under 1 GB, at any plausible number of servers. Only unrotated logs can
+fill the disk.
 
 ## 6. Questions only the user can answer
 1. **Q1, processes**: is "multiple servers" one bot process serving many servers (this design), or also several
@@ -372,3 +439,17 @@ The orchestrator, after M2: the snapshot update, the module map and the seams.
 8. **Q8, leaving a server**: keep its settings (as glossary and mutes are kept today) or delete them?
    Recommended: keep.
 9. **Q9, range queue**: a per-server cap of 2 out of the global 3? Recommended: yes.
+10. **Q10, member cache (a default that must change for many or large servers)**: today the bot downloads and
+    keeps every member of every server, about 1 KB each (core.py:40, section 5.1). That alone fills 512 MB at
+    about 300,000 members in total.
+    - Proposed: stop downloading members at startup.
+      - `/autotranslate list` would show `<@id>` mentions instead of looking up names.
+      - Joining a server would fetch its owner to send the activation DM.
+    - Recommended: yes, if the bot will serve more than a few servers of a few thousand members each.
+11. **Q11, translation cache size**: keep `CACHE_MAX_CHARS` at 20,000,000 (worst case about 60 MB), or lower the
+    default to 8,000,000 (about 25 MB)? Recommended: lower it. Normal hit rates don't change, because the
+    20,000-entry cap binds first. Either way it stays overridable in `.env`. If lowered, M2b changes the default
+    at config.py:50.
+12. **Q12, logs**: where does the host keep the bot's stdout? If it is on the same 1 GB disk without rotation, either
+    rotate it, or move the two per-message INFO lines (core.py:349, 450) to DEBUG. Moving them is a log-text change,
+    so it needs approval. Recommended: rotate on the host; keep the logs as they are.
