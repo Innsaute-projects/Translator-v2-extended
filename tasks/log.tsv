@@ -110,3 +110,6 @@
 2026-12-05 12:29:20	orch	note	usage at 95%: batch 3 owners told to save progress and stop; no new agents
 2026-12-05 12:29:38	14	stopped	usage limit; proposal committed (18f6c00); next: fold in 512 MB RAM / 1 GB disk limit (see progress file)
 2026-12-05 12:29:39	orch	note	11 and 14 finished before the pause (built); 10/12/13 stopped; merge after resume
+2026-12-05 12:29:41	13	stopped	usage limit; WIP b106add (hunt tests PASS 11+19 xfail, probes_cm, scope UNCHANGED); next: probe self-test, findings/CM.md, full check, report; see tasks/task-13.progress.md
+2026-12-05 12:29:43	12	stopped	usage limit: tests committed (13 xfail, 4 pins); BT.md, probes, full check, scope, report pending; see tasks/task-12.progress.md
+2026-12-05 12:29:46	10	stopped	usage limit; code read, 20 findings planned, no tests written yet; see tasks/task-10.progress.md
