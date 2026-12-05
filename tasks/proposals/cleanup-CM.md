@@ -14,7 +14,7 @@ Evidence:   `gather_channel_history(interaction.channel, channel_history)` reads
 Change:     none in cleanup (suspected-bug: for the CM bug hunt). A fix would read history only when
             `_can_read(interaction.permissions)` holds, else answer an ephemeral ❌.
 Risk:       allowed users who rely on reading history in channels where they lack Read Message History lose it.
-Status:     proposed
+Status:     to the CM bug hunt, no change in cleanup (2026-12-05  CL-TX-7 deferred to the bug-fix waves; CL-ST-3 optional tidy rejected (no code change); all suspected-bug CLs go to the batch-3 hunts (user, per recommendation))
 
 ## CL-CM-2: /translaterange ignores the channel of `to_message`
 Kind:       suspected-bug
@@ -25,7 +25,7 @@ Evidence:   only `start[0]` (the channel of `from_message`) is resolved; `end[0]
 Change:     none in cleanup (for the CM bug hunt). A fix would answer "❌ Both messages must be in the same channel."
             when both links carry different channel ids.
 Risk:       none beyond the new refusal.
-Status:     proposed
+Status:     to the CM bug hunt, no change in cleanup (2026-12-05  CL-TX-7 deferred to the bug-fix waves; CL-ST-3 optional tidy rejected (no code change); all suspected-bug CLs go to the batch-3 hunts (user, per recommendation))
 
 ## CL-CM-3: /translaterange cooldown can tell the user to wait "0s"
 Kind:       suspected-bug
@@ -34,7 +34,7 @@ Evidence:   `remaining = int(RANGE_TRANSLATE_COOLDOWN - (now - last_used))` trun
             cooldown the reply is "⏱️ Please wait 0s before using this command again."
 Change:     none in cleanup (ux, for the bug hunt). A fix would use `math.ceil`.
 Risk:       reply text changes by one second.
-Status:     proposed
+Status:     to the CM bug hunt, no change in cleanup (2026-12-05  CL-TX-7 deferred to the bug-fix waves; CL-ST-3 optional tidy rejected (no code change); all suspected-bug CLs go to the batch-3 hunts (user, per recommendation))
 
 ## CL-CM-4: /notmelist cuts a list at 1000 characters, possibly mid-mention
 Kind:       suspected-bug
@@ -44,7 +44,7 @@ Evidence:   `listing[:1000] + f"\n…and {len(entries)} total"` slices the joine
             cache are shown as "(left server)" even if they are still in the server.
 Change:     none in cleanup (ux, for the bug hunt). A fix would cut at a line boundary and say "…and N more".
 Risk:       embed text changes.
-Status:     proposed
+Status:     to the CM bug hunt, no change in cleanup (2026-12-05  CL-TX-7 deferred to the bug-fix waves; CL-ST-3 optional tidy rejected (no code change); all suspected-bug CLs go to the batch-3 hunts (user, per recommendation))
 
 ## CL-CM-5: private-thread links crash for users without Manage Threads (Thread has no get_member)
 Kind:       suspected-bug
@@ -58,4 +58,4 @@ Evidence:   `channel.get_member(user.id)` on a private thread; discord.py 2.7.1 
 Change:     none in cleanup (crash, for the CM bug hunt). A fix would check membership with
             `await channel.fetch_member(user.id)` alone (or `discord.utils.get(channel.members, id=user.id)` first).
 Risk:       members of private threads could then read them through the bot, as intended.
-Status:     proposed
+Status:     to the CM bug hunt, no change in cleanup (2026-12-05  CL-TX-7 deferred to the bug-fix waves; CL-ST-3 optional tidy rejected (no code change); all suspected-bug CLs go to the batch-3 hunts (user, per recommendation))

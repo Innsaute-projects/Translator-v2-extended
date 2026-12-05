@@ -32,3 +32,6 @@ CL-CM-2 /translaterange ignores to_message's channel; CL-CM-3 "wait 0s"; CL-CM-4
 CL-CM-5 private-thread links crash (discord.Thread has no get_member). No unused code (find-unused: only app.main, used).
 Oddities the pins record (for the hunt): see `# pinned as-is` comments in tests/pin/CM (e.g. "10.0s" cooldown text,
 .env stores raw 'FR', /translaterange never counts translations, missing batch ids treated as skipped).
+
+## Amendment (after review)
+User answer (decisions.md:22): CL-CM-1..5 all go to the CM bug hunt, no code change in cleanup; each Status set accordingly. No further code changes.
