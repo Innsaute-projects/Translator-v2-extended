@@ -1,0 +1,5 @@
+--- baseline
++++ current
+@@ -1 +1 @@
+-[True, True, True, True, False, False, False, False, False]
++[True, True, True, True, False, False, "ValueError: must be 'true' or 'false'", "ValueError: must be 'true' or 'false'", "ValueError: must be 'true' or 'false'"]

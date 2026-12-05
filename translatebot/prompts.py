@@ -6,8 +6,11 @@ from typing import List, Optional
 from translatebot.config import cfg
 
 
+# What the model answers in "translation" for a message that needs no translation (see api.parsing._is_skip).
 SKIP_SENTINEL = "SKIP"
 
+# Rule sentences shared by BATCH_PROMPT and SINGLE_PROMPT. The two prompts are model-facing text pinned by the
+# contract snapshots: reword nothing here without an approved change.
 _LANGUAGE_CODE = 'the two-letter ISO 639-1 code of the original text (e.g. "fr")'
 _RULE_CONTEXT = 'Use "context" only to resolve meaning (pronouns, slang, sarcasm, inside jokes). Never translate it or include it in your output.'
 _RULE_FAITHFUL = "Translate faithfully and completely. Preserve tone, profanity, slang, and intent; never soften, censor, or omit anything. You are a translator, not a moderator."
@@ -44,10 +47,12 @@ SINGLE_PROMPT = "\n".join([
     '{"translation": "...", "source_language": "fr", "note": "...", "answer": "..."}',
 ])
 
+# Optional lines appended by render_prompt under "Server settings:".
 PERSONALITY_SETTING = 'Write the "note" (never the translation) in a {personality} tone. The tone never changes the meaning, never addresses the chat, and never adds a note that wouldn\'t otherwise be needed.'
 
 GLOSSARY_SETTING = "Never translate or alter these words/names; copy them exactly as they appear: {glossary_terms}."
 
+# The /ask system prompt used until the owner sets one with /asksystem.
 DEFAULT_ASK_SYSTEM_PROMPT = (
     "You are a helpful, direct general-purpose assistant inside Discord. Answer clearly and concisely, "
     "and if you don't know something or aren't sure, say so rather than guessing. Replies are shown in "
@@ -58,6 +63,8 @@ DEFAULT_ASK_SYSTEM_PROMPT = (
 
 
 def render_prompt(template: str, target_language: str, glossary_terms: Optional[List[str]]) -> str:
+    """`template` with the target language filled in, plus a "Server settings" list when a note personality
+    is configured or there are glossary terms. Glossary terms are JSON-quoted so they cannot break out of the line."""
     settings = []
     if cfg.TRANSLATION_NOTE_PERSONALITY:
         settings.append(PERSONALITY_SETTING.replace("{personality}", cfg.TRANSLATION_NOTE_PERSONALITY))

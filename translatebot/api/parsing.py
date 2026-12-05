@@ -11,7 +11,9 @@ from translatebot.prompts import SKIP_SENTINEL, BATCH_PROMPT, render_prompt
 from translatebot.cache import TranslationResult
 
 
+# Characters each item adds to a request beyond its text and context (JSON keys, id, punctuation).
 ITEM_OVERHEAD_CHARS = 40
+# Used by api.keys and /apikey add (minimum seconds between calls on one key) and api.client (key cooldowns, seconds).
 DEFAULT_KEY_INTERVAL = 5.0
 ERROR_COOLDOWN = 30.0
 RATE_LIMIT_COOLDOWN = 60.0
@@ -21,19 +23,23 @@ MAX_COOLDOWN_WAIT = 30.0
 
 @dataclass
 class TranslationItem:
+    """One message to translate with the earlier conversation that explains it."""
     text: str
     context: str = ""
 
     @property
     def size(self) -> int:
+        """Characters this item adds to the request."""
         return len(self.text) + len(self.context) + ITEM_OVERHEAD_CHARS
 
 
 def _prompt_budget(system_prompt: str) -> int:
+    """Characters left for the user message once the system prompt is counted (never below 200)."""
     return max(200, cfg.MAX_CONTEXT_TOKENS * CHARS_PER_TOKEN - len(system_prompt))
 
 
 def batch_budget(target_language: str, glossary_terms: Optional[List[str]]) -> int:
+    """The character budget for the items of one batch request."""
     return _prompt_budget(render_prompt(BATCH_PROMPT, target_language, glossary_terms))
 
 
@@ -45,12 +51,15 @@ def fit_to_budget(items: Sequence[TranslationItem], budget: int) -> List[Tuple[s
     fitted = []
     for item in items:
         share = int(budget * item.size / total)
+        # Each item gets a share of the budget by its size. The text keeps at least 70% of that share, so the
+        # context is what shrinks first.
         text = _truncate(item.text, max(share - len(item.context), int(share * 0.7)))
         fitted.append((text, _truncate(item.context, max(0, share - len(text)))))
     return fitted
 
 
 class APIError(Exception):
+    """A failed model call. `status` is the HTTP status, if any; `retry_after` is the server's wait in seconds."""
     def __init__(self, message: str, status: Optional[int] = None, retry_after: Optional[float] = None):
         super().__init__(message)
         self.status = status
@@ -58,6 +67,7 @@ class APIError(Exception):
 
 
 def _retry_after(headers: Any) -> Optional[float]:
+    """Seconds from a Retry-After header (never negative); None when it is absent or not a number."""
     try:
         return max(0.0, float(headers.get("Retry-After", "")))
     except ValueError:
@@ -70,6 +80,7 @@ def _is_skip(value: str) -> bool:
 
 
 def _extract_json(content: str) -> Any:
+    """The first JSON value in a model reply, tolerating a code fence or chatter around it; None if there is none."""
     cleaned = content.strip()
     if cleaned.startswith("```"):
         lines = cleaned.strip("`").splitlines()
@@ -103,6 +114,8 @@ def _extract_entries(content: str) -> Optional[List[dict]]:
 
 
 def _result_from_entry(entry: dict, original: str, target_language: str) -> TranslationResult:
+    """One parsed entry as a result. It counts as skipped (the original text, no note) when the model said SKIP,
+    repeated the original, or reported the target language as the source; an empty translation is a failure."""
     translation = str(entry.get("translation") or "").strip()
     result = TranslationResult(
         translation=translation,
@@ -132,7 +145,22 @@ def _is_whole_skip(content: str) -> bool:
     return isinstance(data, str) and _is_skip(data)
 
 
+def _entries_by_id(entries: Sequence[dict], single: bool) -> dict:
+    """Entries keyed by their integer "id" (entries without a usable id are dropped; a repeated id keeps the
+    last). With a lone item and a lone entry the id is not trusted: the entry belongs to item 0."""
+    if single:
+        return {0: entries[0]}
+    by_id = {}
+    for entry in entries:
+        try:
+            by_id[int(entry["id"])] = entry
+        except (KeyError, TypeError, ValueError):
+            continue
+    return by_id
+
+
 def _parse_batch(content: str, items: Sequence[TranslationItem], target_language: str) -> List[TranslationResult]:
+    """One result per item, in order. An unparseable reply fails every item; an item the model left out is skipped."""
     if _is_whole_skip(content):
         return [TranslationResult(item.text, skipped=True) for item in items]
 
@@ -141,16 +169,7 @@ def _parse_batch(content: str, items: Sequence[TranslationItem], target_language
         logger.error("Could not parse translation JSON from model output: %s", content[:300])
         return [TranslationResult("", failed=True) for _ in items]
 
-    if len(items) == 1 and len(entries) == 1:
-        by_id = {0: entries[0]}
-    else:
-        by_id = {}
-        for entry in entries:
-            try:
-                by_id[int(entry["id"])] = entry
-            except (KeyError, TypeError, ValueError):
-                continue
-
+    by_id = _entries_by_id(entries, single=len(items) == 1 and len(entries) == 1)
     results = []
     for index, item in enumerate(items):
         entry = by_id.get(index)
@@ -163,6 +182,7 @@ def _parse_batch(content: str, items: Sequence[TranslationItem], target_language
 
 
 def _log_request_failure(exc: Exception) -> None:
+    """Log why a request failed on every key (timeouts and API errors briefly, anything else with a traceback)."""
     if isinstance(exc, asyncio.TimeoutError):
         logger.error("API request timed out on every available key")
     elif isinstance(exc, APIError):
