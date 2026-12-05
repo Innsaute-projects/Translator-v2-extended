@@ -26,3 +26,5 @@
 2026-12-05  /translatelock dropped (it only overrode /notme); mute/unmute move under /autotranslate (server, channel, mute, unmute, list) (user)
 2026-12-05  Menu rework is its own task, run right after the batch-2 merge and before the bug hunts (user)
 2026-12-05  /ask system_override limited to the owner and users with the system-prompt permission (option a) (user)
+2026-12-05  `baseline` tag moved to the cleaned code (bc952a8); the original single file stays as tag `baseline-original` (user)
+2026-12-05  Merged worktrees may be removed without asking once their code is merged (user, standing permission)

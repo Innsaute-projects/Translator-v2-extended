@@ -72,3 +72,6 @@
 2026-12-05 12:06:34	17	built	orchestrator: CL-TX-2 + CL-BT-9 applied (bc952a8); check PASS, seams PASS, scope vs e2c28b0 UNCHANGED
 2026-12-05 12:06:52	17	verify	NO CONCERNS
 2026-12-05 12:07:02	17	done	verify NO CONCERNS (bc952a8); no snapshot changed, no approval rows needed
+2026-12-05 12:07:02	orch	note	batch 2b (tasks 15, 16) base 5a51a4d; scope base for both: --base 5a51a4d
+2026-12-05 12:07:16	16	launched	worktree /home/innsaute/translator/.claude/worktrees/agent-a635545b3575b4c44, branch worktree-agent-a635545b3575b4c44
+2026-12-05 12:07:18	15	launched	worktree /home/innsaute/translator/.claude/worktrees/agent-a1323a7b6f5d0c6b4, branch worktree-agent-a1323a7b6f5d0c6b4
