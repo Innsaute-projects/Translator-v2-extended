@@ -1,11 +1,10 @@
 # HANDOFF (orchestrator state; overwritten, not appended)
-**Where:** branch `restructure`. Batch 2 (tasks 5–9) merged at e2c28b0: check 687 PASS, seams 24 PASS, scope batch-2 CHANGED 4 (all approved: TX-3 ×2, ST-4, ST-5).
-Task 17 (orchestrator: CL-TX-2 + CL-BT-9) done at bc952a8.
-**In flight:** batch 2b (tasks 15 opus, 16 sonnet), base 5a51a4d. Batch-2 worktrees removed.
+**Where:** branch `restructure`. Batches 1, 2, 2b and task 17 merged (8ce2f98): check 728 PASS, seams 24 PASS. `baseline` = bc952a8 (pre-menu cleaned code); `baseline-original` = original main.py.
+Batch 3 (tasks 10–14: hunts TX/ST/BT/CM + multi-server spike) launched from the base logged in tasks/log.tsv; hunters run check-scope with `--base <that base>`.
+**In flight:** task-owners for 10 (sonnet), 11 (sonnet), 12 (opus), 13 (opus), 14 (opus); worktree paths in their `launched` lines.
 **Open:**
-- REMIND USER at the end of the build: update the verifier agent definition (~/.claude/agents/verifier.md) so it reports doubtful behaviour even when the plan specifies it (task 16: it saw "owner prompt = everyone's default" and stayed silent).
-- baseline moved to bc952a8 (original = baseline-original).
-- Bugs for hunts: tasks/proposals/cleanup-*.md (suspected-bug entries) + tasks/findings/split-notes-*.md.
-**Next:** wait for 15/16 built; verify both on opus (commands, permissions, data shape); merge 15→16.
-**Read first:** plan.md (Tasks 15–16, Batches), decisions.md (lines 20–28), tasks/log.tsv.
-**Notes:** never start the bot (.env has a live token). Host RAM ~2.8 GB free.
+- REMIND USER at the end of the build: update ~/.claude/agents/verifier.md so it reports doubtful behaviour even when the plan specifies it (task 16). Project-level line already in tasks/verify-patterns.md.
+- Hunt inputs: tasks/proposals/cleanup-*.md (suspected-bug entries), tasks/findings/split-notes-*.md.
+**Next:** verify hunts (they write only tests/findings), merge 10→14, then STOP for the user: reconcile spike with `Multi-server: yes` findings, triage for /wave.
+**Read first:** plan.md (Tasks 10–14, Batches), decisions.md, tasks/log.tsv, tasks/verify-patterns.md.
+**Notes:** never start the bot (.env has a live token). Merged worktrees may be removed without asking (decisions.md).

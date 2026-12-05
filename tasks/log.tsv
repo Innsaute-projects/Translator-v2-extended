@@ -95,3 +95,4 @@
 2026-12-05 12:19:40	15	built	review fixes 1+2 committed; check PASS (707); check-scope 16 areas all owned
 2026-12-05 12:19:59	15	verify	NO CONCERNS
 2026-12-05 12:20:13	15	done	verify NO CONCERNS (round 2, c883d87)
+2026-12-05 12:20:56	orch	note	batch 2b merged: check 728 PASS, seams 24 PASS, scope CHANGED 22 all in tasks 15/16; worktrees removed
