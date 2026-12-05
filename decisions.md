@@ -31,3 +31,4 @@
 2026-12-05  The owner's /ask system prompt applies to the owner only; users without their own prompt use the built-in default (reverses 'owner's is the default' in line 25) (user)
 2026-12-05  /translate message|text with a blank value reply "❌ Provide a `message` (link or ID)." / "❌ Provide some `text` to translate." instead of the either/or text (user)
 2026-12-05  Verifier agent updated: lists design choices (incl. planned-but-doubtful) for the user; re-check rounds are appended below earlier ones, never rewritten (user)
+2026-12-05  Hosting limit: 512 MB RAM and 1 GB disk (user)
