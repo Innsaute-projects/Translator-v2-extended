@@ -121,7 +121,24 @@ def _usage_stores(ns):
     return out
 
 
+def _stats_get_copy(ns):
+    """CL-ST-4: editing what get() returns must not change the store."""
+    stats = ns("StatsStore")()
+    stats.get(111)["by_language"]["xx"] = 1
+    return [stats.dump(), stats.dirty]
+
+
+def _notme_unlock_unknown_guild(ns):
+    """CL-ST-5: a no-op unlock in a guild with no lock list must not leave an empty entry."""
+    notme = ns("NotMeStore")()
+    result = notme.set_locked(999, 5, False)
+    notme.toggle(111, 205)  # any save writes the whole file
+    return [result, notme.dump()]
+
+
 PROBES = {
+    "translatebot/stores/usage.py:StatsStore.get[pin-st]": _stats_get_copy,
+    "translatebot/stores/guild.py:NotMeStore.set_locked[pin-st]": _notme_unlock_unknown_guild,
     "translatebot/cache.py:TranslationCache[pin-st]": _cache_run,
     "translatebot/cache.py:BoundedDict[pin-st]": _bounded,
     "translatebot/api/keys.py:ApiKey+ApiKeyStore[pin-st]": _keys,

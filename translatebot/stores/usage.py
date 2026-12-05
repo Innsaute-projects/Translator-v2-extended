@@ -25,8 +25,10 @@ class StatsStore(JsonStore):
         return {str(gid): stats for gid, stats in self.guilds.items()}
 
     def get(self, guild_id: int) -> dict:
-        """The guild's counters with any missing keys filled in. Reading never creates an entry."""
-        return {**_empty_stats(), **self.guilds.get(guild_id, {})}
+        """A copy of the guild's counters with any missing keys filled in. Reading never creates an entry."""
+        stats = {**_empty_stats(), **self.guilds.get(guild_id, {})}
+        stats["by_language"] = dict(stats["by_language"])  # a copy: editing the result must not skip the dirty flag
+        return stats
 
     def _bump(self, guild_id: int, key: str) -> dict:
         """Add one to a counter (creating the guild's entry), mark the store dirty and return the entry."""

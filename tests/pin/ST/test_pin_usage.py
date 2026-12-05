@@ -33,14 +33,23 @@ def test_stats_load_dump(data_dir):
                                     "api_calls": 4, "cache_hits": 2}}
 
 
-def test_stats_get_fills_missing_keys_shallowly(data_dir):
+def test_stats_get_fills_missing_keys(data_dir):
     store = StatsStore()
     assert store.get(999) == _empty_stats()
     store.guilds[5] = {"total": 3}
     assert store.get(5) == {"total": 3, "by_language": {}, "since": None, "api_calls": 0, "cache_hits": 0}
     assert store.guilds[5] == {"total": 3}  # get() never stores
     assert 999 not in store.guilds
-    assert store.get(111)["by_language"] is store.guilds[111]["by_language"]  # nested dict is shared, not copied
+
+
+def test_stats_get_returns_a_copy_of_by_language(data_dir):  # CL-ST-4 (decisions.md:20)
+    store = StatsStore()
+    got = store.get(111)
+    assert got["by_language"] == {"ja": 7, "fr": 5} and got["by_language"] is not store.guilds[111]["by_language"]
+    got["by_language"]["xx"] = 1
+    assert store.guilds[111]["by_language"] == {"ja": 7, "fr": 5}
+    assert store.get(999)["by_language"] is not store.get(999)["by_language"]
+    assert store.dirty is False
 
 
 def test_stats_record_translation(data_dir, utc_now):
