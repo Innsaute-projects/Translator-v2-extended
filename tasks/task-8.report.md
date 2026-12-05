@@ -35,3 +35,19 @@ Assumptions:
 Open: proposals CL-BT-1..9 wait for the user. Two are behaviour changes (4, 5), six are suspected bugs for the
 BT hunt (1, 2, 3, 6, 7, 8) and one is contract/cross-area (9). CL-BT-1 is multi-server relevant.
 Hunters: `fake_discord.edit` mutates the message in place (after is before's object), and that matters for edit races.
+
+## Amendment: decisions.md:20-22
+- CL-BT-5 applied (approved, decisions.md:20). The failing-post paths in `bot/core.py` now go through the new
+  `TranslateBot._alert_post_failure(channel_id, text)`: `_dedicated_channel` (key TRANSLATIONS_CHANNEL_ID) and
+  `_send_public` on Forbidden (key: the channel id). It alerts the log channel at most once per channel id per
+  `POST_FAILURE_ALERT_INTERVAL = 600.0` s, measured with time.monotonic() and held in memory in
+  `self._post_failure_alerts`. Every failure is still logged. Other notify_log_channel callers (`_fail_all`, key alerts) are unchanged.
+  New top-level name for the module map: `translatebot/bot/core.py: POST_FAILURE_ALERT_INTERVAL` (to move to config.py with CL-BT-9).
+- Test: `tests/pin/BT/test_post_failure_alerts.py` (5): one alert per channel, a second channel gets its own, a new
+  alert after 600 s, none at 595 s, a missing dedicated channel alerts once, other alerts are not limited. No existing
+  pin needed changing (none asserted repeated alerts).
+- Proposal statuses: CL-BT-4 rejected (decisions.md:21); CL-BT-9 approved, applied by orchestrator (decisions.md:20);
+  CL-BT-1, 2, 3, 6, 7, 8 go to the BT hunt (decisions.md:22).
+- Checks: check.sh PASS (135 passed, 1 skipped), check-seams PASS, check-scope task-8 UNCHANGED. No probe sets
+  LOG_CHANNEL_ID, so the limit isn't visible there; the changed areas are `bot/core.py:TranslateBot._dedicated_channel`
+  and `TranslateBot._send_public`. No snapshot changed, so no approval rows.

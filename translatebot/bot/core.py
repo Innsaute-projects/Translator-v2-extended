@@ -23,6 +23,10 @@ from translatebot.api.client import TranslationAPIClient
 from translatebot.bot.batching import PendingMessage, TranslationBatch, QueuedItem
 from translatebot.bot.embeds import translation_embed, _followup
 
+# A failing post path (missing dedicated channel, no permission to send) alerts the log channel at most once per
+# channel in this many seconds; every failure is still logged. (CL-BT-5; moves to config.py with CL-BT-9.)
+POST_FAILURE_ALERT_INTERVAL = 600.0
+
 
 class TranslateBot(commands.Bot):
     """The Discord client, its stores, and the translation flow.
@@ -71,6 +75,8 @@ class TranslateBot(commands.Bot):
         self._reaction_inflight: Set[int] = set()
         self._deleted = BoundedDict(MAX_TRACKED_MESSAGES)
         self._posts = BoundedDict(MAX_TRACKED_MESSAGES)
+        # channel id -> time.monotonic() of its last post-failure alert (see _alert_post_failure)
+        self._post_failure_alerts: Dict[Any, float] = {}
 
     def _import_env_api_key(self) -> None:
         """On the very first run (no api_keys.json yet), turn the single key from .env into key1."""
@@ -489,7 +495,8 @@ class TranslateBot(commands.Bot):
         dedicated = self.get_channel(cfg.TRANSLATIONS_CHANNEL_ID)
         if not isinstance(dedicated, discord.abc.Messageable) or getattr(dedicated, "guild", None) is None:
             logger.error("Dedicated translations channel not found")
-            await self.notify_log_channel("⚠️ Dedicated translations channel is missing/unreachable.")
+            await self._alert_post_failure(
+                cfg.TRANSLATIONS_CHANNEL_ID, "⚠️ Dedicated translations channel is missing/unreachable.")
             return None
         return dedicated
 
@@ -555,13 +562,24 @@ class TranslateBot(commands.Bot):
         return True
 
     async def _send_public(self, channel: Any, embed: discord.Embed) -> Optional[discord.Message]:
-        """Send the embed; on failure log it (a missing permission also goes to the log channel) and return None."""
+        """Send the embed; on failure log it (a missing permission is also alerted, see _alert_post_failure) and
+        return None."""
         channel_id = getattr(channel, "id", "unknown")
         try:
             return await channel.send(embed=embed)
         except discord.Forbidden:
             logger.error("Missing permission to send messages in %s", channel_id)
-            await self.notify_log_channel(f"⚠️ Missing permission to send messages in <#{channel_id}>.")
+            await self._alert_post_failure(channel_id, f"⚠️ Missing permission to send messages in <#{channel_id}>.")
         except discord.HTTPException as exc:
             logger.error("Failed to send translation in %s: %s", channel_id, exc)
         return None
+
+    async def _alert_post_failure(self, channel_id: Any, text: str) -> None:
+        """Alert the log channel about a channel translations can't be posted to, at most once per channel per
+        POST_FAILURE_ALERT_INTERVAL: a busy channel would otherwise raise one alert per message."""
+        now = time.monotonic()
+        last = self._post_failure_alerts.get(channel_id)
+        if last is not None and now - last < POST_FAILURE_ALERT_INTERVAL:
+            return
+        self._post_failure_alerts[channel_id] = now
+        await self.notify_log_channel(text)
