@@ -137,8 +137,6 @@ def _notme_unlock_unknown_guild(ns):
 
 
 PROBES = {
-    "translatebot/stores/usage.py:StatsStore.get[pin-st]": _stats_get_copy,
-    "translatebot/stores/guild.py:NotMeStore.set_locked[pin-st]": _notme_unlock_unknown_guild,
     "translatebot/cache.py:TranslationCache[pin-st]": _cache_run,
     "translatebot/cache.py:BoundedDict[pin-st]": _bounded,
     "translatebot/api/keys.py:ApiKey+ApiKeyStore[pin-st]": _keys,
@@ -146,4 +144,7 @@ PROBES = {
     "translatebot/context.py:format_context[pin-st]": _format_context,
     "translatebot/stores/guild.py:*[pin-st]": _guild_stores,
     "translatebot/stores/usage.py:*[pin-st]": _usage_stores,
+    # Last: probes that save to the shared data files must not feed the ones above (the data dir is shared in order).
+    "translatebot/stores/usage.py:StatsStore.get[pin-st]": _stats_get_copy,
+    "translatebot/stores/guild.py:NotMeStore.set_locked[pin-st]": _notme_unlock_unknown_guild,
 }

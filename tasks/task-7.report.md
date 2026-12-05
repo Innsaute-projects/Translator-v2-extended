@@ -20,9 +20,19 @@ Built
 Checks: `scripts/check.sh` PASS (160 passed, 1 skipped); `scripts/check-scope.sh --label task-7` UNCHANGED;
 pins and probes passed before the first code change. No tests updated (nothing changed behaviour).
 
-Scope: no changed areas (UNCHANGED). Files touched outside the code: only the owned test/probe/proposal files.
+Scope (before approvals): no changed areas (UNCHANGED). Files touched outside the code: only the owned test/probe/proposal files.
 Module map: three new private top-level helpers in context.py (`_referenced_channel`, `_reply_chain`,
 `_preceding_messages`); the module map lists original names only, and test_seams passes.
 
-Assumptions: none beyond the above. Open: the five proposals await the user's answer (question logged).
+Assumptions: none beyond the above.
 Other tasks: none depend on this; `bot/core.py` and `commands/*` call the same public names unchanged.
+
+## Amendment: approved proposals applied (decisions.md:20 and :22)
+- CL-ST-4 (commit "StatsStore.get returns a copy of by_language"): pin updated (`test_stats_get_fills_missing_keys`; the shared-dict assertion became `test_stats_get_returns_a_copy_of_by_language`).
+- CL-ST-5 (commit "set_locked creates the guild's set only when adding"): pin `test_notme_set_locked` updated (no empty entry for 999), new `test_notme_noop_unlock_leaves_no_empty_entry_in_the_file`.
+- CL-ST-3 rejected (no code change); CL-ST-1 and CL-ST-2 deferred to the ST hunt; statuses set in `tasks/proposals/cleanup-ST.md`.
+- Final: `scripts/check.sh` PASS (162 passed, 1 skipped). `check-scope --label task-7`: CHANGED 2 areas, both approved:
+  `translatebot/stores/usage.py:StatsStore.get[pin-st]` (ST-4) and `translatebot/stores/guild.py:NotMeStore.set_locked[pin-st]` (ST-5).
+  Two new probes in `tests/diff/probes_pin_st.py` make these visible (placed last so their file writes don't feed the other probes).
+- No `tasks/approved-changes/task-7.tsv`: no contract snapshot (store dump, command, prompt) differs, and this branch's
+  `decisions.md` does not yet hold lines 20/22, so a row citing them would fail `load_approvals`. Add rows after merge if wanted.

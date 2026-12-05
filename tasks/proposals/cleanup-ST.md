@@ -15,7 +15,7 @@ Evidence:   a file that fails to parse (or does not fit the store's shape) is lo
             loses the whole file (glossary, mutes, keys, ...).
 Change:     before starting empty, copy the unreadable file to `<name>.bad` (once), so the data can be recovered.
 Risk:       one extra file in `data/` after a load failure; nothing changes for healthy files.
-Status:     proposed
+Status:     deferred (decisions.md:22; goes to the batch-3 ST hunt, task 11)
 
 ## CL-ST-2: one malformed API key entry discards every key
 Kind:       suspected-bug
@@ -27,7 +27,7 @@ Evidence:   `ApiKey(**...)` raises `TypeError` for an entry without name/url/api
             next change overwrites `api_keys.json` and the remaining good keys are gone.
 Change:     skip an entry that does not fit (log which one) and keep the others.
 Risk:       a malformed file now loads partially instead of not at all; only reachable by editing the file by hand.
-Status:     proposed
+Status:     deferred (decisions.md:22; goes to the batch-3 ST hunt, task 11)
 
 ## CL-ST-3: `stats.json` can hold language labels longer than 16 characters
 Kind:       suspected-bug (answers the kickoff note on `by_language` "English (heavily misspelled chat slang)")
@@ -40,7 +40,7 @@ Evidence:   `record_translation` stores whatever label it gets. Today every labe
 Change:     none recommended for the code. Optional: on `load`, merge or truncate keys longer than the limit so old
             data is tidied. Needs the user's wish, since it rewrites counts the `/stats` command shows.
 Risk:       optional change alters what `/stats` lists for old data.
-Status:     proposed
+Status:     rejected (decisions.md:22; optional tidy rejected, no code change)
 
 ## CL-ST-4: `StatsStore.get` hands out the live `by_language` dict
 Kind:       suspected-bug (latent; no caller changes it today)
@@ -51,7 +51,7 @@ Evidence:   `{**_empty_stats(), **self.guilds.get(guild_id, {})}` is a shallow m
             counters without marking the store dirty.
 Change:     return a copy of `by_language`.
 Risk:       none for current callers.
-Status:     proposed
+Status:     approved (decisions.md:20; applied)
 
 ## CL-ST-5: no-op `/translateunmute`-style calls leave empty entries in `notme.json`
 Kind:       behaviour-change (minor)
@@ -62,4 +62,4 @@ Evidence:   `set_locked(guild, user, False)` for a guild with no lock list creat
             nobody locked anyone in.
 Change:     look the set up with `.get(guild_id, set())` first and only create it when something is added.
 Risk:       the saved file no longer lists empty `locked_users` entries for such guilds.
-Status:     proposed
+Status:     approved (decisions.md:20; applied)
