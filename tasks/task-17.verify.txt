@@ -1,0 +1,3 @@
+NO CONCERNS
+Reviewed e2c28b0..bc952a8
+Looked beyond own case: no remaining importer of the moved names from api.parsing (translatebot, tests, scripts); POST_FAILURE_ALERT_INTERVAL move keeps core.py and BT pin test on config; _log_request_failure now in client.py with same messages, asyncio still imported there; parsing.py dropped unused asyncio; values identical; only uncommitted items are log.tsv and scope reports.
