@@ -260,3 +260,8 @@ def test_id_set(monkeypatch):
     monkeypatch.setenv("SOME_IDS", "1,x")
     with pytest.raises(ValueError):
         config._id_set("SOME_IDS")
+
+
+def test_unused_text_parser_is_gone():
+    # CL-TX-1 (approved): config._text was never used by any setting.
+    assert not hasattr(config, "_text")

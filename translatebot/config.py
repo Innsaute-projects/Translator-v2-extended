@@ -93,16 +93,6 @@ def _language_code(raw: str) -> str:
     return value
 
 
-def _text(required: bool = False, lower: bool = False) -> Callable[[str], str]:
-    """Parser for free text: stripped, optionally lowercased, optionally required."""
-    def parse(raw: str) -> str:
-        value = raw.strip().lower() if lower else raw.strip()
-        if required and not value:
-            raise ValueError("must not be empty")
-        return value
-    return parse
-
-
 def _number(kind: type, minimum: Optional[float] = None, maximum: Optional[float] = None,
             positive: bool = False) -> Callable[[str], Any]:
     """Parser for an int or float (`kind`), checked against `positive` and the `minimum`/`maximum` bounds."""
