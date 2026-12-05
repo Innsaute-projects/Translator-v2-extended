@@ -27,6 +27,15 @@ def _sent(interaction):
     return [(s.kind, s.content, [e.to_dict() for e in s.embeds], s.ephemeral) for s in interaction.sent]
 
 
+def _registered(bot, name):
+    """True if the slash command "name" or "group sub" is on the bot's tree."""
+    parts = name.split()
+    command = bot.tree.get_command(parts[0])
+    for part in parts[1:]:
+        command = command.get_command(part) if isinstance(command, discord.app_commands.Group) else None
+    return command is not None
+
+
 def _script(ns, steps):
     """Run (command, guild_id or None for a DM, user_id, channel_id, options) steps; return replies and saves."""
     bot, world, saved = _world(ns)
@@ -38,12 +47,11 @@ def _script(ns, steps):
                 interaction = world.interaction(world.users[user_id], None)
             else:
                 interaction = world.interaction(world.member_of(guild_id, user_id), world.channels[channel_id])
-            options = {key: value(world) if callable(value) else value for key, value in options.items()}
-            try:
-                await world.command(name, interaction, reraise=False, **options)
-            except KeyError:  # a command one side of the diff does not have (task 15 regrouped the menu)
+            if not _registered(bot, name):  # a command one side of the diff does not have (task 15 regrouped the menu)
                 out.append((name, guild_id, user_id, [], "no such command"))
                 continue
+            options = {key: value(world) if callable(value) else value for key, value in options.items()}
+            await world.command(name, interaction, reraise=False, **options)
             out.append((name, guild_id, user_id, _sent(interaction), repr(interaction.error)))
         return out
 

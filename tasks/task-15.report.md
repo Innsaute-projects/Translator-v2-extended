@@ -61,3 +61,7 @@ I updated the tests that pinned the old behaviour and added tests/menu/test_menu
 - module_map.json: remove `NotMeStore`.
 - plan.md: the "23 commands" text.
 - The tests/fakes/world.py:234 docstring still gives 'glossaryadd' as an example. I don't own that file.
+
+## Review fix 1 (verify CONCERNS)
+- tests/diff/probes_pin_cm.py: dropped the broad `except KeyError`. New `_registered(bot, name)` checks the tree (top-level, then the Group's subcommand) before the call; only then is "no such command" recorded. Any other KeyError propagates. check.sh PASS (705); check-scope --base 5a51a4d: 16 areas, unchanged list.
+- Fix 2 (blank /translate message|text replies) is on hold until the user confirms it; nothing changed for it.
