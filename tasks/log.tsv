@@ -118,3 +118,13 @@
 2026-12-05 15:27:53	12	launched	resumed after usage limit (same agent, same worktree)
 2026-12-05 15:27:53	13	launched	resumed after usage limit (same agent, same worktree)
 2026-12-05 15:27:54	14	launched	resumed after usage limit (same agent, same worktree)
+2026-12-05 15:27:54	13	launched	resumed in worktree /home/innsaute/translator/.claude/worktrees/agent-a5331f36b94e9a252, branch worktree-agent-a5331f36b94e9a252
+2026-12-05 15:29:27	13	built	17 CM findings (14 confirmed); full check PASS 740+19 xfail; scope UNCHANGED vs 7d31947; report tasks/task-13.report.md
+2026-12-05 15:29:42	11	done	hunt: only tests/hunt/ST, probes, findings changed; 18 findings; no verifier (no production code)
+2026-12-05 15:29:42	13	done	hunt: only tests/hunt/CM, probes, findings changed; 17 findings; no verifier (no production code)
+2026-12-05 15:29:59	14	built	hosting check added (proposal 5.1, Q10-Q12; base 112 MB, cache <=60 MB, member cache is the scaling risk); commit c2f3688
+2026-12-05 15:29:59	12	built	BT.md: 20 findings (13 confirmed xfail, 7 likely); check PASS; scope UNCHANGED
+2026-12-05 15:30:11	14	done	spike doc only (tasks/proposals/multi-server.md, Q1-Q12 incl. hosting §5.1); no verifier (no code)
+2026-12-05 15:30:17	10	built	TX hunt: 20 findings (18 with xfail tests), check PASS, scope UNCHANGED; see tasks/task-10.report.md
+2026-12-05 15:30:21	12	done	hunt: only tests/hunt/BT, probes, findings changed; 20 findings; no verifier (no production code)
+2026-12-05 15:30:33	10	done	hunt: only tests/hunt/TX, probes, findings changed; 20 findings; no verifier (no production code)
