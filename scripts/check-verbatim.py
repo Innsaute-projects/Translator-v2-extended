@@ -30,7 +30,7 @@ def norm(lines):
 
 
 def baseline():
-    text = subprocess.run(["git", "-C", str(ROOT), "show", "baseline:main.py"], capture_output=True, text=True, check=True).stdout
+    text = subprocess.run(["git", "-C", str(ROOT), "show", "baseline-original:main.py"], capture_output=True, text=True, check=True).stdout
     return text.split("\n"), ast.parse(text)
 
 
