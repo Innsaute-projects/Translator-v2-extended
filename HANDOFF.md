@@ -1,7 +1,7 @@
 # HANDOFF (orchestrator state; overwritten, not appended)
 **Where:** branch `restructure`. Batches 1, 2, 2b and task 17 merged (8ce2f98): check 728 PASS, seams 24 PASS. `baseline` = bc952a8 (pre-menu cleaned code); `baseline-original` = original main.py.
 Batch 3 (tasks 10–14: hunts TX/ST/BT/CM + multi-server spike) launched from the base logged in tasks/log.tsv; hunters run check-scope with `--base <that base>`.
-**In flight:** none. Batch 3 PAUSED at the user's usage limit (95%): owners 10–14 told to update progress files, commit, log `stopped`. Resume each with `Task N. Resume in worktree <path>` (paths in `launched` lines); tell them background checks are gone.
+**In flight:** none. Batch 3 PAUSED at usage limit. 11 (ST hunt, 18 findings) and 14 (spike, tasks/proposals/multi-server.md, Q1–Q9 for user) are FINISHED, not yet merged/reviewed. 10, 12, 13 stopped: resume with `Task N. Resume in worktree <path>`.
 **Open:**
 - Hosting limit: 512 MB RAM, 1 GB disk (user). Language-detection question answered (scratch benchmark: lingua 0 missed/8 false+, langdetect 2/10, py3langid 10/0 on 70 synthetic chat lines); no decision yet.
 - Hunt inputs: tasks/proposals/cleanup-*.md (suspected-bug entries), tasks/findings/split-notes-*.md.

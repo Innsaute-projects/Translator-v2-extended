@@ -108,3 +108,5 @@
 2026-12-05 12:29:15	11	built	bug hunt ST: 18 findings (17 confirmed), check PASS, scope UNCHANGED
 2026-12-05 12:29:19	11	stopped	usage limit; work committed (82d2113), nothing outstanding
 2026-12-05 12:29:20	orch	note	usage at 95%: batch 3 owners told to save progress and stop; no new agents
+2026-12-05 12:29:38	14	stopped	usage limit; proposal committed (18f6c00); next: fold in 512 MB RAM / 1 GB disk limit (see progress file)
+2026-12-05 12:29:39	orch	note	11 and 14 finished before the pause (built); 10/12/13 stopped; merge after resume
