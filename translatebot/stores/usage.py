@@ -1,6 +1,6 @@
 """Usage stores: stats, command sync and ask configuration."""
 
-from typing import Any, Dict, Set
+from typing import Any, Dict, Set, Tuple
 
 import discord
 
@@ -70,7 +70,11 @@ class CommandSyncStore(JsonStore):
 
 
 class AskConfigStore(JsonStore):
-    """The owner's /ask system prompt ('' = default), who else may use /ask, and today's usage."""
+    """/ask settings: the owner's system prompt ('' = default), per-user prompts, who may use /ask, today's usage.
+
+    `system_prompt` is the owner's own prompt (it applies to the owner only). `system_user_ids` are the allowed users
+    who may set a prompt of their own; their prompts live in `user_system_prompts`.
+    """
     filename = "ask_config.json"
 
     def load(self, raw: Any) -> None:
@@ -79,6 +83,10 @@ class AskConfigStore(JsonStore):
         self.access_enabled = bool(raw.get("access_enabled", False))
         self.usage_day = str(raw.get("usage_day") or "")
         self.usage_count = int(raw.get("usage_count", 0))
+        self.user_system_prompts: Dict[int, str] = {
+            int(uid): str(prompt) for uid, prompt in raw.get("user_system_prompts", {}).items() if prompt
+        }
+        self.system_user_ids: Set[int] = {int(uid) for uid in raw.get("system_user_ids", [])}
 
     def dump(self) -> Any:
         return {
@@ -87,11 +95,29 @@ class AskConfigStore(JsonStore):
             "access_enabled": self.access_enabled,
             "usage_day": self.usage_day,
             "usage_count": self.usage_count,
+            "user_system_prompts": {str(uid): self.user_system_prompts[uid] for uid in sorted(self.user_system_prompts)},
+            "system_user_ids": sorted(self.system_user_ids),
         }
 
     def can_use(self, user_id: int) -> bool:
         """The owner always may; everyone else only while access is enabled and they are on the allow list."""
         return user_id == OWNER_USER_ID or (self.access_enabled and user_id in self.allowed_user_ids)
+
+    def can_set_system_prompt(self, user_id: int) -> bool:
+        """The owner always may; an allowed user only with the system-prompt permission (and while access is on)."""
+        return user_id == OWNER_USER_ID or (self.can_use(user_id) and user_id in self.system_user_ids)
+
+    def effective_system_prompt(self, user_id: int) -> Tuple[str, str]:
+        """The saved /ask system prompt for this user and where it comes from: 'own', 'owner' or 'default' ('' prompt).
+
+        `system_prompt` applies to the owner only. Anyone else gets their own prompt while they may set one right now
+        (stored prompts of users without the permission stay on disk but are not applied), else the built-in default.
+        """
+        if user_id == OWNER_USER_ID:
+            return (self.system_prompt, "owner") if self.system_prompt else ("", "default")
+        if self.can_set_system_prompt(user_id) and self.user_system_prompts.get(user_id):
+            return self.user_system_prompts[user_id], "own"
+        return "", "default"
 
     def use_daily_quota(self, limit: int) -> bool:
         """Count one /ask call against today's (UTC) limit. 0 = unlimited. False if the limit is reached."""
@@ -109,6 +135,15 @@ class AskConfigStore(JsonStore):
         self.system_prompt = prompt.strip()
         self.save()
 
+    def set_user_system_prompt(self, user_id: int, prompt: str) -> None:
+        """Store one user's own prompt, trimmed ('' clears it, so the built-in default applies again)."""
+        prompt = prompt.strip()
+        if prompt:
+            self.user_system_prompts[user_id] = prompt
+        else:
+            self.user_system_prompts.pop(user_id, None)
+        self.save()
+
     def set_access_enabled(self, enabled: bool) -> None:
         """Switch the allow list on or off."""
         self.access_enabled = enabled
@@ -122,10 +157,32 @@ class AskConfigStore(JsonStore):
         self.save()
         return True
 
-    def disallow(self, user_id: int) -> bool:
-        """False if the user wasn't on the list."""
-        if user_id not in self.allowed_user_ids:
+    def grant_system(self, user_id: int) -> bool:
+        """Let an allowed user set their own prompt. False if they already could."""
+        if user_id in self.system_user_ids:
             return False
-        self.allowed_user_ids.discard(user_id)
+        self.system_user_ids.add(user_id)
         self.save()
         return True
+
+    def revoke_system(self, user_id: int) -> bool:
+        """Take the permission away and delete the user's prompt. False if they had neither."""
+        had_permission = user_id in self.system_user_ids
+        had_prompt = user_id in self.user_system_prompts
+        if not (had_permission or had_prompt):
+            return False
+        self.system_user_ids.discard(user_id)
+        self.user_system_prompts.pop(user_id, None)
+        self.save()
+        return True
+
+    def disallow(self, user_id: int) -> bool:
+        """Remove the user from the list, together with their permission and prompt. False if they weren't on it."""
+        was_listed = user_id in self.allowed_user_ids
+        changed = was_listed or user_id in self.system_user_ids or user_id in self.user_system_prompts
+        self.allowed_user_ids.discard(user_id)
+        self.system_user_ids.discard(user_id)
+        self.user_system_prompts.pop(user_id, None)
+        if changed:
+            self.save()
+        return was_listed

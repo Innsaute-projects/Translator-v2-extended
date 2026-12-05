@@ -1,0 +1,8 @@
+# base 5a51a4d, 142 areas probed
+CHANGED translatebot/commands/ask.py:register[ask]  diff: tasks/scope/task-16/translatebot_commands_ask.py_register_ask_.diff
+CHANGED translatebot/commands:/ask  diff: tasks/scope/task-16/translatebot_commands__ask.diff
+CHANGED translatebot/commands:/askallow  diff: tasks/scope/task-16/translatebot_commands__askallow.diff
+CHANGED translatebot/commands:/asksystem  diff: tasks/scope/task-16/translatebot_commands__asksystem.diff
+CHANGED translatebot/stores/AskConfigStore  diff: tasks/scope/task-16/translatebot_stores_AskConfigStore.diff
+CHANGED translatebot/stores/usage.py:*[pin-st]  diff: tasks/scope/task-16/translatebot_stores_usage.py___pin-st_.diff
+CHANGED 6 areas

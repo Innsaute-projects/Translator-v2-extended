@@ -1,0 +1,4 @@
+command	*	ask	2026-12-05  /ask system_override limited to the owner and users with the system-prompt permission (option a) (user)
+command	*	asksystem	2026-12-05  /ask system prompt becomes per-user: each user keeps their own, the owner's is the default; users with the askallow system permission may set theirs (user)
+command	*	askallow	2026-12-05  /ask system prompt becomes per-user: each user keeps their own, the owner's is the default; users with the askallow system permission may set theirs (user)
+store	*	ask_config.json	2026-12-05  /ask system prompt becomes per-user: each user keeps their own, the owner's is the default; users with the askallow system permission may set theirs (user)
