@@ -7,6 +7,7 @@ import discord
 from translatebot.config import CHARS_PER_TOKEN, cfg, logger
 
 
+# Older versions posted failures as embeds starting with these; they are not translations, so they never become context.
 _LEGACY_FAILURE_PREFIXES = ("[translation ", "[empty translation]")
 
 
@@ -40,6 +41,7 @@ def _trim_oldest(messages: List[discord.Message], budget_chars: int, with_embeds
 
 
 def format_context(messages: Sequence[discord.Message], with_embeds: bool = True) -> str:
+    """One "name: text" line per message, newlines flattened and each text cut to 500 characters."""
     lines = []
     for msg in messages:
         text = (_context_text(msg, with_embeds) or "…").replace("\n", " ")[:500]
@@ -47,30 +49,43 @@ def format_context(messages: Sequence[discord.Message], with_embeds: bool = True
     return "\n".join(lines)
 
 
-async def gather_context(message: discord.Message) -> List[discord.Message]:
-    """The reply chain above `message`, or the messages just before it if it isn't a reply."""
+def _referenced_channel(message: discord.Message, reference: discord.MessageReference) -> Any:
+    """Where a reply's target lives: this channel, or None if it points somewhere the bot can't read."""
+    if not reference.channel_id or reference.channel_id == message.channel.id:
+        return message.channel
+    channel = message.guild.get_channel_or_thread(reference.channel_id) if message.guild else None
+    return channel if isinstance(channel, discord.abc.Messageable) else None
+
+
+async def _reply_chain(message: discord.Message) -> List[discord.Message]:
+    """The messages `message` replies to, nearest first. Stops at the first one that can't be fetched."""
     chain: List[discord.Message] = []
     reference = message.reference
     while reference and reference.message_id and len(chain) < cfg.MAX_CONTEXT_MESSAGES:
-        channel: Any = message.channel
-        if reference.channel_id and reference.channel_id != message.channel.id:
-            channel = message.guild.get_channel_or_thread(reference.channel_id) if message.guild else None
-            if not isinstance(channel, discord.abc.Messageable):
-                break
+        channel = _referenced_channel(message, reference)
+        if channel is None:
+            break
         try:
             referenced = await channel.fetch_message(reference.message_id)
         except discord.HTTPException:
             break
         chain.append(referenced)
         reference = referenced.reference
+    return chain
 
-    if chain:
-        context = chain[::-1]
-    else:
-        try:
-            context = [m async for m in message.channel.history(limit=cfg.MAX_CONTEXT_MESSAGES, before=message)][::-1]
-        except discord.HTTPException:
-            context = []
+
+async def _preceding_messages(message: discord.Message) -> List[discord.Message]:
+    """The messages just before `message` in its channel, oldest first ([] if Discord refuses)."""
+    try:
+        return [m async for m in message.channel.history(limit=cfg.MAX_CONTEXT_MESSAGES, before=message)][::-1]
+    except discord.HTTPException:
+        return []
+
+
+async def gather_context(message: discord.Message) -> List[discord.Message]:
+    """The reply chain above `message`, or the messages just before it if it isn't a reply."""
+    chain = await _reply_chain(message)
+    context = chain[::-1] if chain else await _preceding_messages(message)
     return _trim_oldest(context, max(200, cfg.MAX_CONTEXT_TOKENS * CHARS_PER_TOKEN))
 
 

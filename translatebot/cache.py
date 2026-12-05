@@ -11,6 +11,8 @@ from translatebot.config import CACHE_MAX_CHARS, CACHE_MAX_ENTRIES
 
 @dataclass
 class TranslationResult:
+    """What the model returned for one text: the translation, its source language, an optional note and, when the
+    user asked a question about the text, the answer."""
     translation: str
     source_language: str = "unknown"
     note: str = ""
@@ -43,15 +45,17 @@ class TranslationCache:
         self.total_chars -= self._size(self._entries.pop(key))
 
     def get(self, message: discord.Message, language: str, revision: int) -> Optional[TranslationResult]:
+        """The cached result, or None. An entry made under another config `revision` or from other text is dropped."""
         key = (message.id, language)
         entry = self._entries.get(key)
         if entry is None:
             return None
-        if entry[1] != revision or entry[2] != message.content:
+        result, entry_revision, source_text = entry
+        if entry_revision != revision or source_text != message.content:
             self._pop(key)
             return None
         self._entries.move_to_end(key)
-        return entry[0]
+        return result
 
     def put(self, message_id: int, text: str, language: str, result: TranslationResult, revision: int) -> None:
         """Cache `result` as the translation of `text`, the exact text that was sent for translation."""
@@ -64,6 +68,7 @@ class TranslationCache:
             self._pop(next(iter(self._entries)))
 
     def invalidate(self, message_id: int) -> None:
+        """Forget every language of one message (it was edited or deleted)."""
         for key in [key for key in self._entries if key[0] == message_id]:
             self._pop(key)
 
@@ -76,6 +81,7 @@ class BoundedDict(OrderedDict):
         self.limit = limit
 
     def remember(self, key: Any, value: Any = True) -> None:
+        """Set `key` as the newest entry and drop the oldest beyond the limit (plain item assignment doesn't)."""
         self[key] = value
         self.move_to_end(key)
         while len(self) > self.limit:
