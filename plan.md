@@ -462,7 +462,7 @@ Does:
   The owner sets `system_prompt`; others set their own. Empty shows the caller's effective prompt and where it comes
   from; 'reset' clears the caller's own. No `default_permissions(administrator)`, so allowed users can see it;
   description "Set your own /ask system prompt (owner, or users allowed to)."
-- `system_override` on `/ask`: see decisions.md (pending the user's answer at launch).
+- `system_override` on `/ask`: only the owner and users with the prompt permission may use it; others get an ephemeral ❌ (decisions.md 28).
 Shared:      with task 15, the command snapshot (rows only in its own tsv). The store-shape snapshot for AskConfigStore
              changes: one approval row citing decisions.md 25.
 Does NOT:    touch any other command or store.
