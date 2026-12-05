@@ -92,3 +92,6 @@
 2026-12-05 12:16:28	16	done	verify NO CONCERNS (round 3, 38ba43a): decisions.md 31 applied; plan.md on restructure already carries line 31
 2026-12-05 12:17:07	15	verify	CONCERNS 2
 2026-12-05 12:18:03	15	note	review fix 1 committed; fix 2 (blank /translate message|text reply texts) waits on the user's confirmation
+2026-12-05 12:19:40	15	built	review fixes 1+2 committed; check PASS (707); check-scope 16 areas all owned
+2026-12-05 12:19:59	15	verify	NO CONCERNS
+2026-12-05 12:20:13	15	done	verify NO CONCERNS (round 2, c883d87)

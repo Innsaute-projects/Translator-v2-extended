@@ -1,0 +1,5 @@
+NO CONCERNS
+Reviewed 9aec27a..38ba43a (round 3; earlier reviews 5a51a4d..3304f7a, 3304f7a..9aec27a)
+Earlier concerns 1-4 stay resolved: 38ba43a touches only effective_system_prompt, _SOURCES, docstrings and tests. The askallow, disallow and probe fixes are unchanged.
+Looked beyond its own case: the new effective_system_prompt (decisions.md 31). Its only reader is ask.py: /ask, the non-owner /asksystem view and the owner view. "owner" is now returned only for the owner, and the owner view never indexes the trimmed _SOURCES, so there is no missing key. The pin tests in tests/pin/CM/test_ask.py exercise the owner's saved prompt only as the owner, so none pinned the old "allowed user inherits the owner's prompt" behaviour. Nothing outside ask.py reads system_prompt. The command and store snapshots are unchanged by this commit.
+Note, not a concern: the approval rows still cite line 25 only, and plan.md's task 16 "Does" still lists the owner's prompt in every user's precedence. Line 31 exists only in the main checkout's decisions.md, as the report says.

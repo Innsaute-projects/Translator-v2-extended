@@ -1,0 +1,3 @@
+NO CONCERNS
+Reviewed 5a51a4d..c883d87
+Earlier concern 1 (probes_pin_cm broad KeyError) resolved in 3c2a143: "no such command" now comes from the registered tree via _registered (a baseline plain /translate is not a Group, so its subcommands read as absent), and other KeyErrors propagate. Earlier concern 2 (blank /translate message|text reply) resolved in c883d87 with the decisions.md 32 texts, at the same point in the flow. Looked beyond its own case: _run_translate has no other callers, the None vs "" sentinel feeds only the blank check, and `text = text or ""` covers the length check and the `if link:` branch; the test change cites decisions.md 32.
