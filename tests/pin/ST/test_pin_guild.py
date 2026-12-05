@@ -251,8 +251,17 @@ def test_notme_set_locked(data_dir):
     assert store.set_locked(111, 201, False) is True
     assert store.set_locked(111, 201, False) is False
     assert store.set_locked(999, 5, False) is False
-    assert store.locked[999] == set()  # the miss still creates an empty entry
+    assert 999 not in store.locked  # CL-ST-5 (decisions.md:20): a no-op unlock creates no entry
     assert saved(data_dir, "notme.json")["locked_users"]["111"] == [202]
+
+
+def test_notme_noop_unlock_leaves_no_empty_entry_in_the_file(data_dir):  # CL-ST-5 (decisions.md:20)
+    store = NotMeStore()
+    assert store.set_locked(999, 5, False) is False
+    store.toggle(111, 205)  # any save writes the whole file
+    assert saved(data_dir, "notme.json")["locked_users"] == {"111": [202]}
+    store.set_locked(111, 202, False)  # a real unlock keeps its (now empty) entry
+    assert saved(data_dir, "notme.json")["locked_users"] == {"111": []}
 
 
 def test_notme_set_locked_unknown_guild_does_not_create_opt_out_entry(data_dir):

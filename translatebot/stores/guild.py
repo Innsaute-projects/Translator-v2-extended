@@ -197,14 +197,13 @@ class NotMeStore(JsonStore):
 
     def set_locked(self, guild_id: int, user_id: int, locked: bool) -> bool:
         """Lock a user into auto-translation (clearing their opt-out) or unlock them. Returns True if anything changed."""
-        users = self.locked.setdefault(guild_id, set())
-        if locked == (user_id in users):
+        if locked == (user_id in self.locked.get(guild_id, set())):
             return False
         if locked:
-            users.add(user_id)
+            self.locked.setdefault(guild_id, set()).add(user_id)
             self.opted_out.get(guild_id, set()).discard(user_id)
         else:
-            users.discard(user_id)
+            self.locked[guild_id].discard(user_id)
         self.save()
         return True
 
