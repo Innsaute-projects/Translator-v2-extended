@@ -7,12 +7,25 @@ from typing import Any, Awaitable, Callable, Collection, Dict, List, Optional, S
 
 import aiohttp
 
-from translatebot.config import logger, CHARS_PER_TOKEN, MAX_INPUT_CHARS, cfg
+from translatebot.config import (
+    logger, CHARS_PER_TOKEN, MAX_INPUT_CHARS, cfg, ERROR_COOLDOWN, RATE_LIMIT_COOLDOWN, MAX_RATE_LIMIT_COOLDOWN,
+    MAX_COOLDOWN_WAIT, API_TIMEOUT_SECONDS, TRANSLATION_TEMPERATURE, ASK_TEMPERATURE, MIN_ASK_HISTORY_CHARS,
+)
 from translatebot.text import _truncate
 from translatebot.prompts import BATCH_PROMPT, SINGLE_PROMPT, render_prompt
 from translatebot.cache import TranslationResult
-from translatebot.api.parsing import ERROR_COOLDOWN, RATE_LIMIT_COOLDOWN, MAX_RATE_LIMIT_COOLDOWN, MAX_COOLDOWN_WAIT, TranslationItem, _prompt_budget, fit_to_budget, APIError, _retry_after, _extract_json, _result_from_entry, _is_whole_skip, _parse_batch, _log_request_failure
+from translatebot.api.parsing import TranslationItem, _prompt_budget, fit_to_budget, APIError, _retry_after, _extract_json, _result_from_entry, _is_whole_skip, _parse_batch
 from translatebot.api.keys import ApiKey, ApiKeyStore
+
+
+def _log_request_failure(exc: Exception) -> None:
+    """Log why a request failed on every key (timeouts and API errors briefly, anything else with a traceback)."""
+    if isinstance(exc, asyncio.TimeoutError):
+        logger.error("API request timed out on every available key")
+    elif isinstance(exc, APIError):
+        logger.error("API request failed on every available key: %s", exc)
+    else:
+        logger.exception("API request failed: %s", exc)
 
 
 class TranslationAPIClient:
@@ -118,7 +131,7 @@ class TranslationAPIClient:
     @staticmethod
     async def _post(key: ApiKey, payload: Dict[str, Any], headers: Dict[str, str]) -> Any:
         """POST to the key's endpoint and return the decoded JSON body; any status but 200 raises APIError."""
-        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=90)) as session:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=API_TIMEOUT_SECONDS)) as session:
             async with session.post(key.url, json=payload, headers=headers) as response:
                 if response.status != 200:
                     logger.warning("API key %s got HTTP %s: %s", key.name, response.status, (await response.text())[:300])
@@ -166,11 +179,11 @@ class TranslationAPIClient:
     async def _complete_translation(
         self, system_prompt: str, user_payload: Dict[str, Any], key: Optional[ApiKey] = None,
     ) -> str:
-        """A translation call: the system prompt, then the payload as JSON in the user message, at temperature 0.2."""
+        """A translation call: the system prompt, then the payload as JSON in the user message, at TRANSLATION_TEMPERATURE."""
         return await self.complete([
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": json.dumps(user_payload, ensure_ascii=False)},
-        ], temperature=0.2, key=key)
+        ], temperature=TRANSLATION_TEMPERATURE, key=key)
 
     async def translate_batch(
         self, items: List[TranslationItem], target_language: str, glossary_terms: Optional[List[str]],
@@ -216,12 +229,12 @@ class TranslationAPIClient:
     async def chat(self, prompt: str, system_prompt: str, history: List[Dict[str, str]]) -> str:
         """Plain-text chat completion for /ask, keeping as much recent history as fits."""
         prompt = _truncate(prompt, MAX_INPUT_CHARS)
-        budget = max(500, cfg.MAX_CONTEXT_TOKENS * CHARS_PER_TOKEN - len(system_prompt) - len(prompt))
+        budget = max(MIN_ASK_HISTORY_CHARS, cfg.MAX_CONTEXT_TOKENS * CHARS_PER_TOKEN - len(system_prompt) - len(prompt))
         kept = self._recent_turns(history, budget)
         try:
             content = await self.complete(
                 [{"role": "system", "content": system_prompt}, *kept, {"role": "user", "content": prompt}],
-                temperature=0.7,
+                temperature=ASK_TEMPERATURE,
             )
         except asyncio.TimeoutError:
             logger.error("Ask API request timed out")

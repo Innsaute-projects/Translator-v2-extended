@@ -7,10 +7,9 @@ import discord
 from discord import app_commands
 
 from translatebot.api.keys import ApiKey, normalize_endpoint
-from translatebot.api.parsing import DEFAULT_KEY_INTERVAL
 from translatebot.bot.core import TranslateBot
 from translatebot.commands.helpers import _require_owner
-from translatebot.config import cfg
+from translatebot.config import DEFAULT_KEY_INTERVAL, cfg
 
 
 def register(bot: TranslateBot) -> None:

@@ -6,7 +6,7 @@ from typing import Dict, List, Optional, Tuple
 import discord
 from discord import app_commands
 
-from translatebot.api.parsing import ITEM_OVERHEAD_CHARS, TranslationItem, batch_budget
+from translatebot.api.parsing import TranslationItem, batch_budget
 from translatebot.bot.batching import PendingMessage
 from translatebot.bot.core import TranslateBot
 from translatebot.bot.embeds import _followup, translation_embed
@@ -14,6 +14,7 @@ from translatebot.cache import TranslationResult
 from translatebot.commands.helpers import _fetch_linked_message, _guild_id, _readable_channel, _require_activated
 from translatebot.config import (
     CHARS_PER_TOKEN,
+    ITEM_OVERHEAD_CHARS,
     MAX_INPUT_CHARS,
     RANGE_MAX_MESSAGES,
     RANGE_QUEUE_MAX,

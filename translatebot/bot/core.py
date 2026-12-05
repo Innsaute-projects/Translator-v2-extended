@@ -11,7 +11,9 @@ from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 import discord
 from discord.ext import commands
 
-from translatebot.config import logger, IGNORED_USER_IDS, MAX_TRACKED_MESSAGES, STATS_SAVE_INTERVAL, cfg
+from translatebot.config import (
+    logger, IGNORED_USER_IDS, MAX_TRACKED_MESSAGES, STATS_SAVE_INTERVAL, DEFAULT_MODEL, POST_FAILURE_ALERT_INTERVAL, cfg,
+)
 from translatebot.text import detect_foreign_language, _channel_is_watched, _emoji_key, _truncate
 from translatebot.cache import TranslationResult, TranslationCache, BoundedDict
 from translatebot.stores.guild import GuildAuthStore, AutoTranslateStore, MuteStore, GlossaryStore, NotMeStore
@@ -22,10 +24,6 @@ from translatebot.api.keys import ApiKey, normalize_endpoint, ApiKeyStore
 from translatebot.api.client import TranslationAPIClient
 from translatebot.bot.batching import PendingMessage, TranslationBatch, QueuedItem
 from translatebot.bot.embeds import translation_embed, _followup
-
-# A failing post path (missing dedicated channel, no permission to send) alerts the log channel at most once per
-# channel in this many seconds; every failure is still logged. (CL-BT-5; moves to config.py with CL-BT-9.)
-POST_FAILURE_ALERT_INTERVAL = 600.0
 
 
 class TranslateBot(commands.Bot):
@@ -84,7 +82,7 @@ class TranslateBot(commands.Bot):
         if not self.keys.path.exists() and url:
             self.keys.add(ApiKey(
                 "key1", normalize_endpoint(url), (os.getenv("TRANSLATION_API_KEY") or "").strip(),
-                (os.getenv("TRANSLATION_MODEL") or "glm-5.2:free").strip(),
+                (os.getenv("TRANSLATION_MODEL") or DEFAULT_MODEL).strip(),
             ))
             logger.info("Imported the API key from .env as key1.")
         if not self.keys.keys:

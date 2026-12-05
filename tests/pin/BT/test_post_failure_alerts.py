@@ -2,7 +2,7 @@
 import logging
 
 from fakes import forbidden
-from translatebot.bot.core import POST_FAILURE_ALERT_INTERVAL
+from translatebot.config import POST_FAILURE_ALERT_INTERVAL
 from translatebot.config import cfg
 
 GERMAN = "Guten Morgen, wie geht es euch allen heute? Ich hoffe, ihr habt gut geschlafen."

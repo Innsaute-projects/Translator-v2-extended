@@ -7,9 +7,10 @@ import logging
 
 import pytest
 
-from translatebot.api import parsing
+from translatebot import config
+from translatebot.api.client import _log_request_failure
 from translatebot.api.parsing import (
-    APIError, TranslationItem, _extract_entries, _extract_json, _is_skip, _is_whole_skip, _log_request_failure,
+    APIError, TranslationItem, _extract_entries, _extract_json, _is_skip, _is_whole_skip,
     _parse_batch, _prompt_budget, _result_from_entry, _retry_after, batch_budget, fit_to_budget,
 )
 from translatebot.cache import TranslationResult
@@ -341,6 +342,13 @@ def test_log_request_failure(caplog):
 
 
 def test_cooldown_constants():
-    assert parsing.ITEM_OVERHEAD_CHARS == 40 and parsing.DEFAULT_KEY_INTERVAL == 5.0
-    assert (parsing.ERROR_COOLDOWN, parsing.RATE_LIMIT_COOLDOWN) == (30.0, 60.0)
-    assert (parsing.MAX_RATE_LIMIT_COOLDOWN, parsing.MAX_COOLDOWN_WAIT) == (600.0, 30.0)
+    assert config.ITEM_OVERHEAD_CHARS == 40 and config.DEFAULT_KEY_INTERVAL == 5.0
+    assert (config.ERROR_COOLDOWN, config.RATE_LIMIT_COOLDOWN) == (30.0, 60.0)
+    assert (config.MAX_RATE_LIMIT_COOLDOWN, config.MAX_COOLDOWN_WAIT) == (600.0, 30.0)
+
+
+def test_api_client_constants():
+    """CL-TX-2/CL-BT-9 (decisions.md 20): the literals now named in config keep their values."""
+    assert (config.API_TIMEOUT_SECONDS, config.TRANSLATION_TEMPERATURE, config.ASK_TEMPERATURE) == (90, 0.2, 0.7)
+    assert (config.MIN_ASK_HISTORY_CHARS, config.DEFAULT_MODEL) == (500, "glm-5.2:free")
+    assert config.POST_FAILURE_ALERT_INTERVAL == 600.0

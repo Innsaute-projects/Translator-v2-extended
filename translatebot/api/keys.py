@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Any, List, Optional
 
 from translatebot.stores.base import JsonStore
-from translatebot.api.parsing import DEFAULT_KEY_INTERVAL
+from translatebot.config import DEFAULT_KEY_INTERVAL
 
 
 # Only these are saved; the rest of ApiKey (busy, cooldown, strikes, ...) is runtime state that starts fresh at launch.

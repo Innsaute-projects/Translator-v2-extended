@@ -7,7 +7,8 @@ import pytest
 
 from translatebot.api.client import TranslationAPIClient
 from translatebot.api.keys import ApiKey, ApiKeyStore
-from translatebot.api.parsing import APIError, MAX_COOLDOWN_WAIT, TranslationItem
+from translatebot.api.parsing import APIError, TranslationItem
+from translatebot.config import MAX_COOLDOWN_WAIT
 from translatebot.config import cfg
 
 

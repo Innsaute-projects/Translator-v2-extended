@@ -1,24 +1,13 @@
 """API response parsing: translation items, output budgets, APIError and batch-response parsing."""
 
-import asyncio
 import json
 from dataclasses import dataclass
 from typing import Any, List, Optional, Sequence, Tuple
 
-from translatebot.config import logger, CHARS_PER_TOKEN, MAX_LANGUAGE_LABEL, same_language, cfg
+from translatebot.config import logger, CHARS_PER_TOKEN, ITEM_OVERHEAD_CHARS, MAX_LANGUAGE_LABEL, same_language, cfg
 from translatebot.text import _truncate
 from translatebot.prompts import SKIP_SENTINEL, BATCH_PROMPT, render_prompt
 from translatebot.cache import TranslationResult
-
-
-# Characters each item adds to a request beyond its text and context (JSON keys, id, punctuation).
-ITEM_OVERHEAD_CHARS = 40
-# Used by api.keys and /apikey add (minimum seconds between calls on one key) and api.client (key cooldowns, seconds).
-DEFAULT_KEY_INTERVAL = 5.0
-ERROR_COOLDOWN = 30.0
-RATE_LIMIT_COOLDOWN = 60.0
-MAX_RATE_LIMIT_COOLDOWN = 600.0
-MAX_COOLDOWN_WAIT = 30.0
 
 
 @dataclass
@@ -180,12 +169,3 @@ def _parse_batch(content: str, items: Sequence[TranslationItem], target_language
             results.append(_result_from_entry(entry, item.text, target_language))
     return results
 
-
-def _log_request_failure(exc: Exception) -> None:
-    """Log why a request failed on every key (timeouts and API errors briefly, anything else with a traceback)."""
-    if isinstance(exc, asyncio.TimeoutError):
-        logger.error("API request timed out on every available key")
-    elif isinstance(exc, APIError):
-        logger.error("API request failed on every available key: %s", exc)
-    else:
-        logger.exception("API request failed: %s", exc)

@@ -62,6 +62,23 @@ RANGE_MAX_MESSAGES = 50
 ASK_HISTORY_MAX_TURNS = 12
 ASK_MAX_CHANNEL_HISTORY = 50
 STATS_SAVE_INTERVAL = 60
+# Characters each item adds to a request beyond its text and context (JSON keys, id, punctuation).
+ITEM_OVERHEAD_CHARS = 40
+# API keys: minimum seconds between calls on one key (default for /apikey add), and the cooldowns (seconds) after a failure.
+DEFAULT_KEY_INTERVAL = 5.0
+ERROR_COOLDOWN = 30.0
+RATE_LIMIT_COOLDOWN = 60.0
+MAX_RATE_LIMIT_COOLDOWN = 600.0
+MAX_COOLDOWN_WAIT = 30.0
+# Translation API client: request timeout, sampling temperatures, and the smallest /ask history budget (characters).
+API_TIMEOUT_SECONDS = 90
+TRANSLATION_TEMPERATURE = 0.2
+ASK_TEMPERATURE = 0.7
+MIN_ASK_HISTORY_CHARS = 500
+# Model for the key imported from .env on the first run when TRANSLATION_MODEL is not set.
+DEFAULT_MODEL = "glm-5.2:free"
+# A channel translations can't be posted to alerts the log channel at most once per this many seconds.
+POST_FAILURE_ALERT_INTERVAL = 600.0
 
 # ---------------------------------------------------------------------------
 # Editable settings: one table drives startup loading, validation and /config

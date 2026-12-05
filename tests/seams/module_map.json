@@ -42,7 +42,19 @@
   "cfg",
   "config_problems",
   "load_config",
-  "display_setting"
+  "display_setting",
+  "ITEM_OVERHEAD_CHARS",
+  "DEFAULT_KEY_INTERVAL",
+  "ERROR_COOLDOWN",
+  "RATE_LIMIT_COOLDOWN",
+  "MAX_RATE_LIMIT_COOLDOWN",
+  "MAX_COOLDOWN_WAIT",
+  "API_TIMEOUT_SECONDS",
+  "TRANSLATION_TEMPERATURE",
+  "ASK_TEMPERATURE",
+  "MIN_ASK_HISTORY_CHARS",
+  "DEFAULT_MODEL",
+  "POST_FAILURE_ALERT_INTERVAL"
  ],
  "translatebot.text": [
   "_URL_RE",
@@ -109,12 +121,6 @@
   "gather_channel_history"
  ],
  "translatebot.api.parsing": [
-  "ITEM_OVERHEAD_CHARS",
-  "DEFAULT_KEY_INTERVAL",
-  "ERROR_COOLDOWN",
-  "RATE_LIMIT_COOLDOWN",
-  "MAX_RATE_LIMIT_COOLDOWN",
-  "MAX_COOLDOWN_WAIT",
   "TranslationItem",
   "_prompt_budget",
   "batch_budget",
@@ -127,7 +133,6 @@
   "_result_from_entry",
   "_is_whole_skip",
   "_parse_batch",
-  "_log_request_failure",
   "_entries_by_id"
  ],
  "translatebot.api.keys": [
@@ -137,7 +142,8 @@
   "ApiKeyStore"
  ],
  "translatebot.api.client": [
-  "TranslationAPIClient"
+  "TranslationAPIClient",
+  "_log_request_failure"
  ],
  "translatebot.bot.batching": [
   "PendingMessage",
@@ -149,8 +155,7 @@
   "_followup"
  ],
  "translatebot.bot.core": [
-  "TranslateBot",
-  "POST_FAILURE_ALERT_INTERVAL"
+  "TranslateBot"
  ],
  "translatebot.commands.helpers": [
   "is_owner",
