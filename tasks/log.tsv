@@ -128,3 +128,4 @@
 2026-12-05 15:30:17	10	built	TX hunt: 20 findings (18 with xfail tests), check PASS, scope UNCHANGED; see tasks/task-10.report.md
 2026-12-05 15:30:21	12	done	hunt: only tests/hunt/BT, probes, findings changed; 20 findings; no verifier (no production code)
 2026-12-05 15:30:33	10	done	hunt: only tests/hunt/TX, probes, findings changed; 20 findings; no verifier (no production code)
+2026-12-05 15:31:24	orch	note	batch 3 merged at 13ac497: check 793 PASS (88 xfail findings), seams PASS, scope UNCHANGED; triage in tasks/triage.md; stopped for user
