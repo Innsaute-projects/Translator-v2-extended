@@ -55,29 +55,32 @@ def test_the_new_keys_round_trip(data_dir):
     assert store.dump()["system_user_ids"] == [201]
 
 
-# --- effective prompt: override > own > owner's > default -------------------------------------------------------------
+# --- effective prompt (decisions.md 31): owner: override > own saved > default; others: override > own > default -----
 
 async def test_each_precedence_step(flow_bot, fake_discord, fake_model):
     await grant(fake_discord)
     assert await ask_system(fake_discord, fake_model, ANA) == DEFAULT  # nothing saved: the built-in default
 
-    await run(fake_discord, "asksystem", OWNER, prompt="Owner default.")
-    assert await ask_system(fake_discord, fake_model, ANA) == "Owner default."  # the owner's prompt is the default
+    await run(fake_discord, "asksystem", OWNER, prompt="Owner's own.")
+    assert await ask_system(fake_discord, fake_model, ANA) == DEFAULT  # the owner's prompt is the owner's only
+    assert await ask_system(fake_discord, fake_model, OWNER) == "Owner's own."
 
     await run(fake_discord, "asksystem", ANA, prompt="Ana's own.")
-    assert await ask_system(fake_discord, fake_model, ANA) == "Ana's own."  # her own beats the owner's
-    assert await ask_system(fake_discord, fake_model, OWNER) == "Owner default."  # the owner is not affected
+    assert await ask_system(fake_discord, fake_model, ANA) == "Ana's own."
+    assert await ask_system(fake_discord, fake_model, OWNER) == "Owner's own."  # the owner is not affected
 
     assert await ask_system(fake_discord, fake_model, ANA, system_override="One-off.") == "One-off."  # override beats all
 
 
-async def test_other_users_keep_the_owner_default_when_one_user_sets_their_own(flow_bot, fake_discord, fake_model):
-    await grant(fake_discord)
+async def test_the_owners_prompt_never_reaches_other_users(flow_bot, fake_discord, fake_model):
+    await grant(fake_discord)  # Ana: allowed with the permission, but no prompt of her own
     await run(fake_discord, "askallow", OWNER, user=fake_discord.users[203])  # allowed, no permission
+    await run(fake_discord, "asksystem", OWNER, prompt="Owner's own.")
+    assert await ask_system(fake_discord, fake_model, ANA) == DEFAULT
+    assert await ask_system(fake_discord, fake_model, 203) == DEFAULT
     await run(fake_discord, "asksystem", ANA, prompt="Ana's own.")
     assert await ask_system(fake_discord, fake_model, 203) == DEFAULT
-    await run(fake_discord, "asksystem", OWNER, prompt="Owner default.")
-    assert await ask_system(fake_discord, fake_model, 203) == "Owner default."
+    assert await ask_system(fake_discord, fake_model, OWNER) == "Owner's own."
 
 
 # --- /askallow system / remove ----------------------------------------------------------------------------------------
@@ -174,8 +177,9 @@ async def test_a_permitted_user_sets_views_and_resets_their_own_prompt(flow_bot,
         "Your current `/ask` system prompt (the built-in default):\n```(default)\n" + DEFAULT_ASK_SYSTEM_PROMPT + "```")
 
     await run(fake_discord, "asksystem", OWNER, prompt="Owner default.")
-    view = await run(fake_discord, "asksystem", ANA)
-    assert view.last.content == "Your current `/ask` system prompt (the owner's default prompt):\n```Owner default.```"
+    view = await run(fake_discord, "asksystem", ANA)  # the owner's prompt is not hers
+    assert view.last.content == (
+        "Your current `/ask` system prompt (the built-in default):\n```(default)\n" + DEFAULT_ASK_SYSTEM_PROMPT + "```")
 
     interaction = await run(fake_discord, "asksystem", ANA, prompt="  Be a pirate.  ")
     assert (interaction.last.content, interaction.last.ephemeral) == ("✅ Your `/ask` system prompt updated.", True)
@@ -241,21 +245,21 @@ def test_a_prompt_applies_only_to_a_user_who_may_set_prompts_now(data_dir):
     (data_dir / "ask_config.json").write_text(json.dumps(STALE_FILE), encoding="utf-8")
     store = AskConfigStore()
     assert store.effective_system_prompt(201) == ("Ana's own.", "own")
-    assert store.effective_system_prompt(203) == ("Owner default.", "owner")  # allowed, but no permission
-    assert store.effective_system_prompt(206) == ("Owner default.", "owner")  # not even allowed
+    assert store.effective_system_prompt(203) == ("", "default")  # allowed, but no permission
+    assert store.effective_system_prompt(206) == ("", "default")  # not even allowed
     assert store.effective_system_prompt(OWNER) == ("Owner default.", "owner")  # an owner entry is ignored
     assert store.user_system_prompts[203] == "No permission."  # stays in the store ...
     assert json.loads(json.dumps(store.dump()))["user_system_prompts"]["203"] == "No permission."  # ... and on disk
 
     store.access_enabled = False
-    assert store.effective_system_prompt(201) == ("Owner default.", "owner")  # access off: not applied
+    assert store.effective_system_prompt(201) == ("", "default")  # access off: not applied
     assert store.user_system_prompts[201] == "Ana's own."
 
 
 async def test_ask_ignores_stored_prompts_of_users_without_the_permission(flow_bot, fake_discord, fake_model):
     flow_bot.ask_config.load(STALE_FILE)
     assert await ask_system(fake_discord, fake_model, ANA) == "Ana's own."
-    assert await ask_system(fake_discord, fake_model, 203) == "Owner default."
+    assert await ask_system(fake_discord, fake_model, 203) == DEFAULT
     assert await ask_system(fake_discord, fake_model, OWNER) == "Owner default."
 
     await run(fake_discord, "askaccess", OWNER, enabled=False)

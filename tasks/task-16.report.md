@@ -1,8 +1,8 @@
 # Task 16 report: per-user /ask system prompts
 
-Approach: the store holds the new data and the precedence rule; `ask.py` only asks it. `AskConfigStore` gains
+Approach (updated for decisions.md 31: the owner's prompt applies to the owner only): the store holds the new data and the precedence rule; `ask.py` only asks it. `AskConfigStore` gains
 `user_system_prompts` and `system_user_ids` (old files load unchanged; `dump` always writes both keys), with
-`can_set_system_prompt`, `effective_system_prompt` (own > owner's > default), `set_user_system_prompt`,
+`can_set_system_prompt`, `effective_system_prompt` (owner: saved > default; others: own, while permitted > default), `set_user_system_prompt`,
 `grant_system`, `revoke_system`; `disallow` now also drops the user's permission and prompt.
 
 Built
@@ -42,3 +42,13 @@ Open: `commands/helpers.py` denial text (`_require_ask_access`) is unchanged and
 4. `tests/diff/probes_ask.py` is self-contained (own world/script, public fakes only).
 Tests added for each (incl. hand-written file with a prompt for a user without permission, and access off).
 Check PASS (709 passed, 1 skipped); check-scope rerun, same areas.
+
+## Reopened: decisions.md 31 (owner's prompt applies to the owner only)
+`effective_system_prompt`: owner = `system_prompt` or default; any other user = own prompt (while permitted now) or
+DEFAULT_ASK_SYSTEM_PROMPT, never the owner's. Non-owner `/asksystem` view says "built-in default" in that case; owner
+texts unchanged. Tests: precedence test updated; `test_the_owners_prompt_never_reaches_other_users` (allowed user with and
+without permission, no own prompt, even after another user set theirs); stale-prompt and view tests adjusted.
+Approval rows: no row added or changed, because no snapshot item changes (command options/descriptions and store keys are
+the same as before); the existing rows still cover everything. Line 31 is not in this worktree's decisions.md copy
+(28 lines), so a row citing it would fail the loader here; add one at merge if you want it recorded.
+Check PASS (709 passed, 1 skipped); check-scope same 6 areas.

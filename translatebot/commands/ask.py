@@ -172,7 +172,7 @@ _NO_SYSTEM_OVERRIDE = "❌ Only the bot owner and users allowed to set a system 
 _NO_SYSTEM_PERMISSION = (
     "You're not allowed to use this command. Ask the bot owner to allow you with `/askallow` and `system:true`."
 )
-_SOURCES = {"own": "your own prompt", "owner": "the owner's default prompt", "default": "the built-in default"}
+_SOURCES = {"own": "your own prompt", "default": "the built-in default"}
 
 
 def _channel_history_note(shared_messages: List[discord.Message]) -> str:

@@ -72,7 +72,7 @@ class CommandSyncStore(JsonStore):
 class AskConfigStore(JsonStore):
     """/ask settings: the owner's system prompt ('' = default), per-user prompts, who may use /ask, today's usage.
 
-    `system_prompt` is the owner's own prompt and the default for everyone. `system_user_ids` are the allowed users
+    `system_prompt` is the owner's own prompt (it applies to the owner only). `system_user_ids` are the allowed users
     who may set a prompt of their own; their prompts live in `user_system_prompts`.
     """
     filename = "ask_config.json"
@@ -110,13 +110,13 @@ class AskConfigStore(JsonStore):
     def effective_system_prompt(self, user_id: int) -> Tuple[str, str]:
         """The saved /ask system prompt for this user and where it comes from: 'own', 'owner' or 'default' ('' prompt).
 
-        A user's own prompt applies only while they may set one right now; the owner always uses `system_prompt`.
-        Prompts of users without the permission stay on disk but are not applied.
+        `system_prompt` applies to the owner only. Anyone else gets their own prompt while they may set one right now
+        (stored prompts of users without the permission stay on disk but are not applied), else the built-in default.
         """
-        if user_id != OWNER_USER_ID and self.can_set_system_prompt(user_id) and self.user_system_prompts.get(user_id):
+        if user_id == OWNER_USER_ID:
+            return (self.system_prompt, "owner") if self.system_prompt else ("", "default")
+        if self.can_set_system_prompt(user_id) and self.user_system_prompts.get(user_id):
             return self.user_system_prompts[user_id], "own"
-        if self.system_prompt:
-            return self.system_prompt, "owner"
         return "", "default"
 
     def use_daily_quota(self, limit: int) -> bool:
@@ -136,7 +136,7 @@ class AskConfigStore(JsonStore):
         self.save()
 
     def set_user_system_prompt(self, user_id: int, prompt: str) -> None:
-        """Store one user's own prompt, trimmed ('' clears it, so the owner's prompt applies again)."""
+        """Store one user's own prompt, trimmed ('' clears it, so the built-in default applies again)."""
         prompt = prompt.strip()
         if prompt:
             self.user_system_prompts[user_id] = prompt
