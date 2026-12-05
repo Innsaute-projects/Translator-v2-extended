@@ -113,3 +113,8 @@
 2026-12-05 12:29:41	13	stopped	usage limit; WIP b106add (hunt tests PASS 11+19 xfail, probes_cm, scope UNCHANGED); next: probe self-test, findings/CM.md, full check, report; see tasks/task-13.progress.md
 2026-12-05 12:29:43	12	stopped	usage limit: tests committed (13 xfail, 4 pins); BT.md, probes, full check, scope, report pending; see tasks/task-12.progress.md
 2026-12-05 12:29:46	10	stopped	usage limit; code read, 20 findings planned, no tests written yet; see tasks/task-10.progress.md
+2026-12-05 15:27:53	12	launched	resumed in worktree /home/innsaute/translator/.claude/worktrees/agent-abb440477dd9f3b74
+2026-12-05 15:27:53	10	launched	resumed after usage limit (same agent, same worktree)
+2026-12-05 15:27:53	12	launched	resumed after usage limit (same agent, same worktree)
+2026-12-05 15:27:53	13	launched	resumed after usage limit (same agent, same worktree)
+2026-12-05 15:27:54	14	launched	resumed after usage limit (same agent, same worktree)
