@@ -13,7 +13,7 @@ Evidence:   `scripts/find-unused.sh` -> `translatebot/config.py:89: unused funct
 Change:     Delete the function (14 lines) and its entry `"_text"` in the `translatebot/config.py` list of
             tests/seams/module_map.json (a module-map name, so this is also a contract edit).
 Risk:       None at runtime. Anyone planning a free-text setting would write a parser again.
-Status:     proposed
+Status:     approved (decisions.md:20), applied in commit 24e4651
 
 ## CL-TX-2: Move the API cooldown constants and `_log_request_failure` out of api/parsing.py
 Kind:       contract (move module-map names) + cross-area
@@ -29,7 +29,7 @@ Change:     Move the constants to translatebot/config.py (beside the other fixed
 Risk:       Touches files owned by tasks 7, 8 and 9 (so it must be applied by the orchestrator, or those tasks, in
             the same batch) and the module map. Hunt tests that import these names from api.parsing would need the
             new path. No behaviour change.
-Status:     proposed
+Status:     approved (decisions.md:20), applied by orchestrator after the merge (cross-area; no code changed in task 6)
 
 ## CL-TX-3: `_flag` silently turns a typo into "off"
 Kind:       behaviour-change
@@ -44,7 +44,7 @@ Change:     Accept 1/true/yes/on and 0/false/no/off (case-insensitive); anything
             blank? Proposed: blank is rejected by the parser, startup still falls back to the default.
 Risk:       An existing .env with an unusual spelling ("y", "enabled") that currently reads as off would fail
             startup with a clear error instead. `SETTINGS/ENABLE_REASONING` differential probe changes for those inputs.
-Status:     proposed
+Status:     approved (decisions.md:20), applied in the commit after 24e4651
 
 ## CL-TX-4: `_number` accepts `nan` (and `inf` where only a lower bound is checked)
 Kind:       suspected-bug (behaviour-change)
@@ -60,7 +60,7 @@ Evidence:   `nan` fails every comparison, so `positive and value <= 0` and `valu
 Change:     In `parse`, after converting, raise `ValueError("must be a finite number")` when `kind is float` and the
             value is not finite.
 Risk:       None for valid values; only nan/inf start being refused.
-Status:     proposed
+Status:     deferred to the TX bug hunt, task 10 (decisions.md:22)
 
 ## CL-TX-5: `_retry_after` passes through `inf`/`nan` and the client does not cap it
 Kind:       suspected-bug (cross-area: the use is in api/client.py)
@@ -75,7 +75,7 @@ Evidence:   `_retry_after({"Retry-After": "inf"})` returns inf (pinned in test_r
 Change:     In `_retry_after` return None for non-finite values; in api/client.py clamp `retry_after` to
             MAX_RATE_LIMIT_COOLDOWN before the max(). (HTTP-date parsing: not proposed.)
 Risk:       A server that really needs more than 10 minutes would be retried earlier (and rate-limited again).
-Status:     proposed
+Status:     deferred to the TX bug hunt, task 10 (decisions.md:22)
 
 ## CL-TX-6: A model that names the language ("English") is not recognised as the target language
 Kind:       suspected-bug
@@ -91,7 +91,7 @@ Change:     Treat a source_language equal to the target language's English name 
             how far to go (only English? all codes?), so I only propose it and leave the design to the bug hunt (task 10).
 Risk:       More items skipped as "already in the target language": a message the model labelled with a language name
             that matched the target would no longer be posted.
-Status:     proposed
+Status:     deferred to the TX bug hunt, task 10 (decisions.md:22)
 
 ## CL-TX-7: A malformed number in .env crashes at import with a bare traceback
 Kind:       behaviour-change
@@ -107,7 +107,7 @@ Change:     Parse these through helpers that record the problem, and have `load_
             usable default when the value is bad. Needs care: tests/conftest.py and `set_constant` rely on the names staying plain
             module attributes.
 Risk:       Moderate: touches the import-time path used by every module. No effect for a valid .env.
-Status:     proposed
+Status:     deferred to the bug-fix waves (decisions.md:22)
 
 ## CL-TX-8: Indonesian chat is detected as Tagalog
 Kind:       suspected-bug (no code change proposed here)
@@ -118,4 +118,4 @@ Evidence:   "wkwk iya bang nanti malam kita main bareng ya" -> `tl` (tests/pin/T
 Change:     None proposed: this is langdetect's model limit with a fixed seed. Listed so task 10 (TX bug hunt) can decide
             whether a confidence margin between the top two languages or a minimum length per language is wanted.
 Risk:       -
-Status:     proposed
+Status:     deferred to the TX bug hunt, task 10 (decisions.md:22)

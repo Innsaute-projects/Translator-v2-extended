@@ -1,2 +1,4 @@
 # base baseline, 108 areas probed
-UNCHANGED
+CHANGED translatebot/config.py:SETTINGS/ENABLE_REASONING  diff: tasks/scope/task-6/translatebot_config.py_SETTINGS_ENABLE_REASONING.diff
+CHANGED translatebot/config.py:parsers[pin]/_flag  diff: tasks/scope/task-6/translatebot_config.py_parsers_pin___flag.diff
+CHANGED 2 areas
