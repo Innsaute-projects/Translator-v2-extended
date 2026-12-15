@@ -137,15 +137,22 @@ async def test_off_for_a_channel_that_is_not_excluded_changes_nothing(flow_bot, 
     assert (data_dir / "auto_translate.json").read_text(encoding="utf-8") == before
 
 
-async def test_on_for_an_already_excluded_channel_or_thread_changes_nothing(flow_bot, fake_discord, data_dir):
+async def test_on_for_an_already_excluded_channel_changes_nothing_and_has_no_note(flow_bot, fake_discord, data_dir):
     flow_bot.auto_translate.set_excluded(111, 3000, True)
     before = (data_dir / "auto_translate.json").read_text(encoding="utf-8")
-    assert (await _thread_command(fake_discord, flow_bot, "on")).startswith(
-        "ℹ️ <#3100> is already excluded from the translations channel.")
     ia = _ia(fake_discord, 3000)
     await fake_discord.command("autotranslate exclude", ia, excluded="on")
-    assert ia.last.content.startswith("ℹ️ <#3000> is already excluded from the translations channel.")
+    assert ia.last.content == "ℹ️ <#3000> is already excluded from the translations channel."  # no note: nothing changed
     assert (data_dir / "auto_translate.json").read_text(encoding="utf-8") == before
+
+
+async def test_on_for_a_thread_under_an_excluded_parent_records_its_own_exclusion(flow_bot, fake_discord):
+    flow_bot.auto_translate.set_excluded(111, 3000, True)
+    reply = await _thread_command(fake_discord, flow_bot, "on")
+    assert reply.startswith("✅ <#3100> is now **excluded** from the translations channel")
+    flow_bot.auto_translate.set_excluded(111, 3000, False)  # un-excluding the parent keeps the thread out
+    assert flow_bot.auto_translate.is_excluded(111, 3100, 3000)
+    assert (await _thread_command(fake_discord, flow_bot, "on")).startswith("ℹ️ <#3100> is already excluded")
 
 
 async def test_a_private_thread_posts_in_itself_whatever_the_store_says(dedicated, fake_model):
@@ -165,13 +172,16 @@ async def test_exclude_off_for_a_private_thread_changes_nothing(flow_bot, fake_d
     assert (data_dir / "auto_translate.json").read_text(encoding="utf-8") == before
 
 
-def test_a_thread_with_an_unknown_parent_counts_as_excluded(make_bot):
+def test_a_channel_of_unknown_kind_or_a_thread_without_parent_counts_as_excluded(make_bot):
     bot = make_bot()
-    partial = discord.PartialMessageable(state=None, id=9, type=discord.ChannelType.public_thread)
-    pending = SimpleNamespace(message=SimpleNamespace(guild=SimpleNamespace(id=111), channel=partial))
+    # The gateway builds the channel of a message in an uncached channel like this: no type.
+    untyped = discord.PartialMessageable(state=None, id=9, guild_id=111)
+    assert untyped.type is None
+    pending = SimpleNamespace(message=SimpleNamespace(guild=SimpleNamespace(id=111), channel=untyped))
     assert bot._excluded_from_dedicated(pending) is True
-    plain = discord.PartialMessageable(state=None, id=9, type=discord.ChannelType.text)
-    pending.message.channel = plain
+    pending.message.channel = discord.PartialMessageable(state=None, id=9, guild_id=111, type=discord.ChannelType.public_thread)
+    assert bot._excluded_from_dedicated(pending) is True
+    pending.message.channel = discord.PartialMessageable(state=None, id=9, guild_id=111, type=discord.ChannelType.text)
     assert bot._excluded_from_dedicated(pending) is False
 
 

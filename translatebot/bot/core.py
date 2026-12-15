@@ -494,14 +494,17 @@ class TranslateBot(commands.Bot):
     def _excluded_from_dedicated(self, pending: PendingMessage) -> bool:
         """True when a mod excluded the message's channel (or a thread's parent channel) from the translations channel.
 
-        A private thread always counts as excluded (decisions.md), whatever the store says. So does a thread whose
-        parent is unknown (e.g. a partial channel): its translations stay in the thread rather than risk copying a
-        private thread into the shared channel.
+        A private thread always counts as excluded (decisions.md), whatever the store says. So does a channel of
+        unknown kind (a message in an uncached channel arrives as a PartialMessageable with no type) and a thread
+        whose parent is unknown: their translations stay where they are rather than risk copying a private thread
+        into the shared channel.
         """
         channel = pending.message.channel
         channel_type = getattr(channel, "type", None)
         parent_id = getattr(channel, "parent_id", None)
-        if channel_type == discord.ChannelType.private_thread or (parent_id is None and channel_type in _THREAD_TYPES):
+        if channel_type is None or channel_type == discord.ChannelType.private_thread:
+            return True
+        if parent_id is None and channel_type in _THREAD_TYPES:
             return True
         return self.auto_translate.is_excluded(pending.message.guild.id, channel.id, parent_id)
 

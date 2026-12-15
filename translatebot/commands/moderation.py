@@ -67,16 +67,19 @@ def register(bot: TranslateBot) -> None:
         target = channel or interaction.channel
         parent_id = getattr(target, "parent_id", None)  # a thread follows its parent channel
         own = target.id in bot.auto_translate.excluded_channels(guild_id)
+        changed = False
         via_parent = parent_id is not None and bot.auto_translate.is_excluded(guild_id, parent_id)
         if getattr(target, "type", None) == discord.ChannelType.private_thread:
             text = f"ℹ️ {target.mention} is a private thread, so its translations always post in the thread."
         elif excluded.value == "on":
-            if own or via_parent:
+            # A thread under an excluded parent still gets its own entry, so un-excluding the parent later keeps it out.
+            if own:
                 text = f"ℹ️ {target.mention} is already excluded from the translations channel."
             else:
                 bot.auto_translate.set_excluded(guild_id, target.id, True)
                 text = (f"✅ {target.mention} is now **excluded** from the translations channel: "
                         "its translations post in the channel itself.")
+                changed = True
         elif own or via_parent:
             if own:
                 bot.auto_translate.set_excluded(guild_id, target.id, False)
@@ -85,9 +88,10 @@ def register(bot: TranslateBot) -> None:
                         "so its translations still post in the thread.")
             else:
                 text = f"✅ {target.mention} is **no longer excluded** from the translations channel."
+                changed = True
         else:
             text = f"ℹ️ {target.mention} isn't excluded from the translations channel."
-        if cfg.OUTPUT_MODE != "dedicated_channel":
+        if changed and cfg.OUTPUT_MODE != "dedicated_channel":
             text += "\n-# No translations channel is in use right now, so this takes effect once one is set."
         await interaction.response.send_message(text, ephemeral=True)
 

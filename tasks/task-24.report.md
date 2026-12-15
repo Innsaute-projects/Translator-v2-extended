@@ -31,3 +31,8 @@ Check: PASS (934 passed, 1 skipped, 48 xfailed) with decisions.md line 50 append
 
 ## Round 2: private threads
 `_excluded_from_dedicated`: a message in a private thread (`channel.type == private_thread`) always counts as excluded (decisions.md last line), whatever the store says; other threads still follow their own or their parent's exclusion. `/autotranslate exclude` on a private thread (on or off) replies "ℹ️ {thread} is a private thread, so its translations always post in the thread." with no store write (assumption: also for "on"; the no-translations-channel note still applies). Tests: private thread under a non-excluded channel posts in itself; exclude off on a private thread changes nothing. Check PASS with decisions.md lines 50+ appended temporarily (restored).
+
+## Round 3
+1. `_excluded_from_dedicated`: a channel whose `type` is None (an uncached channel arrives as `PartialMessageable` without type) counts as excluded. Test builds the partial the gateway way (no type), plus a typed partial thread and a typed text channel for contrast.
+2. `/autotranslate exclude on` for a thread under an excluded parent with no entry of its own now records its own exclusion and replies the normal ✅; "already excluded" only when the channel/thread itself has an entry.
+3. The "-# No translations channel ..." note is added only to the two ✅ replies. Tests replaced/added accordingly (test_bt_2_excluded_channel.py, 20 tests). Check PASS with decisions.md lines 50+ appended temporarily (restored).
