@@ -49,3 +49,4 @@
 2026-12-15  D1-D8 and multi-server Q1-Q12 stay open until after wave 1 (user)
 2026-12-15  `/autotranslate mute` option `duration` description becomes "Duration (e.g. 30m, 2h, 7d; at most 365d). Leave empty for indefinite." (command snapshot change, made in task 24) (user)
 2026-12-15  Private threads always keep their translations in themselves when a shared translations channel is set (by channel type, no mod action needed); normal threads follow their parent channel's exclusion (user)
+2026-12-15  `baseline` tag moved 38229f5 -> 451d9c6 (wave 1, tasks 18-25 included); the old tag is kept as `baseline-v3`; check-scope UNCHANGED (user)

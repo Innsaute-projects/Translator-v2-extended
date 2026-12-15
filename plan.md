@@ -474,6 +474,7 @@ Done-check:  check.sh PASS; tests for: old file loads, each precedence step, gra
 
 ### Wave 1: safety fixes (tasks 18–25; `/wave`; groups in tasks/bugs/INDEX.md, brief in tasks/wave-brief.md)
 Steps: tasks 18–23 in parallel (23 by the orchestrator); then task 24; then task 25. Each step merges before the next starts.
+Status: done 2026-12-15 (last merge e4e154b; `baseline` moved to 451d9c6).
 Hunt files are shared within a step only for removing or adapting the owner's own findings' tests (tasks/wave-brief.md).
 
 ### Task 18: 1/A config loading   [owner]

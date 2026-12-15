@@ -58,3 +58,13 @@ naming the variable, as config problems already do at app.py:16), TX-6, ST-1, ST
 Before wave 1: an explicit yes to move `baseline` bc952a8 -> 38229f5 (old tag kept as `baseline-v2`). Since bc952a8
 the only changed areas are the 22 menu-rework areas of tasks 15-16 (tasks/scope/batch-2b.txt, decisions.md 23-32);
 production code is identical between 7d31947 and 38229f5.
+
+## Status after wave 1 (2026-12-15)
+- Wave 1 done: all 22 findings fixed (tasks/bugs/INDEX.md), merged, `baseline` moved to 451d9c6 (decisions.md).
+- Next, with the user, before the multi-server build: D1-D7 above and Q1-Q12 (tasks/proposals/multi-server.md section 6).
+  - Q3 fact known: WATCHED_CHANNEL_IDS is set in the live .env and the user will change it later (decisions.md).
+  - D8 (lingua) needs the list of languages the servers use; it lands in wave 3, so it can wait.
+  - The multi-server design predates wave 1. Before contract v2, re-read section 3.6 against task 24: the dedicated channel
+    now has a per-guild exclusion list, private threads and unknown channels stay in place, and `_output_channel` takes
+    `excluded`. M2a builds on that. BH-BT-4 (missing dedicated channel silences every server) is still open there.
+- After the build: wave 2 (wrong-result) and wave 3 (ux, abuse, perf, cleanup), lists in tasks/bugs/INDEX.md "Not fixed in wave 1".

@@ -197,3 +197,4 @@
 2026-12-15 08:44:34	25	verify	CONCERNS 1
 2026-12-15 08:44:42	25	done	verify round 2 CONCERNS 1 accepted: note on the /askallow remove no-op when the store is already unsaved is the orchestrator's choice (true statement; avoids copying store logic)
 2026-12-15 08:45:06	orch	note	wave 1 merged (task 25 last, e4e154b): check 944 PASS + 48 xfail, seams PASS, scope vs baseline 22 areas all explained; awaiting user yes to move baseline
+2026-12-15 08:48:06	orch	note	baseline moved 38229f5 -> 451d9c6 (old: baseline-v3), scope UNCHANGED; wave 1 closed; next: D1-D7 / Q1-Q12 with the user
