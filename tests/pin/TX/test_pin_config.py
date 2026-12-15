@@ -64,14 +64,12 @@ def test_number_positive_and_bounds():
 
 
 def test_number_nan_and_inf():
-    # nan fails every comparison: a range with both bounds refuses it, one-sided checks let it through.
-    assert _error(_number(float, 0.0, 1.0), "nan") == "must be between 0.0 and 1.0"
-    value = _number(float, 0)("nan")
-    assert value != value
-    assert _number(float, positive=True)("inf") == float("inf")
-    value = _number(float, positive=True)("nan")  # nan <= 0 is False, so "positive" lets it through
-    assert value != value
-    assert _error(_number(float, 0.0, 1.0), "inf") == "must be between 0.0 and 1.0"
+    # BH-TX-2: every number parser refuses nan and inf as not finite (a bounded range already did, with its range text).
+    assert _error(_number(float, 0.0, 1.0), "nan") == "must be a finite number"
+    assert _error(_number(float, 0), "nan") == "must be a finite number"
+    assert _error(_number(float, positive=True), "inf") == "must be a finite number"
+    assert _error(_number(float, positive=True), "nan") == "must be a finite number"
+    assert _error(_number(float, 0.0, 1.0), "inf") == "must be a finite number"
 
 
 def test_choice():
@@ -271,9 +269,10 @@ def test_id_set(monkeypatch):
     monkeypatch.setenv("SOME_IDS", "1, 2,,3 ,")
     assert config._id_set("SOME_IDS") == {1, 2, 3}
     assert config._id_set("MISSING_IDS_VAR") == set()
+    # BH-TX-5: a bad entry no longer raises; the good ones are kept and the problem is recorded (see tests/regress)
+    monkeypatch.setattr(config, "_ENV_PROBLEMS", {})
     monkeypatch.setenv("SOME_IDS", "1,x")
-    with pytest.raises(ValueError):
-        config._id_set("SOME_IDS")
+    assert config._id_set("SOME_IDS") == {1}
 
 
 def test_unused_text_parser_is_gone():

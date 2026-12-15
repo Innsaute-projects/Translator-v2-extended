@@ -1,0 +1,8 @@
+# base baseline, 159 areas probed
+CHANGED translatebot/config.py:parsers[pin]/_number[float 0..1]  diff: tasks/scope/task-18/translatebot_config.py_parsers_pin___number_float_0..1_.diff
+CHANGED translatebot/config.py:parsers[pin]/_number[float>0]  diff: tasks/scope/task-18/translatebot_config.py_parsers_pin___number_float_0_.diff
+CHANGED translatebot/config.py:parsers[pin]/_number[float>=0]  diff: tasks/scope/task-18/translatebot_config.py_parsers_pin___number_float__0_.diff
+CHANGED translatebot/config.py:parsers[tx]/_number[float 0..1]  diff: tasks/scope/task-18/translatebot_config.py_parsers_tx___number_float_0..1_.diff
+CHANGED translatebot/config.py:parsers[tx]/_number[float>0]  diff: tasks/scope/task-18/translatebot_config.py_parsers_tx___number_float_0_.diff
+CHANGED translatebot/config.py:parsers[tx]/_number[float>=0]  diff: tasks/scope/task-18/translatebot_config.py_parsers_tx___number_float__0_.diff
+CHANGED 6 areas
