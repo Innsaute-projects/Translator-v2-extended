@@ -43,3 +43,7 @@
 2026-12-15  W6: /ask channel_history without Read Message History is refused: "❌ You need Read Message History in this channel to use `channel_history`." (user, per recommendation)
 2026-12-15  W8: every data file is written owner-only (0600) (user, per recommendation)
 2026-12-15  `baseline` tag moved bc952a8 -> 38229f5 (menu rework of tasks 15-16 included); the old tag is kept as `baseline-v2`; check-scope UNCHANGED (user)
+2026-12-15  W4 detail: translations (auto and reaction) of a channel excluded from the shared translations channel post in that channel itself; threads follow their parent channel (user)
+2026-12-15  W4 contract changes approved: `/autotranslate exclude channel:<channel> on|off` subcommand (14 top-level commands kept; excluded channels shown in /autotranslate list) and a per-server "excluded" channel list in auto_translate.json (user)
+2026-12-15  BT-2 is resolved by the exclusion list, not by a permission check: a private channel's translations go to the shared channel until a mod excludes it (user)
+2026-12-15  D1-D8 and multi-server Q1-Q12 stay open until after wave 1 (user)

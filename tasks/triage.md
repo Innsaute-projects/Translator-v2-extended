@@ -46,7 +46,7 @@ W2  Bad data files (ST-2, ST-4, ST-5, ST-6), one rule for every store: skip and 
 W3  Failed save (ST-7): the reply keeps its success text plus "-# ⚠️ Couldn't save to disk: this lasts until the
     bot restarts." [alt: reply ❌ and undo the change in memory]
 W4  REPLACED by the user: no permission check; mods exclude channels from the shared translations channel (1G).
-    Details asked 2026-12-15 (where excluded translations go, the command, threads, which posts).
+    Settled 2026-12-15: posts stay in the excluded channel; `/autotranslate exclude`; threads follow the parent.
 W5  /ask failure text (BT-1): "⚠️ Request failed. The details are in the bot's log."
 W6  /ask channel_history without Read Message History (ST-8): ephemeral "❌ You need Read Message History in this
     channel to use `channel_history`." [alt: answer without history, with a note]

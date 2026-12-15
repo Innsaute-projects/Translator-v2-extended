@@ -5,7 +5,8 @@ Goal: turn the single-file Discord translation bot (git tag `baseline`, 2,651-li
 it up for readability (deletions and behaviour changes only with the user's approval), hunt for bugs area by area to
 feed `/wave`, and design per-server (multi-guild) configuration for approval.
 
-## Contracts (version 1)
+## Contracts (version 1.1)
+Version 1.1 (2026-12-15, decisions.md W4 lines): `auto_translate.json` gains `excluded`; `/autotranslate` gains `exclude` (task 24).
 Agents never change this section. The orchestrator may add to it (a new optional field, a new function) and bumps the version. Changing or removing an existing item needs the user's explicit yes first.
 
 ### The split rule (tasks 1–3)
@@ -71,7 +72,7 @@ Command groups (task 3's internal files; each has `register(bot: TranslateBot) -
 | File | Shape |
 |---|---|
 | `authorized_servers.json` | `{"authorized_guild_ids": [int]}` |
-| `auto_translate.json` | `{"<guild>": {"enabled": bool, "channels": {"<channel>": bool}}}` |
+| `auto_translate.json` | `{"<guild>": {"enabled": bool, "channels": {"<channel>": bool}, "excluded": [int channel id]}}`; `excluded` (from v1.1) is written sorted, always present, and read as `[]` when missing |
 | `translate_mute.json` | `{"<guild>": {"<user>": float unix-expiry \| null (indefinite)}}` |
 | `glossary.json` | `{"<guild>": [str]}` |
 | `notme.json` | `{"opted_out": {"<guild>": [int]}, "locked_users": {"<guild>": [int]}}` |
@@ -469,6 +470,120 @@ Shared:      with task 15, the command snapshot (rows only in its own tsv). The 
 Does NOT:    touch any other command or store.
 Done-check:  check.sh PASS; tests for: old file loads, each precedence step, grant/revoke/remove, a non-permitted
              allowed user refused by /asksystem, access off blocks /asksystem for non-owners.
+
+
+### Wave 1: safety fixes (tasks 18–25; `/wave`; groups in tasks/bugs/INDEX.md, brief in tasks/wave-brief.md)
+Steps: tasks 18–23 in parallel (23 by the orchestrator); then task 24; then task 25. Each step merges before the next starts.
+Hunt files are shared within a step only for removing or adapting the owner's own findings' tests (tasks/wave-brief.md).
+
+### Task 18: 1/A config loading   [owner]
+Owns:        translatebot/config.py, translatebot/app.py, tests/pin/TX/test_pin_config.py,
+             tests/pin/TX/test_config_command_flag.py, tests/hunt/TX/test_hunt_config.py, tests/regress/test_tx_*.py
+Produces:    BH-TX-1, BH-TX-2, BH-TX-5 fixed at their causes; each hunt test un-marked and passing
+Does NOT:    commands/admin.py (the /config reply already shows the parser's ValueError text); other settings rules;
+             TX-17 or TX-18 (wave 3)
+Shared:      none. `MAX_MUTE_SECONDS` (added by the orchestrator in the base) is task 21's; leave it as it is.
+             tests/conftest.py and `set_constant` rely on the module-level names staying plain attributes (CL-TX-7).
+Group:       tasks/bugs/INDEX.md, section 1A; decisions in decisions.md (W7)
+Done-check:  every finding's test passes; `check` PASS; `check-scope --label task-18` changes only areas inside Owns
+
+### Task 19: 1/B stores   [owner]
+Model:       opus
+Owns:        translatebot/stores/{base,guild,usage}.py, translatebot/api/keys.py, tests/pin/ST/**,
+             tests/regress/test_st_*.py; in tests/hunt/ST/test_hunt_st.py only the tests of the findings below
+Produces:    BH-ST-1, -2, -3, -4, -5, -6, -10, -17 and the store half of BH-ST-7 (the `JsonStore.unsaved` interface
+             in INDEX 1B, exactly), fixed at their causes; each hunt test un-marked and passing (ST-7's adapted)
+Does NOT:    commands (task 25 adds the reply notes); the `.bad` copy is made at load, never on a schedule;
+             ST-14 (cache), ST-16, ST-18 (wave 3); store shapes (none changes)
+Shared:      tests/hunt/ST/test_hunt_st.py with tasks 21 (ST-9 test) and 22 (ST-8 test): disjoint tests.
+             `JsonStore.unsaved` is read by task 25 later; stores/guild.py passes to task 24 after the merge.
+Group:       tasks/bugs/INDEX.md, section 1B; decisions in decisions.md (W2, W8, W3)
+Done-check:  every finding's test passes; `check` PASS; `check-scope --label task-19` changes only areas inside Owns
+
+### Task 20: 1/C API replies   [owner]
+Owns:        translatebot/api/{parsing,client}.py, tests/pin/TX/test_pin_prompts_parsing.py, tests/pin/BT/test_client.py,
+             tests/hunt/TX/test_hunt_parsing.py, tests/hunt/BT/test_hunt_client.py (only the tests of the findings
+             below), tests/regress/test_tx_3_*.py, tests/regress/test_tx_6_*.py, tests/regress/test_bt_1_*.py
+Produces:    BH-TX-3, BH-TX-6, BH-BT-1 fixed at their causes; each hunt test un-marked and passing
+Does NOT:    the /ask command file; BT-7, BT-20 (later waves)
+Shared:      none
+Group:       tasks/bugs/INDEX.md, section 1C; decisions in decisions.md (W5)
+Done-check:  every finding's test passes; `check` PASS; `check-scope --label task-20` changes only areas inside Owns
+
+### Task 21: 1/D mute duration   [owner]
+Owns:        translatebot/text.py, translatebot/commands/moderation.py, tests/pin/TX/test_pin_text.py,
+             tests/pin/CM/test_glossary_moderation.py, tests/regress/test_tx_4_*.py; in tests/hunt/TX/test_hunt_text.py,
+             tests/hunt/CM/test_hunt_moderation_glossary.py and tests/hunt/ST/test_hunt_st.py only the tests of
+             BH-TX-4, BH-CM-8 and BH-ST-9
+Produces:    BH-TX-4 fixed at its cause (`_parse_duration`), with its merged duplicates BH-ST-9 and BH-CM-8; their tests
+             pass, ST-9's replaced by one through the parser or the command
+Does NOT:    stores/guild.py (MuteStore is task 19's; the cause is the parser); other /autotranslate subcommands;
+             the `duration` option's description (a command-snapshot change, not decided)
+Shared:      tests/hunt/ST/test_hunt_st.py with tasks 19 and 22: disjoint tests. moderation.py passes to task 24.
+Group:       tasks/bugs/INDEX.md, section 1D; decisions in decisions.md (W1); `MAX_MUTE_SECONDS` in config.py
+Done-check:  every finding's test passes; `check` PASS; `check-scope --label task-21` changes only areas inside Owns
+
+### Task 22: 1/E /ask channel history   [owner]
+Owns:        translatebot/commands/ask.py, tests/pin/CM/test_ask.py, tests/ask/**, tests/regress/test_st_8_*.py; in
+             tests/hunt/ST/test_hunt_st.py and tests/hunt/CM/test_hunt_ask_admin.py only the tests of BH-ST-8, BH-CM-2,
+             BH-CM-3
+Produces:    BH-ST-8 (with its merged duplicate BH-CM-2) and BH-CM-3 fixed at their causes; their tests pass
+Does NOT:    translatebot/context.py; helpers.py (import `_can_read`, don't edit it); CM-1, CM-7, CM-9, CM-15
+Shared:      tests/hunt/ST/test_hunt_st.py with tasks 19 and 21: disjoint tests. ask.py passes to task 25.
+Group:       tasks/bugs/INDEX.md, section 1E; decisions in decisions.md (W6)
+Done-check:  every finding's test passes; `check` PASS; `check-scope --label task-22` changes only areas inside Owns
+
+### Task 23: 1/F private threads   [orchestrator, small]
+Owns:        translatebot/commands/helpers.py, tests/pin/CM/test_helpers.py; in tests/hunt/CM/test_hunt_translate.py
+             only the tests of BH-CM-4
+Produces:    BH-CM-4 fixed at its cause (`_readable_channel` checks private-thread membership with `fetch_member`
+             only); its tests pass; the two pinned `..._with_attribute_error` tests changed
+Does NOT:    other helpers
+Shared:      none. helpers.py passes to task 25.
+Group:       tasks/bugs/INDEX.md, section 1F
+Done-check:  every finding's test passes; `check` PASS; `check-scope --label task-23` changes only areas inside Owns
+
+### Task 24: 1/G shared translations channel exclusion   [owner]
+Depends on:  tasks 18–23 merged
+Owns:        translatebot/bot/core.py, translatebot/stores/guild.py, translatebot/commands/moderation.py,
+             fixtures/data/auto_translate.json, tests/pin/BT/test_core.py, tests/pin/ST/test_pin_guild.py,
+             tests/pin/CM/test_glossary_moderation.py, tests/menu/test_menu.py, tests/regress/test_bt_2_*.py,
+             tasks/approved-changes/task-24.tsv
+Produces:    BH-BT-2 resolved as the user decided (decisions.md, W4 detail, W4 contract changes, BT-2):
+- `AutoTranslateStore` keeps a per-guild `excluded` channel list (Data shapes, v1.1): `set_excluded(guild_id,
+  channel_id, excluded: bool)`, `is_excluded(guild_id, channel_id, parent_id=None) -> bool` (a thread is excluded
+  when it or its parent channel is) and `excluded_channels(guild_id) -> List[int]` for display. An old file loads
+  with `[]`; a bad entry follows task 19's per-entry rule.
+- `_output_channel`: in `dedicated_channel` mode, a message whose channel (or, for a thread, its parent) is excluded
+  in its server posts in its own channel. This covers every public post (auto-translation and reactions); private
+  replies (/translate, the context menu) are unaffected. Everything else is unchanged.
+- `/autotranslate exclude excluded:on|off channel?` (channel default: this one; same types and mod check as
+  `/autotranslate channel`). Replies: "✅ {channel} is now **excluded** from the translations channel: its
+  translations post in the channel itself." / "✅ {channel} is **no longer excluded** from the translations channel."
+  When `OUTPUT_MODE` is not `dedicated_channel`, add "-# No translations channel is in use right now, so this takes
+  effect once one is set."
+- `/autotranslate list` shows the excluded channels on one line after the channel settings: "Excluded from the
+  translations channel: #a, #b" (omitted when none).
+- fixtures/data/auto_translate.json: guild 111 gains `"excluded": [3003]`. Approval rows (task-24.tsv): `command * autotranslate` and `store * auto_translate.json`, each citing the "W4 contract changes approved" line.
+Does NOT:    the multi-server per-server dedicated channel (M2a); BT-3, BT-4; permission checks on the source channel
+Shared:      none in its step (runs alone). The multi-server task M2a later builds on `_output_channel`.
+Group:       tasks/bugs/INDEX.md, section 1G
+Done-check:  a regression test per behaviour (excluded channel, thread of an excluded channel, not excluded, the
+             command on/off, the list line, an old file without `excluded`); `check` PASS; `check-scope --label
+             task-24` changes only areas inside Owns
+
+### Task 25: 1/H failed-save notices   [owner]
+Depends on:  task 24 merged
+Owns:        translatebot/commands/{admin,apikey,glossary,moderation,ask,helpers}.py, tests/pin/CM/**, tests/ask/**,
+             tests/regress/test_st_7_*.py
+Produces:    BH-ST-7 command half (decision W3): every command reply after a store mutation adds the line "-# ⚠️
+             Couldn't save to disk: this lasts until the bot restarts." when that store's `unsaved` is True (one
+             helper in helpers.py used by every such command); success text otherwise unchanged
+Does NOT:    stores (task 19's interface is used as is); saves outside commands (stats, usage counting, expiry cleanup)
+Shared:      none in its step
+Group:       tasks/bugs/INDEX.md, section 1H; decisions in decisions.md (W3)
+Done-check:  one regression test per command family (activation, keys, glossary, auto-translate and mutes, /ask
+             settings); `check` PASS; `check-scope --label task-25` changes only areas inside Owns
 
 ---
 
