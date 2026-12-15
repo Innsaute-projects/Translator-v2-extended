@@ -250,23 +250,19 @@ async def test_readable_channel_in_a_dm_gives_none_for_any_channel_id(fake_disco
     assert await _readable_channel(interaction, 3000) is None
 
 
-# pinned as-is: discord.Thread (discord.py 2.7.1) has no get_member(), so for every plain user in a private thread
-# the `channel.get_member(...)` call raises AttributeError before the fetch_member() fallback can run; the
-# membership branch below is therefore unreachable in practice and the AttributeError escapes the handler.
-async def test_readable_channel_private_thread_fails_for_a_non_member_with_attribute_error(fake_discord):
+# BH-CM-4 (fixed): discord.Thread has no get_member(), so private-thread membership is checked with fetch_member().
+async def test_readable_channel_private_thread_refuses_a_non_member(fake_discord):
     parent = fake_discord.channels[3000]
     fake_discord.thread(parent, 3101, "secret", private=True, members=[201])
     interaction = fake_discord.interaction(fake_discord.member_of(111, 206), parent)
-    with pytest.raises(AttributeError, match="'FakeThread' object has no attribute 'get_member'"):
-        await _readable_channel(interaction, 3101)
+    assert await _readable_channel(interaction, 3101) is None
 
 
-async def test_readable_channel_private_thread_fails_for_a_member_with_attribute_error(fake_discord):
+async def test_readable_channel_private_thread_gives_a_member_the_thread(fake_discord):
     parent = fake_discord.channels[3000]
-    fake_discord.thread(parent, 3101, "secret", private=True, members=[201])
+    thread = fake_discord.thread(parent, 3101, "secret", private=True, members=[201])
     interaction = fake_discord.interaction(fake_discord.member_of(111, 201), parent)
-    with pytest.raises(AttributeError, match="'FakeThread' object has no attribute 'get_member'"):
-        await _readable_channel(interaction, 3101)
+    assert await _readable_channel(interaction, 3101) is thread
 
 
 async def test_readable_channel_private_thread_gives_the_administrator_the_thread_without_membership(fake_discord):

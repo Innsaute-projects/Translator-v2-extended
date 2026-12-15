@@ -1,0 +1,4 @@
+# base baseline, 159 areas probed
+CHANGED translatebot/commands/helpers.py+translate.py:links[cm]/_readable_channel  diff: tasks/scope/task-23/translatebot_commands_helpers.py_translate.py_links_cm___readable_channel.diff
+CHANGED translatebot/commands/helpers.py+translate.py:links[cm]/translate message  diff: tasks/scope/task-23/translatebot_commands_helpers.py_translate.py_links_cm__translate_message.diff
+CHANGED 2 areas

@@ -31,8 +31,6 @@ def private_thread(fake_discord):
 
 # --- BH-CM-4: private-thread links ----------------------------------------------------------------------------------
 
-@pytest.mark.finding("BH-CM-4")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-CM-4")
 async def test_a_private_thread_member_can_translate_a_message_linked_from_the_thread(flow_bot, fake_discord, fake_model):
     _, message = private_thread(fake_discord)
     fake_model.reply_json({"translation": "Good morning, how are you all today?", "source_language": "de"})
@@ -43,8 +41,6 @@ async def test_a_private_thread_member_can_translate_a_message_linked_from_the_t
     assert interaction.last.embed is not None and "Good morning" in interaction.last.embed.description
 
 
-@pytest.mark.finding("BH-CM-4")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-CM-4")
 async def test_a_non_member_gets_the_no_access_reply_for_a_private_thread_link(flow_bot, fake_discord, fake_model):
     _, message = private_thread(fake_discord)
     _, _, interaction = member_in(fake_discord, 206)  # Frieda is not in the thread
@@ -53,8 +49,6 @@ async def test_a_non_member_gets_the_no_access_reply_for_a_private_thread_link(f
     assert interaction.last.content == NO_ACCESS
 
 
-@pytest.mark.finding("BH-CM-4")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-CM-4")
 async def test_a_range_in_a_private_thread_does_not_crash(flow_bot, fake_discord, fake_model):
     _, message = private_thread(fake_discord)
     _, _, interaction = member_in(fake_discord, 206)

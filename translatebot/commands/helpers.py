@@ -96,8 +96,9 @@ async def _readable_channel(interaction: discord.Interaction, channel_id: Option
     if not _can_read(permissions):
         return None
     # Reading a private thread also takes membership, unless the user can manage threads.
+    # discord.Thread has no member cache lookup, so membership is asked from Discord.
     needs_membership = getattr(channel, "type", None) == discord.ChannelType.private_thread and not permissions.manage_threads
-    if not needs_membership or channel.get_member(user.id) is not None:
+    if not needs_membership:
         return channel
     try:
         await channel.fetch_member(user.id)
