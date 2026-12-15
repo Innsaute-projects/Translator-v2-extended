@@ -129,3 +129,4 @@
 2026-12-05 15:30:21	12	done	hunt: only tests/hunt/BT, probes, findings changed; 20 findings; no verifier (no production code)
 2026-12-05 15:30:33	10	done	hunt: only tests/hunt/TX, probes, findings changed; 20 findings; no verifier (no production code)
 2026-12-05 15:31:24	orch	note	batch 3 merged at 13ac497: check 793 PASS (88 xfail findings), seams PASS, scope UNCHANGED; triage in tasks/triage.md; stopped for user
+2026-12-15 08:03:10	orch	note	baseline moved bc952a8 -> 38229f5 (old: baseline-v2), scope UNCHANGED; wave-1 answers recorded (W4 redesigned: channel exclusion)

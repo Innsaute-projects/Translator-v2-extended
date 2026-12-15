@@ -1,0 +1,24 @@
+# base baseline, 140 areas probed
+CHANGED translatebot/bot/core.py:TranslateBot._auto_translate_applies[pin-bt]  diff: tasks/scope/batch-2b/translatebot_bot_core.py_TranslateBot._auto_translate_applies_pin-bt_.diff
+CHANGED translatebot/commands/ask.py:register[ask]  diff: tasks/scope/batch-2b/translatebot_commands_ask.py_register_ask_.diff
+CHANGED translatebot/commands/glossary.py:register[pin-cm]  diff: tasks/scope/batch-2b/translatebot_commands_glossary.py_register_pin-cm_.diff
+CHANGED translatebot/commands/moderation.py:register[pin-cm]  diff: tasks/scope/batch-2b/translatebot_commands_moderation.py_register_pin-cm_.diff
+CHANGED translatebot/commands:/ask  diff: tasks/scope/batch-2b/translatebot_commands__ask.diff
+CHANGED translatebot/commands:/askallow  diff: tasks/scope/batch-2b/translatebot_commands__askallow.diff
+CHANGED translatebot/commands:/asksystem  diff: tasks/scope/batch-2b/translatebot_commands__asksystem.diff
+CHANGED translatebot/commands:/autotranslate  diff: tasks/scope/batch-2b/translatebot_commands__autotranslate.diff
+CHANGED translatebot/commands:/glossary  diff: tasks/scope/batch-2b/translatebot_commands__glossary.diff
+CHANGED translatebot/commands:/glossaryadd  diff: tasks/scope/batch-2b/translatebot_commands__glossaryadd.diff
+CHANGED translatebot/commands:/glossarylist  diff: tasks/scope/batch-2b/translatebot_commands__glossarylist.diff
+CHANGED translatebot/commands:/glossaryremove  diff: tasks/scope/batch-2b/translatebot_commands__glossaryremove.diff
+CHANGED translatebot/commands:/notme  diff: tasks/scope/batch-2b/translatebot_commands__notme.diff
+CHANGED translatebot/commands:/notmelist  diff: tasks/scope/batch-2b/translatebot_commands__notmelist.diff
+CHANGED translatebot/commands:/translate  diff: tasks/scope/batch-2b/translatebot_commands__translate.diff
+CHANGED translatebot/commands:/translatelock  diff: tasks/scope/batch-2b/translatebot_commands__translatelock.diff
+CHANGED translatebot/commands:/translatemute  diff: tasks/scope/batch-2b/translatebot_commands__translatemute.diff
+CHANGED translatebot/commands:/translaterange  diff: tasks/scope/batch-2b/translatebot_commands__translaterange.diff
+CHANGED translatebot/commands:/translateto  diff: tasks/scope/batch-2b/translatebot_commands__translateto.diff
+CHANGED translatebot/commands:/translateunmute  diff: tasks/scope/batch-2b/translatebot_commands__translateunmute.diff
+CHANGED translatebot/stores/AskConfigStore  diff: tasks/scope/batch-2b/translatebot_stores_AskConfigStore.diff
+CHANGED translatebot/stores/usage.py:*[pin-st]  diff: tasks/scope/batch-2b/translatebot_stores_usage.py___pin-st_.diff
+CHANGED 22 areas

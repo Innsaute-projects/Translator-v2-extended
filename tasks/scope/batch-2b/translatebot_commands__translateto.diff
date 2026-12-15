@@ -1,0 +1,5 @@
+--- baseline
++++ current
+@@ -1 +1 @@
+-{'name': 'translateto', 'description': 'Translate one message into any language of your choice (ephemeral).', 'type': 1, 'options': [{'type': 3, 'name': 'message_link', 'description': 'Link to the message (right-click → Copy Message Link), or its ID', 'required': True}, {'type': 3, 'name': 'language', 'description': "Target language, e.g. 'spanish', 'fr', 'japanese'", 'required': True}], 'nsfw': False, 'dm_permission': True, 'default_member_permissions': None, 'contexts': None, 'integration_types': None}
++<absent>

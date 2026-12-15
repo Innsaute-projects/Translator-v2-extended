@@ -1,0 +1,5 @@
+--- baseline
++++ current
+@@ -1 +1 @@
+-{'name': 'notmelist', 'description': 'Mod only. List who has opted out with /notme, is locked in, or is muted.', 'type': 1, 'options': [], 'nsfw': False, 'dm_permission': True, 'default_member_permissions': None, 'contexts': None, 'integration_types': None}
++<absent>

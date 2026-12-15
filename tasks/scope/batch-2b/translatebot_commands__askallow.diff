@@ -1,0 +1,5 @@
+--- baseline
++++ current
+@@ -1 +1 @@
+-{'name': 'askallow', 'description': "Owner utility. Allow or remove a user's access to /ask.", 'type': 1, 'options': [{'type': 6, 'name': 'user', 'description': 'The user to allow or remove', 'required': True}, {'type': 5, 'name': 'remove', 'description': 'Remove them instead of adding them (default: off)', 'required': False}], 'nsfw': False, 'dm_permission': True, 'default_member_permissions': 8, 'contexts': None, 'integration_types': None}
++{'name': 'askallow', 'description': "Owner utility. Allow or remove a user's access to /ask.", 'type': 1, 'options': [{'type': 6, 'name': 'user', 'description': 'The user to allow or remove', 'required': True}, {'type': 5, 'name': 'remove', 'description': 'Remove them (and their system-prompt permission and prompt) instead of adding them (default: off)', 'required': False}, {'type': 5, 'name': 'system', 'description': 'Let them set their own /ask system prompt (true), or take that away and delete their prompt (false)', 'required': False}], 'nsfw': False, 'dm_permission': True, 'default_member_permissions': 8, 'contexts': None, 'integration_types': None}
