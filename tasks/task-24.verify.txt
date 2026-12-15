@@ -1,0 +1,52 @@
+CONCERNS 2
+Reviewed f72e6e0..10bb1cc
+Concerns:
+1. commands/moderation.py autotranslate_exclude + stores/guild.py is_excluded (OR of thread and parent): `/autotranslate exclude excluded:off channel:<thread>` in a thread whose parent channel is excluded replies "✅ <thread> is **no longer excluded** from the translations channel." but the thread still posts in itself. A mod who tries to send one thread back to the shared channel gets a false confirmation. Likewise "off" for a channel that was never excluded still says "no longer excluded".
+2. bot/core.py _excluded_from_dedicated: a thread is matched to its parent only through `getattr(channel, "parent_id", None)`. If a message's channel arrives as an object without `parent_id` (for example a thread the bot has not cached and gets as a partial channel), a thread of an excluded channel counts as not excluded and its content goes to the shared channel. That fails open on the privacy path. Unverified against discord.py's channel resolution; `is_enabled` uses the same pattern, but there it only affects on/off.
+Beyond their own case I looked at: every caller of _post_translations (auto, cached flush, dropped queue, reaction), _deliver/embed (it does not depend on mode), message edits and deletes (_posts), AutoTranslateStore readers and _entry/load/dump, the _id_set/.bad rule for a missing `excluded` (no .bad copy for old files), the approval rows against main's decisions.md (all 3 match; line 50 is still uncommitted in main), and the changed pins (shape-only).
+Design choices:
+- Exclusion is read when a translation is posted, not when it is queued: an exclude/un-exclude also redirects messages already waiting in a batch or the queue (owner).
+- Translations already posted in the shared channel stay there after a channel is excluded. Once that message is edited, a new ✏️ translation posts in the source channel and the old copy stays in the shared channel (owner, follows decisions.md line 21).
+- Threads: excluded when the thread or its parent is. A thread can be excluded on its own but cannot be sent back to the shared channel while its parent is excluded (plan, is_excluded contract). Unlike /autotranslate channel, the thread has no override.
+- When the translations channel is missing or unusable, excluded channels still post in themselves while every other channel posts nothing (owner; plan says "everything else is unchanged").
+- Reaction (🌐) translations follow the exclusion. Private /translate and context-menu replies do not (plan, W4 detail).
+- Option shape `/autotranslate exclude excluded:on|off channel?`, with channel optional and defaulting to the current channel (plan). decisions.md line 47 wrote `channel:<channel> on|off`.
+- Same mod check (server owner or administrator, "change auto-translate settings") and the same channel types (text, forum, voice, thread) as /autotranslate channel (plan).
+- Reply texts and the "-# No translations channel is in use right now…" note, shown whenever OUTPUT_MODE is not dedicated_channel. No note appears when dedicated mode is on but the translations channel is in another server or unusable, although the exclusion then changes nothing (plan / owner).
+- The replies do not check the current state: on/off always confirms. "off" on a server with no settings creates and saves a store entry for it (owner).
+- /autotranslate list renders the exclusions as an embed field named "Excluded from the translations channel" with value "<#a>, <#b>". It is placed last (after "Muted by a mod"), has no "(N)" count unlike the other fields, and is omitted when empty (owner). Per plan, but doubtful: the plan says "after the channel settings", and its Owns line lists the hunt test's field index as something to change, which suggests the field was meant to sit right after "Channel overrides".
+- A long list is cut at 1000 characters with ", …and N total" (owner, copies _field_value). The cut can split a `<#id>` mention.
+- Store shape: `excluded` is always written, sorted, for every guild, so the first save after upgrading adds `"excluded": []` to every guild entry (plan, Data shapes v1.1).
+- An unreadable auto_translate.json, or a dropped guild entry, loses that guild's exclusions under the W2 rule, leaving only a log line and a .bad copy. Private channels then post in the shared channel again (per plan, but doubtful: for a privacy setting this fails open with no notice to the mods).
+- Deleted channels stay in the excluded list and still appear in /autotranslate list (owner; the same as channel overrides).
+- The `/autotranslate mute` duration description is now "Duration (e.g. 30m, 2h, 7d; at most 365d). Leave empty for indefinite." (decisions.md line 50).
+- Command and option description texts for `exclude` (owner).
+- Approvals: a second `command * autotranslate` row citing line 50, where the plan said the W4 row covers it (owner; harmless). The tested state depended on main's uncommitted decisions.md line 50.
+--- Round 2 (re-check) ---
+CONCERNS 1
+Reviewed 10bb1cc..4c0f079
+Earlier concerns:
+1. Resolved (d299ff5). Every reply now states the actual result: "already excluded", "isn't excluded", or "follows <#parent>, which is excluded … still post in the thread". A no-op makes no store write.
+2. Still open, narrowed. The fail-closed check (d299ff5) and the private-thread rule (4c0f079) in bot/core.py _excluded_from_dedicated both key on `channel.type`. discord.py 2.7.1 builds the channel for a message event in an uncached channel without a type (.venv discord/state.py `_get_guild_channel`, line 549: `PartialMessageable(state=self, guild_id=guild_id, id=channel_id)`). Such a message, including one in an uncached private thread, therefore counts as neither a thread nor private, and in dedicated mode it posts to the shared channel. The new test builds a partial with an explicit thread type, which the gateway path does not produce. This is reached only when WATCHED_CHANNEL_IDS is empty or lists the thread itself, and discord.py usually caches threads, but it is exactly the private-thread case that decisions.md line 51 covers.
+New concerns: none. Mid-round the worktree briefly held uncommitted edits (the private-thread change, plus decisions.md lines appended for the check); at 4c0f079 the worktree is clean.
+Beyond their own case I looked at: the reaction path (get_channel/fetch_channel give typed channels), the moderation reply branches against is_excluded/excluded_channels (no await between read and write), the list's move to _field_value, and the field-index shifts in the pin, menu and hunt tests (index and name only).
+New design choices:
+- No-op replies use ℹ️ texts and make no store write (orchestrator, round 1). Supersedes round 1 item "The replies do not check the current state".
+- "on" for a thread under an excluded parent writes no entry of its own, so un-excluding the parent later sends the thread back to the shared channel, although the mod was told "already excluded" (owner).
+- "off" for a thread with its own entry under an excluded parent drops that entry silently; the reply only mentions the parent (owner).
+- The "-# No translations channel is in use right now, so this takes effect once one is set." note is also added to every ℹ️ no-op reply, the private-thread one included, where nothing will take effect (owner; its report states this as an assumption).
+- A thread-type channel without `parent_id` counts as excluded (orchestrator, round 1).
+- Private threads always post in themselves in dedicated mode, by channel type and whatever the store says (decisions.md line 51, user). `/autotranslate exclude` on a private thread replies "ℹ️ {thread} is a private thread, so its translations always post in the thread." with no store write, for both on and off (user; "on" was first the owner's assumption). Private threads do not appear in /autotranslate list.
+- List field "Excluded from the translations channel (N)", placed right after "Channel overrides", one mention per line through `_field_value` (orchestrator, round 1). Supersedes round 1 items on placement and on the ", …and N total" cut. This departs from the plan's "on one line … #a, #b", and the field inherits `_field_value`'s mid-line character cut (BH-CM-11, wave 3).
+- `_output_channel` keeps its `excluded=False` default (orchestrator). The BH-CM-11 xfail hunt test's field index moved from 2 to 3 (orchestrator, accepted).
+--- Round 3 (re-check) ---
+NO CONCERNS
+Reviewed 4c0f079..ba0879d
+Earlier concerns:
+1. Resolved (d299ff5; still holds at ba0879d).
+2. Resolved (ba0879d). In bot/core.py _excluded_from_dedicated, a channel whose `type` is None now counts as excluded, which covers the untyped PartialMessageable that discord.py builds for a message in an uncached channel. The new test builds that exact gateway form. The fake channels and threads carry real types (tests/fakes/discord_fakes.py), so the "not excluded" tests still exercise the store path. The worktree is clean at ba0879d.
+New concerns: none. Beyond its own case I looked at the moderation reply branches with the new `changed` flag: each branch either writes and replies ✅ (on, off for own entry only) or replies ℹ️; there is no await between read and write.
+New design choices:
+- In dedicated mode, a message from any channel of unknown kind (an untyped partial, i.e. any uncached channel, not only threads) posts in its own channel instead of the shared one (orchestrator, round 3).
+- "on" for a thread under an excluded parent now records the thread's own entry with the ✅ reply, so the thread stays out if the parent is later un-excluded. "already excluded" is replied only when the channel or thread itself has an entry (orchestrator, round 3). Supersedes round 2 item "on … writes no entry of its own".
+- The "-# No translations channel is in use…" note is added only to the two ✅ replies (orchestrator, round 3). Supersedes round 2 item on the note. Round 2 item "off for a thread with its own entry under an excluded parent drops that entry silently" still stands: the store write gets an ℹ️ reply that names only the parent, and no note (owner).

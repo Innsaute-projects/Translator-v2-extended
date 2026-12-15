@@ -170,3 +170,19 @@
 2026-12-15 08:24:58	19	done	verify round 2 NO CONCERNS (opus); round-1 defects fixed (dedupe copies, pending copy blocks saves, smallest-piece drops, chmod 600 at load, per-field types)
 2026-12-15 08:26:01	orch	note	wave 1 step 1 merged (18-22 onto 777544c): check 917 PASS + 48 xfail, seams 24 PASS, scope 18 areas all explained (18: _number; 19: ApiKey repr; 20: retry_after, record_failure, chat; 21: _parse_duration, mute; 22: fence; 23: links). Module map +13 names; snapshots refreshed (14 commands), task-15/16 rows archived
 2026-12-15 08:26:10	orch	note	wave 1 step 2 base 033f7af: task 24 owner launched
+2026-12-15 08:26:17	24	launched	worktree /home/innsaute/translator/.claude/worktrees/agent-a5ae069516f882db4, branch worktree-agent-a5ae069516f882db4
+2026-12-15 08:28:01	24	question	tests outside Owns need edits: regress/test_st_6 (3 tests, excluded set()) and hunt/CM list test field index; asked main
+2026-12-15 08:28:09	orch	note	task 24 question answered: Owns extended to test_st_6_bad_entries.py (excluded in expected dicts) and the /autotranslate list field-index test (tasks 19, 21 merged; step 2 runs alone)
+2026-12-15 08:28:31	orch	note	user approved: /autotranslate mute duration description gains 'at most 365d' (task 24)
+2026-12-15 08:30:33	24	built	BH-BT-2 fixed; check PASS with main's decisions.md duration line
+2026-12-15 08:33:47	24	verify	CONCERNS 2
+2026-12-15 08:34:35	orch	note	task 24 round-1 defects sent: honest no-op replies (thread under excluded parent, already in state), fail closed for threads with unknown parent, list field after overrides with (N) via existing helper; excluded=False default kept. Asked user: auto-exclude private threads?
+2026-12-15 08:35:42	24	built	review round 1 fixes done; check PASS with decisions line 50
+2026-12-15 08:35:55	orch	note	task 24 round-1 fixes built; CM-11 xfail index shift accepted; re-check sent to same verifier; private-thread question still with user
+2026-12-15 08:36:17	orch	note	user approved: private threads always post in themselves in dedicated mode (task 24)
+2026-12-15 08:36:49	24	built	round 2: private threads always post in themselves
+2026-12-15 08:38:01	24	verify	CONCERNS 1
+2026-12-15 08:38:30	orch	note	task 24 round-2 fixes sent (last round): untyped PartialMessageable fails closed; 'on' writes own entry under excluded parent; no-channel note only on changing replies
+2026-12-15 08:39:11	24	built	round 3 fixes
+2026-12-15 08:40:02	24	verify	NO CONCERNS
+2026-12-15 08:40:15	24	done	verify round 3 NO CONCERNS (opus); 3 rounds: honest replies, fail-closed for unknown/partial channels, private threads stay in themselves (user), list field via _field_value

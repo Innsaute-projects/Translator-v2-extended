@@ -548,7 +548,9 @@ Depends on:  tasks 18–23 merged
 Owns:        translatebot/bot/core.py, translatebot/stores/guild.py, translatebot/commands/moderation.py,
              fixtures/data/auto_translate.json, tests/pin/BT/test_core.py, tests/pin/ST/test_pin_guild.py,
              tests/pin/CM/test_glossary_moderation.py, tests/menu/test_menu.py, tests/regress/test_bt_2_*.py,
-             tasks/approved-changes/task-24.tsv
+             tasks/approved-changes/task-24.tsv; added at the owner's request (tasks 19 and 21 merged): the
+             expected store dicts in tests/regress/test_st_6_bad_entries.py and the embed field index in
+             tests/hunt/CM/test_hunt_moderation_glossary.py::test_autotranslate_list_fits_a_short_list_whole
 Produces:    BH-BT-2 resolved as the user decided (decisions.md, W4 detail, W4 contract changes, BT-2):
 - `AutoTranslateStore` keeps a per-guild `excluded` channel list (Data shapes, v1.1): `set_excluded(guild_id,
   channel_id, excluded: bool)`, `is_excluded(guild_id, channel_id, parent_id=None) -> bool` (a thread is excluded
@@ -557,7 +559,8 @@ Produces:    BH-BT-2 resolved as the user decided (decisions.md, W4 detail, W4 c
   other exclusions or settings (fail closed for privacy).
 - `_output_channel`: in `dedicated_channel` mode, a message whose channel (or, for a thread, its parent) is excluded
   in its server posts in its own channel. This covers every public post (auto-translation and reactions); private
-  replies (/translate, the context menu) are unaffected. Everything else is unchanged.
+  replies (/translate, the context menu) are unaffected. A private thread (channel type) always posts in itself
+  (decisions.md, the 2026-12-15 private-thread line). Everything else is unchanged.
 - `/autotranslate exclude excluded:on|off channel?` (channel default: this one; same types and mod check as
   `/autotranslate channel`). Replies: "✅ {channel} is now **excluded** from the translations channel: its
   translations post in the channel itself." / "✅ {channel} is **no longer excluded** from the translations channel."
@@ -565,6 +568,8 @@ Produces:    BH-BT-2 resolved as the user decided (decisions.md, W4 detail, W4 c
   effect once one is set."
 - `/autotranslate list` shows the excluded channels on one line after the channel settings: "Excluded from the
   translations channel: #a, #b" (omitted when none).
+- `/autotranslate mute`: the `duration` option description becomes "Duration (e.g. 30m, 2h, 7d; at most 365d). Leave empty for
+  indefinite." (decisions.md, the 2026-12-15 duration-description line; covered by the same `command * autotranslate` row).
 - fixtures/data/auto_translate.json: guild 111 gains `"excluded": [3003]`. Approval rows (task-24.tsv): `command * autotranslate` and `store * auto_translate.json`, each citing the "W4 contract changes approved" line.
 Does NOT:    the multi-server per-server dedicated channel (M2a); BT-3, BT-4; permission checks on the source channel
 Shared:      none in its step (runs alone). The multi-server task M2a later builds on `_output_channel`.
