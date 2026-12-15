@@ -3,6 +3,7 @@ Decisions: decisions.md lines dated 2026-12-15. A decision overrides a finding's
 Repro: each finding's `@finding("BH-…")` xfail test named in its entry (Repro line). BT-2 has none (see 1G).
 
 ## Wave 1 (safety): crash, data-loss and security findings whose fix does not need the multi-server design
+Status 2026-12-15: all fixed and merged (tasks 18-25, last merge e4e154b); check 944 PASS + 48 xfail; scope 22 areas.
 
 ### 1A config loading (task 18)
 - BH-TX-1 `${VAR}` in a /config value is expanded from other settings on the next .env load. Fix at the cause:

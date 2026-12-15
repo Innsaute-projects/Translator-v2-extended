@@ -1,0 +1,5 @@
+--- baseline
++++ current
+@@ -1 +1 @@
+-('translate message', [('defer', None, [], True), ('followup', '❌ Something went wrong with that command. Please try again in a moment.', [], True)], 'AttributeError("\'FakeThread\' object has no attribute \'get_member\'")')
++('translate message', [('defer', None, [], True), ('followup', "❌ Couldn't find that message, or you don't have access to it.", [], True)], 'None')

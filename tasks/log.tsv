@@ -196,3 +196,4 @@
 2026-12-15 08:44:23	25	built	round 1b: remove path appends _save_note after disallow; check PASS
 2026-12-15 08:44:34	25	verify	CONCERNS 1
 2026-12-15 08:44:42	25	done	verify round 2 CONCERNS 1 accepted: note on the /askallow remove no-op when the store is already unsaved is the orchestrator's choice (true statement; avoids copying store logic)
+2026-12-15 08:45:06	orch	note	wave 1 merged (task 25 last, e4e154b): check 944 PASS + 48 xfail, seams PASS, scope vs baseline 22 areas all explained; awaiting user yes to move baseline

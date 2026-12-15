@@ -183,7 +183,8 @@
   "_readable_channel",
   "_can_read",
   "_fetch_linked_message",
-  "_require_guild_admin"
+  "_require_guild_admin",
+  "_save_note"
  ],
  "translatebot.commands": [
   "register_commands"
