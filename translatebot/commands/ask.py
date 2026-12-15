@@ -6,7 +6,7 @@ import discord
 from discord import app_commands
 
 from translatebot.bot.core import TranslateBot
-from translatebot.commands.helpers import _require, _require_ask_access, _require_owner, is_owner
+from translatebot.commands.helpers import _can_read, _require, _require_ask_access, _require_owner, is_owner
 from translatebot.config import ASK_HISTORY_MAX_TURNS, ASK_MAX_CHANNEL_HISTORY, MAX_INPUT_CHARS, cfg
 from translatebot.context import format_context, gather_channel_history
 from translatebot.prompts import DEFAULT_ASK_SYSTEM_PROMPT
@@ -41,6 +41,9 @@ def register(bot: TranslateBot) -> None:
             return
         if len(prompt) > MAX_INPUT_CHARS:
             await interaction.response.send_message(f"❌ Keep `prompt` under {MAX_INPUT_CHARS} characters.", ephemeral=True)
+            return
+        if channel_history and not _can_read(interaction.permissions):
+            await interaction.response.send_message(_NO_HISTORY_ACCESS, ephemeral=True)
             return
         if not bot.ask_config.use_daily_quota(cfg.ASK_DAILY_LIMIT):
             await interaction.response.send_message(
@@ -172,13 +175,17 @@ _NO_SYSTEM_OVERRIDE = "❌ Only the bot owner and users allowed to set a system 
 _NO_SYSTEM_PERMISSION = (
     "You're not allowed to use this command. Ask the bot owner to allow you with `/askallow` and `system:true`."
 )
+_NO_HISTORY_ACCESS = "❌ You need Read Message History in this channel to use `channel_history`."
 _SOURCES = {"own": "your own prompt", "default": "the built-in default"}
 
 
 def _channel_history_note(shared_messages: List[discord.Message]) -> str:
     """The system-prompt addition carrying the shared channel messages, fenced off as untrusted data."""
     # A message containing the closing tag could otherwise end the fence early and pose as instructions.
-    history_text = format_context(shared_messages, with_embeds=False).replace("</channel_history>", "")
+    # Removing it in one pass can rebuild it (`</channel_</channel_history>history>`), so repeat until none is left.
+    history_text = format_context(shared_messages, with_embeds=False)
+    while "</channel_history>" in history_text:
+        history_text = history_text.replace("</channel_history>", "")
     return (
         f"\n\nThe user shared the last {len(shared_messages)} messages from this Discord channel, "
         f"oldest first, as extra context:\n<channel_history>\n{history_text}\n</channel_history>\n"

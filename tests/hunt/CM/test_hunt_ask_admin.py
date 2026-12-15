@@ -43,8 +43,6 @@ async def test_an_admin_of_one_server_cannot_take_the_operator_log_channel(flow_
 
 # --- BH-CM-2: /ask channel_history ignores the invoker's own permissions ------------------------------------------
 
-@pytest.mark.finding("BH-CM-2")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-CM-2")
 async def test_ask_channel_history_needs_read_message_history(flow_bot, fake_discord, fake_model):
     allow(flow_bot, 206)
     fake_model.reply("ok")
@@ -68,8 +66,6 @@ async def test_ask_channel_history_works_for_a_reader(flow_bot, fake_discord, fa
 
 # --- BH-CM-3: the channel-history fence can be closed from inside -------------------------------------------------
 
-@pytest.mark.finding("BH-CM-3")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-CM-3")
 async def test_a_message_cannot_close_the_channel_history_fence(flow_bot, fake_discord, fake_model):
     fake_model.reply("ok")
     channel = fake_discord.channels[3001]
