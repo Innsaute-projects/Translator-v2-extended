@@ -129,12 +129,13 @@ def register(bot: TranslateBot) -> None:
         config = bot.ask_config
         changed = False
         if remove:
-            # disallow() also saves when it only deletes a permission or prompt of a user who is not on the list.
-            changed = user.id in config.allowed_user_ids | config.system_user_ids | config.user_system_prompts.keys()
             if config.disallow(user.id):
                 text = f"✅ Removed {user.mention} from the `/ask` allow-list."
             else:
                 text = f"{user.mention} wasn't on the `/ask` allow-list."
+            # disallow() also saves when it only deletes a permission or prompt of a user who is not on the list,
+            # so the note depends on the store, not on the return value.
+            text += _save_note(config)
         elif system is False:  # only ever takes the permission away; never adds anyone
             if user.id not in config.allowed_user_ids:
                 text = f"{user.mention} isn't on the `/ask` allow-list."

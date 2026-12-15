@@ -26,4 +26,4 @@ One helper returns "\n-# ⚠️ Couldn't save to disk: this lasts until the bot 
 - New top-level name for the module map: `commands/helpers.py:_save_note`.
 
 ## Review round 1
-- /askallow remove:true now adds the note whenever disallow() saved, including a user who is not allow-listed but had a permission or prompt (ask.py, `changed` computed before the call). Test added; check PASS (944 passed).
+- /askallow remove:true now adds the note whenever disallow() saved, including a user who is not allow-listed but had a permission or prompt (ask.py, the remove path appends `_save_note(config)` after `disallow()` whatever it returned). Test added; check PASS (944 passed).
