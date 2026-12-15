@@ -21,8 +21,6 @@ def item(text):
 
 # --- BH-TX-3: Retry-After inf / huge ---
 
-@pytest.mark.finding("BH-TX-3")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-TX-3")
 def test_retry_after_is_never_infinite():
     value = _retry_after({"Retry-After": "inf"})
     assert value is None or math.isfinite(value)
@@ -46,16 +44,12 @@ def client(data_dir):
     return TranslationAPIClient(ApiKeyStore(), _Alerts())
 
 
-@pytest.mark.finding("BH-TX-3")
-@pytest.mark.xfail(strict=True, raises=ValueError, reason="BH-TX-3")
 async def test_record_failure_with_infinite_retry_after_cools_the_key_down(client):
     key = client.keys.keys[0]
     await client._record_failure(key, APIError("HTTP 429", 429, float("inf")))
     assert math.isfinite(key.cooldown_until)
 
 
-@pytest.mark.finding("BH-TX-3")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-TX-3")
 async def test_record_failure_caps_a_huge_retry_after(client):
     key = client.keys.keys[0]
     await client._record_failure(key, APIError("HTTP 429", 429, 1e9))
@@ -64,14 +58,10 @@ async def test_record_failure_caps_a_huge_retry_after(client):
 
 # --- BH-TX-6: pathological replies ---
 
-@pytest.mark.finding("BH-TX-6")
-@pytest.mark.xfail(strict=True, raises=RecursionError, reason="BH-TX-6")
 def test_deeply_nested_reply_is_unparseable_not_a_crash():
     assert _extract_json("Sure: " + "[" * 70000 + "]" * 70000) is None
 
 
-@pytest.mark.finding("BH-TX-6")
-@pytest.mark.xfail(strict=True, raises=RecursionError, reason="BH-TX-6")
 def test_deeply_nested_reply_fails_the_batch_cleanly():
     [result] = _parse_batch("[" * 70000 + "]" * 70000, [item("a")], "en")
     assert result.failed

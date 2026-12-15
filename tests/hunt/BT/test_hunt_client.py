@@ -22,8 +22,6 @@ def closed_client(data_dir):
     return TranslationAPIClient(store, _Alerts())
 
 
-@pytest.mark.finding("BH-BT-1")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-BT-1")
 async def test_ask_failure_reply_does_not_show_the_endpoint(closed_client):
     reply = await closed_client.chat("hello", "system", [])
     assert reply.startswith("⚠️")

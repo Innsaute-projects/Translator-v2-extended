@@ -4,7 +4,9 @@ import json
 from dataclasses import dataclass
 from typing import Any, List, Optional, Sequence, Tuple
 
-from translatebot.config import logger, CHARS_PER_TOKEN, ITEM_OVERHEAD_CHARS, MAX_LANGUAGE_LABEL, same_language, cfg
+from translatebot.config import (
+    logger, CHARS_PER_TOKEN, ITEM_OVERHEAD_CHARS, MAX_LANGUAGE_LABEL, MAX_RATE_LIMIT_COOLDOWN, same_language, cfg,
+)
 from translatebot.text import _truncate
 from translatebot.prompts import SKIP_SENTINEL, BATCH_PROMPT, render_prompt
 from translatebot.cache import TranslationResult
@@ -56,16 +58,22 @@ class APIError(Exception):
 
 
 def _retry_after(headers: Any) -> Optional[float]:
-    """Seconds from a Retry-After header (never negative); None when it is absent or not a number."""
+    """Seconds from a Retry-After header, between 0 and MAX_RATE_LIMIT_COOLDOWN (a huge or infinite value counts as
+    the cap); None when it is absent or not a number."""
     try:
-        return max(0.0, float(headers.get("Retry-After", "")))
+        seconds = float(headers.get("Retry-After", ""))
     except ValueError:
         return None
+    return min(max(0.0, seconds), MAX_RATE_LIMIT_COOLDOWN)  # max() turns nan into 0.0
 
 
 def _is_skip(value: str) -> bool:
     """True for 'SKIP', 'skip.', '"SKIP"', '`SKIP`', etc."""
     return bool(value) and value.strip(" \t\r\n.!\"'`*").upper() == SKIP_SENTINEL
+
+
+# Most brackets `_extract_json` tries as the start of the JSON value in a reply.
+_MAX_JSON_STARTS = 64
 
 
 def _extract_json(content: str) -> Any:
@@ -80,13 +88,21 @@ def _extract_json(content: str) -> Any:
         return json.loads(cleaned)
     except ValueError:
         pass
+    except RecursionError:  # nested too deeply to be an answer
+        return None
     decoder = json.JSONDecoder()
+    attempts = 0
     for start, character in enumerate(cleaned):
         if character in "{[":
+            attempts += 1
+            if attempts > _MAX_JSON_STARTS:  # each failed attempt rescans to the end: bound the total work
+                return None
             try:
                 return decoder.raw_decode(cleaned, start)[0]
             except ValueError:
                 continue
+            except RecursionError:
+                return None
     return None
 
 

@@ -1,0 +1,6 @@
+# base baseline, 159 areas probed
+CHANGED translatebot/api/client.py:TranslationAPIClient._record_failure[pin-bt]  diff: tasks/scope/task-20/translatebot_api_client.py_TranslationAPIClient._record_failure_pin-bt_.diff
+CHANGED translatebot/api/client.py:TranslationAPIClient.chat[pin-bt]  diff: tasks/scope/task-20/translatebot_api_client.py_TranslationAPIClient.chat_pin-bt_.diff
+CHANGED translatebot/api/parsing.py:parsing[pin]/_retry_after  diff: tasks/scope/task-20/translatebot_api_parsing.py_parsing_pin___retry_after.diff
+CHANGED translatebot/api/parsing.py:parsing[tx]/_retry_after  diff: tasks/scope/task-20/translatebot_api_parsing.py_parsing_tx___retry_after.diff
+CHANGED 4 areas
