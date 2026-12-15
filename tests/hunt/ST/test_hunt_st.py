@@ -191,7 +191,6 @@ async def test_gather_context_falls_back_to_preceding_messages_when_the_reply_ta
     assert await context.gather_context(third) == [first, second]
 
 
-@finding("BH-ST-8", raises=AssertionError)
 async def test_ask_channel_history_needs_the_askers_read_permission(flow_bot, fake_discord, fake_model):
     """/translate checks View Channel + Read Message History for the current channel; /ask does not."""
     channel = fake_discord.channels[3000]
@@ -199,8 +198,9 @@ async def test_ask_channel_history_needs_the_askers_read_permission(flow_bot, fa
     ana = fake_discord.member_of(111, 201)  # on the /ask allow-list in the standard world
     blind = discord.Permissions(view_channel=True, send_messages=True, read_message_history=False)
     fake_model.reply("ok")
-    await fake_discord.command("ask", fake_discord.interaction(ana, channel, permissions=blind), prompt="summarise", channel_history=5)
-    assert fake_model.requests and "a secret" not in fake_model.requests[-1].system
+    interaction = await fake_discord.command("ask", fake_discord.interaction(ana, channel, permissions=blind), prompt="summarise", channel_history=5)
+    assert not fake_model.requests  # decision W6: refused, nothing is called
+    assert interaction.last.content == "❌ You need Read Message History in this channel to use `channel_history`." and interaction.last.ephemeral
 
 
 # -- stores: expiry and per-guild state ----------------------------------------------------------------------------------
