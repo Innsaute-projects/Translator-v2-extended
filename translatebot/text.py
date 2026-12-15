@@ -5,7 +5,7 @@ from typing import Any, List, Optional, Sequence, Tuple
 
 from langdetect import LangDetectException, detect_langs
 
-from translatebot.config import MAX_LANGUAGE_CHARS, WATCHED_CHANNEL_IDS, _CUSTOM_EMOJI_RE, cfg, same_language
+from translatebot.config import MAX_LANGUAGE_CHARS, MAX_MUTE_SECONDS, WATCHED_CHANNEL_IDS, _CUSTOM_EMOJI_RE, cfg, same_language
 
 
 # What language detection ignores: links, user/channel/role mentions, custom emoji and code.
@@ -76,12 +76,29 @@ def _emoji_key(emoji: str) -> str:
 _SECONDS_PER_UNIT = {"s": 1, "m": 60, "h": 3600, "d": 86400}
 
 
-def _parse_duration(raw: str) -> Optional[float]:
-    """Seconds for '30s', '5m', '2h' or '7d' (a whole number and one unit), else None."""
-    match = re.fullmatch(r"(\d+)([smhd])", raw.strip().lower())
+_DURATION_RE = re.compile(r"(\d+)([smhd])")
+
+
+def _is_duration_shape(raw: str) -> bool:
+    """True when `raw` is a whole number and one unit ('30s', '5m', '2h', '7d'), whatever its size."""
+    return _DURATION_RE.fullmatch(raw.strip().lower()) is not None
+
+
+def _parse_duration(raw: str) -> Optional[int]:
+    """Seconds for '30s', '5m', '2h' or '7d' (a whole number and one unit), else None.
+
+    None also means out of range: the result must be more than 0 and at most MAX_MUTE_SECONDS. Use
+    `_is_duration_shape` to tell a malformed value from an out-of-range one.
+    """
+    match = _DURATION_RE.fullmatch(raw.strip().lower())
     if not match:
         return None
-    return int(match.group(1)) * _SECONDS_PER_UNIT[match.group(2)]
+    digits = match.group(1).lstrip("0")
+    # Longer than any allowed value in seconds: refuse without int(), which rejects more than 4300 digits.
+    if len(digits) > len(str(MAX_MUTE_SECONDS)):
+        return None
+    seconds = int(digits or "0") * _SECONDS_PER_UNIT[match.group(2)]
+    return seconds if 0 < seconds <= MAX_MUTE_SECONDS else None
 
 
 def _parse_message_link(link: str) -> Optional[Tuple[Optional[int], int]]:

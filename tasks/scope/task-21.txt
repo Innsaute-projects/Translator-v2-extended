@@ -1,0 +1,6 @@
+# base baseline, 159 areas probed
+CHANGED translatebot/commands/moderation.py:register[cm]  diff: tasks/scope/task-21/translatebot_commands_moderation.py_register_cm_.diff
+CHANGED translatebot/text.py:_parse_duration  diff: tasks/scope/task-21/translatebot_text.py__parse_duration.diff
+CHANGED translatebot/text.py:helpers[pin]/_parse_duration  diff: tasks/scope/task-21/translatebot_text.py_helpers_pin___parse_duration.diff
+CHANGED translatebot/text.py:helpers[tx]/_parse_duration  diff: tasks/scope/task-21/translatebot_text.py_helpers_tx___parse_duration.diff
+CHANGED 4 areas

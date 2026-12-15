@@ -7,7 +7,7 @@ from discord import app_commands
 
 from translatebot.bot.core import TranslateBot
 from translatebot.commands.helpers import _guild_id, _on_demand_note, _require_guild_admin
-from translatebot.text import _parse_duration
+from translatebot.text import _is_duration_shape, _parse_duration
 
 
 def register(bot: TranslateBot) -> None:
@@ -56,7 +56,11 @@ def register(bot: TranslateBot) -> None:
             return
         seconds = _parse_duration(duration) if duration else None
         if duration and seconds is None:
-            await interaction.response.send_message("❌ Invalid duration format. Use e.g. `30m`, `2h`, `7d`.", ephemeral=True)
+            if _is_duration_shape(duration):
+                text = "❌ Duration must be between 1s and 365d. Leave it empty to mute indefinitely."
+            else:
+                text = "❌ Invalid duration format. Use e.g. `30m`, `2h`, `7d`."
+            await interaction.response.send_message(text, ephemeral=True)
             return
         bot.mute.mute(_guild_id(interaction), user.id, seconds)
         length = f"for {duration}" if duration else "indefinitely"

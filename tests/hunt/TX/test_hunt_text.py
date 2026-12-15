@@ -11,34 +11,24 @@ from translatebot.text import (
 
 # --- BH-TX-4: durations without sane bounds ---
 
-@pytest.mark.finding("BH-TX-4")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-TX-4")
 def test_zero_duration_is_refused():
     assert _parse_duration("0m") is None
 
 
-@pytest.mark.finding("BH-TX-4")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-TX-4")
 def test_absurdly_long_duration_is_refused(data_dir):
     seconds = _parse_duration("9" * 400 + "d")
     # either refused here, or the mute store can take it (it raises OverflowError today)
     assert seconds is None
 
 
-@pytest.mark.finding("BH-TX-4")
-@pytest.mark.xfail(strict=True, raises=OverflowError, reason="BH-TX-4")
 def test_parsed_duration_can_be_stored(data_dir):
     MuteStore().mute(111, 206, _parse_duration("9" * 400 + "d"))
 
 
-@pytest.mark.finding("BH-TX-4")
-@pytest.mark.xfail(strict=True, raises=ValueError, reason="BH-TX-4")
 def test_five_thousand_digit_duration_is_refused_not_a_crash():
     assert _parse_duration("9" * 5000 + "d") is None
 
 
-@pytest.mark.finding("BH-TX-4")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-TX-4")
 async def test_mute_with_zero_duration_does_not_claim_success(flow_bot, fake_discord):
     ia = fake_discord.interaction(fake_discord.member_of(111, 205), fake_discord.channels[3000])
     await fake_discord.command("autotranslate mute", ia, user=fake_discord.member_of(111, 206), duration="0m")

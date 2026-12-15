@@ -1,0 +1,2 @@
+# task 21: mute duration bounds
+reply	*	/autotranslate mute: "❌ Duration must be between 1s and 365d. Leave it empty to mute indefinitely."	2026-12-15  W1: a mute duration must be more than 0 and at most 365d, else "❌ Duration must be between 1s and 365d. Leave it empty to mute indefinitely." (user, per recommendation)
