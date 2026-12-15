@@ -63,13 +63,13 @@ def test_store_load_defaults_interval_and_ignores_extra_fields(data_dir):
     assert ApiKeyStore().dump() == {"keys": [{"name": "a", "url": "u", "api_key": "s", "model": "m", "interval": 5.0}]}
 
 
-def test_store_load_with_a_missing_required_field_discards_all_keys(data_dir, caplog):
+def test_store_load_with_a_missing_required_field_skips_only_that_key(data_dir, caplog):  # BH-ST-4 (W2)
     (data_dir / "api_keys.json").write_text(json.dumps({"keys": [
         {"name": "a", "url": "u", "api_key": "s", "model": "m"}, {"name": "b"}]}), encoding="utf-8")
     with caplog.at_level("ERROR", logger="translate_bot"):
         store = ApiKeyStore()
-    assert store.keys == []
-    assert caplog.records[-1].getMessage().startswith("Failed to load api_keys.json: ")
+    assert [key.name for key in store.keys] == ["a"]
+    assert caplog.records[-1].getMessage() == "Skipped a bad entry in api_keys.json (key #2): no url"
 
 
 def test_get_and_next_name(data_dir):

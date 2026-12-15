@@ -4,7 +4,7 @@ import time
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from translatebot.config import logger
-from translatebot.stores.base import JsonStore
+from translatebot.stores.base import JsonStore, _checked
 
 
 class GuildAuthStore(JsonStore):
@@ -12,7 +12,7 @@ class GuildAuthStore(JsonStore):
     filename = "authorized_servers.json"
 
     def load(self, raw: Any) -> None:
-        self.guild_ids: Set[int] = {int(gid) for gid in raw.get("authorized_guild_ids", [])}
+        self.guild_ids: Set[int] = self._id_set(raw.get("authorized_guild_ids", []), "guild")
 
     def dump(self) -> Any:
         return {"authorized_guild_ids": sorted(self.guild_ids)}
@@ -22,15 +22,16 @@ class GuildAuthStore(JsonStore):
         return guild_id in self.guild_ids
 
     def authorize(self, guild_id: int) -> None:
+        """Activate the bot in a server. Logged as authorized only once it is saved (else see `unsaved`)."""
         self.guild_ids.add(guild_id)
-        self.save()
-        logger.info("Guild %s has been authorized.", guild_id)
+        if self.save():
+            logger.info("Guild %s has been authorized.", guild_id)
 
     def revoke(self, guild_id: int) -> None:
         if guild_id in self.guild_ids:
             self.guild_ids.discard(guild_id)
-            self.save()
-            logger.info("Guild %s authorization has been revoked.", guild_id)
+            if self.save():
+                logger.info("Guild %s authorization has been revoked.", guild_id)
 
 
 class AutoTranslateStore(JsonStore):
@@ -38,13 +39,16 @@ class AutoTranslateStore(JsonStore):
     filename = "auto_translate.json"
 
     def load(self, raw: Any) -> None:
-        self.guilds: Dict[int, dict] = {
-            int(gid): {
-                "enabled": entry.get("enabled", True),
-                "channels": {int(cid): enabled for cid, enabled in entry.get("channels", {}).items()},
-            }
-            for gid, entry in raw.items()
-        }
+        self.guilds: Dict[int, dict] = {}
+        for gid, entry in raw.items():
+            with self._skip_if_bad(f"guild {gid!r}"):
+                guild_id = int(gid)
+                enabled = _checked(_checked(entry, dict).get("enabled", True), bool)
+                channels: Dict[int, bool] = {}
+                for cid, channel_enabled in _checked(entry.get("channels", {}), dict).items():
+                    with self._skip_if_bad(f"guild {gid!r} channel {cid!r}"):
+                        channels[int(cid)] = _checked(channel_enabled, bool)
+                self.guilds[guild_id] = {"enabled": enabled, "channels": channels}
 
     def dump(self) -> Any:
         return {
@@ -90,9 +94,15 @@ class MuteStore(JsonStore):
     filename = "translate_mute.json"
 
     def load(self, raw: Any) -> None:
-        self.mutes: Dict[int, Dict[int, Optional[float]]] = {
-            int(gid): {int(uid): expiry for uid, expiry in users.items()} for gid, users in raw.items()
-        }
+        self.mutes: Dict[int, Dict[int, Optional[float]]] = {}
+        for gid, users in raw.items():
+            with self._skip_if_bad(f"guild {gid!r}"):
+                guild_id = int(gid)
+                mutes: Dict[int, Optional[float]] = {}
+                for uid, expiry in _checked(users, dict).items():
+                    with self._skip_if_bad(f"guild {gid!r} user {uid!r}"):
+                        mutes[int(uid)] = _checked(expiry, int, float, type(None))
+                self.mutes[guild_id] = mutes
 
     def dump(self) -> Any:
         return {str(gid): {str(uid): expiry for uid, expiry in users.items()} for gid, users in self.mutes.items()}
@@ -136,7 +146,15 @@ class GlossaryStore(JsonStore):
     filename = "glossary.json"
 
     def load(self, raw: Any) -> None:
-        self.guilds: Dict[int, List[str]] = {int(gid): list(terms) for gid, terms in raw.items()}
+        self.guilds: Dict[int, List[str]] = {}
+        for gid, terms in raw.items():
+            with self._skip_if_bad(f"guild {gid!r}"):
+                guild_id = int(gid)
+                kept: List[str] = []
+                for term in _checked(terms, list):
+                    with self._skip_if_bad(f"guild {gid!r} term {term!r}"):
+                        kept.append(_checked(term, str))
+                self.guilds[guild_id] = kept
 
     def dump(self) -> Any:
         return {str(gid): terms for gid, terms in self.guilds.items()}

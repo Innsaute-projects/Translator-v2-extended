@@ -5,7 +5,7 @@ from typing import Any, Dict, Set, Tuple
 import discord
 
 from translatebot.config import OWNER_USER_ID
-from translatebot.stores.base import JsonStore
+from translatebot.stores.base import JsonStore, _checked
 
 
 def _empty_stats() -> dict:
@@ -13,12 +13,27 @@ def _empty_stats() -> dict:
     return {"total": 0, "by_language": {}, "since": None, "api_calls": 0, "cache_hits": 0}
 
 
+def _checked_stats(stats: Any) -> dict:
+    """A guild's counters from the file, unchanged, or TypeError when a value present has the wrong type."""
+    _checked(stats, dict)
+    for key in ("total", "api_calls", "cache_hits"):
+        if key in stats:
+            _checked(stats[key], int)
+    for count in _checked(stats.get("by_language", {}), dict).values():
+        _checked(count, int)
+    _checked(stats.get("since"), str, type(None))
+    return stats
+
+
 class StatsStore(JsonStore):
     """Counters change too often to write on every call: records mark the store dirty and save_if_dirty() writes."""
     filename = "stats.json"
 
     def load(self, raw: Any) -> None:
-        self.guilds: Dict[int, dict] = {int(gid): stats for gid, stats in raw.items()}
+        self.guilds: Dict[int, dict] = {}
+        for gid, stats in raw.items():
+            with self._skip_if_bad(f"guild {gid!r}"):
+                self.guilds[int(gid)] = _checked_stats(stats)
         self.dirty = False
 
     def dump(self) -> Any:
@@ -79,14 +94,23 @@ class AskConfigStore(JsonStore):
 
     def load(self, raw: Any) -> None:
         self.system_prompt = str(raw.get("system_prompt") or "")
-        self.allowed_user_ids: Set[int] = {int(uid) for uid in raw.get("allowed_user_ids", [])}
+        self.allowed_user_ids: Set[int] = set()
+        with self._skip_if_bad("allowed_user_ids"):
+            self.allowed_user_ids = self._id_set(raw.get("allowed_user_ids", []), "allowed_user_ids")
         self.access_enabled = bool(raw.get("access_enabled", False))
         self.usage_day = str(raw.get("usage_day") or "")
-        self.usage_count = int(raw.get("usage_count", 0))
-        self.user_system_prompts: Dict[int, str] = {
-            int(uid): str(prompt) for uid, prompt in raw.get("user_system_prompts", {}).items() if prompt
-        }
-        self.system_user_ids: Set[int] = {int(uid) for uid in raw.get("system_user_ids", [])}
+        self.usage_count = 0
+        with self._skip_if_bad("usage_count"):
+            self.usage_count = int(raw.get("usage_count", 0))
+        self.user_system_prompts: Dict[int, str] = {}
+        with self._skip_if_bad("user_system_prompts"):
+            for uid, prompt in _checked(raw.get("user_system_prompts", {}), dict).items():
+                with self._skip_if_bad(f"user_system_prompts {uid!r}"):
+                    if prompt:
+                        self.user_system_prompts[int(uid)] = str(prompt)
+        self.system_user_ids: Set[int] = set()
+        with self._skip_if_bad("system_user_ids"):
+            self.system_user_ids = self._id_set(raw.get("system_user_ids", []), "system_user_ids")
 
     def dump(self) -> Any:
         return {

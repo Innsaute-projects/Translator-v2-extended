@@ -1,10 +1,11 @@
 """API key store: the ApiKey record, endpoint normalization and the persisted key list."""
 
+import math
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, List, Optional
 
-from translatebot.stores.base import JsonStore
+from translatebot.stores.base import JsonStore, _checked
 from translatebot.config import DEFAULT_KEY_INTERVAL
 
 
@@ -16,7 +17,7 @@ _PERSISTED_KEY_FIELDS = ("name", "url", "api_key", "model", "interval")
 class ApiKey:
     name: str
     url: str
-    api_key: str
+    api_key: str = field(repr=False)  # the secret: never in a repr, a traceback or a log line
     model: str
     interval: float = DEFAULT_KEY_INTERVAL
     busy: bool = False
@@ -49,15 +50,28 @@ def normalize_endpoint(url: str) -> str:
     return base if base.endswith("/chat/completions") else f"{base}/chat/completions"
 
 
+def _key_from_file(entry: Any) -> ApiKey:
+    """An ApiKey from one saved entry; ValueError or TypeError when a field is missing or has the wrong type."""
+    fields = {name: entry[name] for name in _PERSISTED_KEY_FIELDS if name in _checked(entry, dict)}
+    for name in ("name", "url", "api_key", "model"):
+        if name not in fields:
+            raise ValueError(f"no {name}")
+        _checked(fields[name], str)
+    interval = _checked(fields.get("interval", DEFAULT_KEY_INTERVAL), int, float)
+    if not (math.isfinite(interval) and interval >= 0):
+        raise ValueError("interval is not a finite number of seconds, 0 or more")
+    return ApiKey(**fields)
+
+
 class ApiKeyStore(JsonStore):
     """The model API keys the owner added with /apikey, in the order they were added."""
     filename = "api_keys.json"
 
     def load(self, raw: Any) -> None:
-        self.keys: List[ApiKey] = [
-            ApiKey(**{name: entry[name] for name in _PERSISTED_KEY_FIELDS if name in entry})
-            for entry in raw.get("keys", [])
-        ]
+        self.keys: List[ApiKey] = []
+        for number, entry in enumerate(_checked(raw.get("keys", []), list), start=1):
+            with self._skip_if_bad(f"key #{number}"):
+                self.keys.append(_key_from_file(entry))
 
     def dump(self) -> Any:
         return {"keys": [{name: getattr(key, name) for name in _PERSISTED_KEY_FIELDS} for key in self.keys]}

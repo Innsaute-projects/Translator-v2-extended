@@ -33,7 +33,6 @@ def _fail_replace(monkeypatch):
 
 # -- persistence: JsonStore ----------------------------------------------------------------------------------------------
 
-@finding("BH-ST-1", raises=AssertionError)
 def test_a_save_creates_the_data_directory_when_it_is_missing(tmp_path, monkeypatch):
     """A fresh checkout has no data/ (it is git-ignored and nothing creates it): every save then fails."""
     monkeypatch.setattr(config, "DATA_DIR", tmp_path / "data")
@@ -42,7 +41,6 @@ def test_a_save_creates_the_data_directory_when_it_is_missing(tmp_path, monkeypa
     assert (tmp_path / "data" / "authorized_servers.json").exists()
 
 
-@finding("BH-ST-2", raises=AssertionError)
 def test_an_unreadable_file_stays_recoverable_after_the_next_save(data_dir):
     path = data_dir / "authorized_servers.json"
     path.write_text('{"authorized_guild_ids": [111, 222,', encoding="utf-8")  # a half-written file
@@ -52,21 +50,18 @@ def test_an_unreadable_file_stays_recoverable_after_the_next_save(data_dir):
     assert kept, "the old content is gone: nothing in data/ still holds it"
 
 
-@finding("BH-ST-3", raises=AssertionError)
 def test_a_file_with_a_utf8_bom_loads(data_dir):
     """Windows editors add a BOM when a file is edited by hand; json.loads then rejects the text."""
     (data_dir / "authorized_servers.json").write_text(json.dumps({"authorized_guild_ids": [111]}), encoding="utf-8-sig")
     assert GuildAuthStore().guild_ids == {111}
 
 
-@finding("BH-ST-4", raises=AssertionError)
 def test_one_bad_entry_does_not_discard_the_other_keys(data_dir):
     good = {"name": "key1", "url": "http://x", "api_key": "s", "model": "m"}
     (data_dir / "api_keys.json").write_text(json.dumps({"keys": [good, {"name": "broken"}]}), encoding="utf-8")
     assert [key.name for key in ApiKeyStore().keys] == ["key1"]
 
 
-@finding("BH-ST-5", raises=TypeError)
 def test_a_key_with_a_non_numeric_interval_cannot_break_the_dispatcher(data_dir):
     entry = {"name": "key1", "url": "http://x", "api_key": "s", "model": "m", "interval": "2"}
     (data_dir / "api_keys.json").write_text(json.dumps({"keys": [entry]}), encoding="utf-8")
@@ -81,7 +76,6 @@ _GUILD_STORES = {
 }
 
 
-@finding("BH-ST-6", raises=AssertionError)
 @pytest.mark.parametrize("filename", sorted(_GUILD_STORES))
 def test_one_bad_guild_entry_does_not_discard_every_guild(data_dir, filename):
     store_class, attribute, valid, broken = _GUILD_STORES[filename]
@@ -89,19 +83,15 @@ def test_one_bad_guild_entry_does_not_discard_every_guild(data_dir, filename):
     assert 111 in getattr(store_class(), attribute)
 
 
-@finding("BH-ST-7", raises=AssertionError)
 def test_a_failed_save_is_visible_to_the_caller(data_dir, monkeypatch):
-    """/password answers 'activated' and the log says 'has been authorized' even when nothing could be written."""
+    """A failed write sets `store.unsaved` (INDEX 1B), which the command reads to add its notice (task 25)."""
     store = GuildAuthStore()
+    assert store.unsaved is False
     _fail_replace(monkeypatch)
-    try:
-        result = store.authorize(5)
-    except OSError:
-        return
-    assert result is False
+    store.authorize(5)
+    assert store.unsaved is True
 
 
-@finding("BH-ST-10", raises=AssertionError)
 def test_the_api_key_file_is_not_readable_by_other_users(data_dir):
     old = os.umask(0o022)  # a typical default
     try:
@@ -111,7 +101,6 @@ def test_the_api_key_file_is_not_readable_by_other_users(data_dir):
     assert stat.S_IMODE((data_dir / "api_keys.json").stat().st_mode) & 0o077 == 0
 
 
-@finding("BH-ST-17", raises=AssertionError)
 def test_an_api_key_object_does_not_print_its_secret():
     assert "sk-secret" not in repr(ApiKey("key1", "http://x", "sk-secret", "m"))
 
