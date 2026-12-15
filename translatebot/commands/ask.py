@@ -7,7 +7,9 @@ import discord
 from discord import app_commands
 
 from translatebot.bot.core import TranslateBot
-from translatebot.commands.helpers import _can_read, _require, _require_ask_access, _require_owner, is_owner
+from translatebot.commands.helpers import (
+    _can_read, _require, _require_ask_access, _require_owner, _save_note, is_owner,
+)
 from translatebot.config import ASK_HISTORY_MAX_TURNS, ASK_MAX_CHANNEL_HISTORY, MAX_INPUT_CHARS, cfg
 from translatebot.context import format_context, gather_channel_history
 from translatebot.prompts import DEFAULT_ASK_SYSTEM_PROMPT
@@ -91,18 +93,18 @@ def register(bot: TranslateBot) -> None:
         elif prompt.strip().lower() in {"reset", "default", "none", ""}:
             if owner:
                 bot.ask_config.set_system_prompt("")
-                text = "✅ `/ask` system prompt reset to the default."
+                text = "✅ `/ask` system prompt reset to the default." + _save_note(bot.ask_config)
             else:
                 bot.ask_config.set_user_system_prompt(user_id, "")
-                text = "✅ Your own `/ask` system prompt was cleared; the default applies again."
+                text = "✅ Your own `/ask` system prompt was cleared; the default applies again." + _save_note(bot.ask_config)
         elif len(prompt) > MAX_INPUT_CHARS:
             text = f"❌ Keep it under {MAX_INPUT_CHARS} characters."
         elif owner:
             bot.ask_config.set_system_prompt(prompt)
-            text = "✅ `/ask` system prompt updated."
+            text = "✅ `/ask` system prompt updated." + _save_note(bot.ask_config)
         else:
             bot.ask_config.set_user_system_prompt(user_id, prompt)
-            text = "✅ Your `/ask` system prompt updated."
+            text = "✅ Your `/ask` system prompt updated." + _save_note(bot.ask_config)
         await interaction.response.send_message(text, ephemeral=True)
 
     @bot.tree.command(name="askreset", description="Clear your own /ask conversation history.")
@@ -125,8 +127,10 @@ def register(bot: TranslateBot) -> None:
         if not await _require_owner(interaction, "manage /ask access"):
             return
         config = bot.ask_config
+        changed = False
         if remove:
             if config.disallow(user.id):
+                changed = True
                 text = f"✅ Removed {user.mention} from the `/ask` allow-list."
             else:
                 text = f"{user.mention} wasn't on the `/ask` allow-list."
@@ -134,22 +138,27 @@ def register(bot: TranslateBot) -> None:
             if user.id not in config.allowed_user_ids:
                 text = f"{user.mention} isn't on the `/ask` allow-list."
             elif config.revoke_system(user.id):
+                changed = True
                 text = (f"{user.mention} is already on the `/ask` allow-list.\n"
                         f"✅ {user.mention} may no longer set their own `/ask` system prompt; their prompt was deleted.")
             else:
                 text = f"{user.mention} is already on the `/ask` allow-list.\n{user.mention} had no system-prompt permission."
         else:
             if config.allow(user.id):
+                changed = True
                 text = f"✅ Added {user.mention} to the `/ask` allow-list."
             else:
                 text = f"{user.mention} is already on the `/ask` allow-list."
             if system is True:
                 if config.grant_system(user.id):
+                    changed = True
                     text += f"\n✅ {user.mention} may now set their own `/ask` system prompt with `/asksystem`."
                 else:
                     text += f"\n{user.mention} already may set their own `/ask` system prompt."
         if not remove and user.id in config.allowed_user_ids and not config.access_enabled:
             text += "\n-# Access is currently **disabled** — turn it on with `/askaccess enabled:true`."
+        if changed:
+            text += _save_note(config)
         await interaction.response.send_message(text, ephemeral=True)
 
     @bot.tree.command(name="askaccess", description="Owner utility. Toggle whether allowed users can use /ask.")
@@ -162,7 +171,7 @@ def register(bot: TranslateBot) -> None:
             bot.ask_config.set_access_enabled(enabled)
         state = "enabled" if bot.ask_config.access_enabled else "disabled"
         if enabled is not None:
-            text = f"✅ `/ask` access for allowed users is now **{state}**."
+            text = f"✅ `/ask` access for allowed users is now **{state}**." + _save_note(bot.ask_config)
         else:
             allowed = ", ".join(f"<@{uid}>" for uid in sorted(bot.ask_config.allowed_user_ids)) or "(none)"
             text = f"`/ask` access for allowed users is currently **{state}**.\nAllowed users: {allowed}"

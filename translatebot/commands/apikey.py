@@ -8,7 +8,7 @@ from discord import app_commands
 
 from translatebot.api.keys import ApiKey, normalize_endpoint
 from translatebot.bot.core import TranslateBot
-from translatebot.commands.helpers import _require_owner
+from translatebot.commands.helpers import _require_owner, _save_note
 from translatebot.config import DEFAULT_KEY_INTERVAL, cfg
 
 
@@ -49,6 +49,7 @@ def register(bot: TranslateBot) -> None:
             bot.keys.add(api_key)
             await bot.api.keys_changed()
             text = f"✅ Added `{name}`: `{api_key.model}` at `{urlparse(api_key.url).netloc}`, waiting {interval:g}s between calls."
+            text += _save_note(bot.keys)
         await interaction.response.send_message(text, ephemeral=True)
 
     @apikey_group.command(name="list", description="Show every API key and its live status.")
@@ -80,6 +81,7 @@ def register(bot: TranslateBot) -> None:
         if bot.keys.remove(name):
             await bot.api.keys_changed()
             text = f"✅ Removed `{name}`." + ("" if bot.keys.keys else "\n-# No keys left — translation is paused until you add one.")
+            text += _save_note(bot.keys)
         else:
             text = f"There's no key named `{name}`."
         await interaction.response.send_message(text, ephemeral=True)
