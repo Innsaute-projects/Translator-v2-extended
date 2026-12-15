@@ -168,3 +168,4 @@
 2026-12-15 08:22:15	19	built	review round 1 fixed (copies deduped, save blocked until copy, smallest piece, chmod on load, typed fields); check PASS
 2026-12-15 08:24:38	19	verify	NO CONCERNS
 2026-12-15 08:24:58	19	done	verify round 2 NO CONCERNS (opus); round-1 defects fixed (dedupe copies, pending copy blocks saves, smallest-piece drops, chmod 600 at load, per-field types)
+2026-12-15 08:26:01	orch	note	wave 1 step 1 merged (18-22 onto 777544c): check 917 PASS + 48 xfail, seams 24 PASS, scope 18 areas all explained (18: _number; 19: ApiKey repr; 20: retry_after, record_failure, chat; 21: _parse_duration, mute; 22: fence; 23: links). Module map +13 names; snapshots refreshed (14 commands), task-15/16 rows archived

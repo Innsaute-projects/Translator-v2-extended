@@ -55,7 +55,10 @@
   "MIN_ASK_HISTORY_CHARS",
   "DEFAULT_MODEL",
   "POST_FAILURE_ALERT_INTERVAL",
-  "MAX_MUTE_SECONDS"
+  "MAX_MUTE_SECONDS",
+  "_load_env_file",
+  "_env_number",
+  "_ENV_PROBLEMS"
  ],
  "translatebot.text": [
   "_URL_RE",
@@ -74,7 +77,9 @@
   "_truncate",
   "_normalize_language_arg",
   "_chunk_lines",
-  "_SECONDS_PER_UNIT"
+  "_SECONDS_PER_UNIT",
+  "_DURATION_RE",
+  "_is_duration_shape"
  ],
  "translatebot.prompts": [
   "SKIP_SENTINEL",
@@ -96,7 +101,10 @@
   "BoundedDict"
  ],
  "translatebot.stores.base": [
-  "JsonStore"
+  "JsonStore",
+  "_owner_only",
+  "_checked",
+  "_snowflake"
  ],
  "translatebot.stores.guild": [
   "GuildAuthStore",
@@ -133,13 +141,15 @@
   "_result_from_entry",
   "_is_whole_skip",
   "_parse_batch",
-  "_entries_by_id"
+  "_entries_by_id",
+  "_MAX_SCAN_PASSES"
  ],
  "translatebot.api.keys": [
   "_PERSISTED_KEY_FIELDS",
   "ApiKey",
   "normalize_endpoint",
-  "ApiKeyStore"
+  "ApiKeyStore",
+  "_key_from_file"
  ],
  "translatebot.api.client": [
   "TranslationAPIClient",
@@ -192,7 +202,8 @@
  ],
  "translatebot.commands.ask": [
   "_channel_history_note",
-  "_reply_embeds"
+  "_reply_embeds",
+  "_CLOSING_TAG"
  ],
  "translatebot.commands.moderation": [
   "_user_list"

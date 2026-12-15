@@ -110,7 +110,7 @@
      "type": 4
     },
     {
-     "description": "One-off system prompt for just this call (doesn't change your saved one)",
+     "description": "One-off system prompt for this call only (owner and users allowed to set a system prompt)",
      "name": "system_override",
      "required": false,
      "type": 3
@@ -158,8 +158,14 @@
      "type": 6
     },
     {
-     "description": "Remove them instead of adding them (default: off)",
+     "description": "Remove them (and their system-prompt permission and prompt) instead of adding them (default: off)",
      "name": "remove",
+     "required": false,
+     "type": 5
+    },
+    {
+     "description": "Let them set their own /ask system prompt (true), or take that away and delete their prompt (false)",
+     "name": "system",
      "required": false,
      "type": 5
     }
@@ -179,8 +185,8 @@
   },
   "*|asksystem": {
    "contexts": null,
-   "default_member_permissions": 8,
-   "description": "Owner utility.",
+   "default_member_permissions": null,
+   "description": "Set your own /ask system prompt (owner, or users allowed to).",
    "dm_permission": true,
    "integration_types": null,
    "name": "asksystem",
@@ -198,43 +204,111 @@
   "*|autotranslate": {
    "contexts": null,
    "default_member_permissions": null,
-   "description": "Mod only. Toggle auto-translation for the whole server or a specific channel.",
+   "description": "Mod only. Auto-translation settings: server, channel, mutes.",
    "dm_permission": true,
    "integration_types": null,
    "name": "autotranslate",
    "nsfw": false,
    "options": [
     {
-     "choices": [
+     "description": "Mod only. Turn auto-translation on or off for the whole server.",
+     "name": "server",
+     "options": [
       {
-       "name": "on",
-       "value": "on"
-      },
-      {
-       "name": "off",
-       "value": "off"
+       "choices": [
+        {
+         "name": "on",
+         "value": "on"
+        },
+        {
+         "name": "off",
+         "value": "off"
+        }
+       ],
+       "description": "Turn auto-translation on or off",
+       "name": "enabled",
+       "required": true,
+       "type": 3
       }
      ],
-     "description": "Turn auto-translation on or off",
-     "name": "enabled",
-     "required": true,
-     "type": 3
+     "type": 1
     },
     {
-     "channel_types": [
-      0,
-      5,
-      15,
-      16,
-      2,
-      10,
-      12,
-      11
-     ],
-     "description": "Optional: a specific channel, forum or thread (threads follow their channel unless set)",
+     "description": "Mod only. Turn auto-translation on or off for one channel.",
      "name": "channel",
-     "required": false,
-     "type": 7
+     "options": [
+      {
+       "choices": [
+        {
+         "name": "on",
+         "value": "on"
+        },
+        {
+         "name": "off",
+         "value": "off"
+        }
+       ],
+       "description": "Turn auto-translation on or off",
+       "name": "enabled",
+       "required": true,
+       "type": 3
+      },
+      {
+       "channel_types": [
+        0,
+        5,
+        15,
+        16,
+        2,
+        10,
+        12,
+        11
+       ],
+       "description": "A channel, forum or thread (default: this one; threads follow their channel unless set)",
+       "name": "channel",
+       "required": false,
+       "type": 7
+      }
+     ],
+     "type": 1
+    },
+    {
+     "description": "Mod only. Mute a user's auto-translation for a duration (or indefinitely).",
+     "name": "mute",
+     "options": [
+      {
+       "description": "The user to mute",
+       "name": "user",
+       "required": true,
+       "type": 6
+      },
+      {
+       "description": "Duration (e.g. 30m, 2h, 7d). Leave empty for indefinite.",
+       "name": "duration",
+       "required": false,
+       "type": 3
+      }
+     ],
+     "type": 1
+    },
+    {
+     "description": "Mod only. Unmute a user's auto-translation.",
+     "name": "unmute",
+     "options": [
+      {
+       "description": "The user to unmute",
+       "name": "user",
+       "required": true,
+       "type": 6
+      }
+     ],
+     "type": 1
+    },
+    {
+     "description": "Mod only. Show the server and channel auto-translate settings and who is muted.",
+     "name": "list",
+     "options": [],
+     "type": 1
     }
    ],
    "type": 1
@@ -329,73 +403,48 @@
    ],
    "type": 1
   },
-  "*|glossaryadd": {
+  "*|glossary": {
    "contexts": null,
    "default_member_permissions": null,
-   "description": "Mod only. Add a term the translator should never translate.",
+   "description": "Terms the translator should never translate.",
    "dm_permission": true,
    "integration_types": null,
-   "name": "glossaryadd",
+   "name": "glossary",
    "nsfw": false,
    "options": [
     {
-     "description": "The word/name to leave untouched",
-     "name": "term",
-     "required": true,
-     "type": 3
-    }
-   ],
-   "type": 1
-  },
-  "*|glossarylist": {
-   "contexts": null,
-   "default_member_permissions": null,
-   "description": "Show the current glossary.",
-   "dm_permission": true,
-   "integration_types": null,
-   "name": "glossarylist",
-   "nsfw": false,
-   "options": [],
-   "type": 1
-  },
-  "*|glossaryremove": {
-   "contexts": null,
-   "default_member_permissions": null,
-   "description": "Mod only. Remove a term from the glossary.",
-   "dm_permission": true,
-   "integration_types": null,
-   "name": "glossaryremove",
-   "nsfw": false,
-   "options": [
+     "description": "Mod only. Add a term the translator should never translate.",
+     "name": "add",
+     "options": [
+      {
+       "description": "The word/name to leave untouched",
+       "name": "term",
+       "required": true,
+       "type": 3
+      }
+     ],
+     "type": 1
+    },
     {
-     "description": "The word/name to remove",
-     "name": "term",
-     "required": true,
-     "type": 3
+     "description": "Mod only. Remove a term from the glossary.",
+     "name": "remove",
+     "options": [
+      {
+       "description": "The word/name to remove",
+       "name": "term",
+       "required": true,
+       "type": 3
+      }
+     ],
+     "type": 1
+    },
+    {
+     "description": "Show the current glossary.",
+     "name": "list",
+     "options": [],
+     "type": 1
     }
    ],
-   "type": 1
-  },
-  "*|notme": {
-   "contexts": null,
-   "default_member_permissions": null,
-   "description": "Opt your own messages out of (or back into) auto-translation.",
-   "dm_permission": true,
-   "integration_types": null,
-   "name": "notme",
-   "nsfw": false,
-   "options": [],
-   "type": 1
-  },
-  "*|notmelist": {
-   "contexts": null,
-   "default_member_permissions": null,
-   "description": "Mod only. List who has opted out with /notme, is locked in, or is muted.",
-   "dm_permission": true,
-   "integration_types": null,
-   "name": "notmelist",
-   "nsfw": false,
-   "options": [],
    "type": 1
   },
   "*|password": {
@@ -441,143 +490,86 @@
   "*|translate": {
    "contexts": null,
    "default_member_permissions": null,
-   "description": "Force-translate one message or typed text (ephemeral). Optionally ask a question about it.",
+   "description": "Translate a message, typed text or a range of messages (ephemeral).",
    "dm_permission": true,
    "integration_types": null,
    "name": "translate",
    "nsfw": false,
    "options": [
     {
-     "description": "Link to a message (right-click → Copy Message Link), or its ID",
+     "description": "Translate one message (ephemeral). Optionally ask a question about it.",
      "name": "message",
-     "required": false,
-     "type": 3
+     "options": [
+      {
+       "description": "Link to a message (right-click → Copy Message Link), or its ID",
+       "name": "message",
+       "required": true,
+       "type": 3
+      },
+      {
+       "description": "Target language (defaults to the server's configured language)",
+       "name": "language",
+       "required": false,
+       "type": 3
+      },
+      {
+       "description": "Optional — ask something about it, e.g. 'what does xD mean?'",
+       "name": "query",
+       "required": false,
+       "type": 3
+      }
+     ],
+     "type": 1
     },
     {
-     "description": "Or type/paste text to translate directly, instead of a message",
+     "description": "Translate typed or pasted text (ephemeral). Optionally ask a question about it.",
      "name": "text",
-     "required": false,
-     "type": 3
+     "options": [
+      {
+       "description": "The text to translate",
+       "name": "text",
+       "required": true,
+       "type": 3
+      },
+      {
+       "description": "Target language (defaults to the server's configured language)",
+       "name": "language",
+       "required": false,
+       "type": 3
+      },
+      {
+       "description": "Optional — ask something about it, e.g. 'what does xD mean?'",
+       "name": "query",
+       "required": false,
+       "type": 3
+      }
+     ],
+     "type": 1
     },
     {
-     "description": "Optional — ask something about it, e.g. 'what does xD mean?'",
-     "name": "query",
-     "required": false,
-     "type": 3
-    },
-    {
-     "description": "Target language (defaults to the server's configured language)",
-     "name": "language",
-     "required": false,
-     "type": 3
-    }
-   ],
-   "type": 1
-  },
-  "*|translatelock": {
-   "contexts": null,
-   "default_member_permissions": null,
-   "description": "Mod only. Always auto-translate a user, overriding /notme. Run again to unlock.",
-   "dm_permission": true,
-   "integration_types": null,
-   "name": "translatelock",
-   "nsfw": false,
-   "options": [
-    {
-     "description": "The user to lock or unlock",
-     "name": "user",
-     "required": true,
-     "type": 6
-    }
-   ],
-   "type": 1
-  },
-  "*|translatemute": {
-   "contexts": null,
-   "default_member_permissions": null,
-   "description": "Mod only. Mute a user's auto-translation for a duration (or indefinitely).",
-   "dm_permission": true,
-   "integration_types": null,
-   "name": "translatemute",
-   "nsfw": false,
-   "options": [
-    {
-     "description": "The user to mute",
-     "name": "user",
-     "required": true,
-     "type": 6
-    },
-    {
-     "description": "Duration (e.g. 30m, 2h, 7d). Leave empty for indefinite.",
-     "name": "duration",
-     "required": false,
-     "type": 3
-    }
-   ],
-   "type": 1
-  },
-  "*|translaterange": {
-   "contexts": null,
-   "default_member_permissions": null,
-   "description": "Translate a range of messages (ephemeral). Up to 50 messages.",
-   "dm_permission": true,
-   "integration_types": null,
-   "name": "translaterange",
-   "nsfw": false,
-   "options": [
-    {
-     "description": "Start message link or ID",
-     "name": "from_message",
-     "required": true,
-     "type": 3
-    },
-    {
-     "description": "End message link or ID",
-     "name": "to_message",
-     "required": true,
-     "type": 3
-    }
-   ],
-   "type": 1
-  },
-  "*|translateto": {
-   "contexts": null,
-   "default_member_permissions": null,
-   "description": "Translate one message into any language of your choice (ephemeral).",
-   "dm_permission": true,
-   "integration_types": null,
-   "name": "translateto",
-   "nsfw": false,
-   "options": [
-    {
-     "description": "Link to the message (right-click → Copy Message Link), or its ID",
-     "name": "message_link",
-     "required": true,
-     "type": 3
-    },
-    {
-     "description": "Target language, e.g. 'spanish', 'fr', 'japanese'",
-     "name": "language",
-     "required": true,
-     "type": 3
-    }
-   ],
-   "type": 1
-  },
-  "*|translateunmute": {
-   "contexts": null,
-   "default_member_permissions": null,
-   "description": "Mod only. Unmute a user's auto-translation.",
-   "dm_permission": true,
-   "integration_types": null,
-   "name": "translateunmute",
-   "nsfw": false,
-   "options": [
-    {
-     "description": "The user to unmute",
-     "name": "user",
-     "required": true,
-     "type": 6
+     "description": "Translate a range of messages (ephemeral). Up to 50 messages.",
+     "name": "range",
+     "options": [
+      {
+       "description": "Start message link or ID",
+       "name": "from_message",
+       "required": true,
+       "type": 3
+      },
+      {
+       "description": "End message link or ID",
+       "name": "to_message",
+       "required": true,
+       "type": 3
+      },
+      {
+       "description": "Target language (defaults to the server's configured language)",
+       "name": "language",
+       "required": false,
+       "type": 3
+      }
+     ],
+     "type": 1
     }
    ],
    "type": 1
@@ -618,8 +610,10 @@
     201
    ],
    "system_prompt": "",
+   "system_user_ids": [],
    "usage_count": 3,
-   "usage_day": "2026-12-01"
+   "usage_day": "2026-12-01",
+   "user_system_prompts": {}
   },
   "*|authorized_servers.json": {
    "authorized_guild_ids": [
@@ -653,19 +647,6 @@
    "222": [
     "Nakama"
    ]
-  },
-  "*|notme.json": {
-   "locked_users": {
-    "111": [
-     202
-    ]
-   },
-   "opted_out": {
-    "111": [
-     201
-    ],
-    "222": []
-   }
   },
   "*|stats.json": {
    "111": {
