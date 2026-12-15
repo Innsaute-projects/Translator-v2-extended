@@ -21,8 +21,8 @@ def test_absurdly_long_duration_is_refused(data_dir):
     assert seconds is None
 
 
-def test_parsed_duration_can_be_stored(data_dir):
-    MuteStore().mute(111, 206, _parse_duration("9" * 400 + "d"))
+def test_a_400_digit_duration_is_refused():
+    assert _parse_duration("9" * 400 + "d") is None
 
 
 def test_five_thousand_digit_duration_is_refused_not_a_crash():

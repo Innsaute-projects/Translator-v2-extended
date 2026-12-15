@@ -10,11 +10,11 @@ Approach: the cause is the parser, so `_parse_duration` now returns None unless 
 ## Tests changed
 - `tests/pin/TX/test_pin_text.py::test_parse_duration`: "0m" now None (decision W1); added bounds cases (365d, 366d, huge digit counts, leading zeros).
 - `tests/pin/CM/test_glossary_moderation.py`: `..._zero_length_mute_is_reported_then_dropped` replaced by `..._out_of_range_duration_is_refused` (0s, 0m, 366d, 400 and 5000 digits). The old test pinned the wrong behaviour.
-- Note: hunt `test_parsed_duration_can_be_stored` now trivially passes (`mute(..., None)`); left as is, since it is another task's wording.
+- `test_parsed_duration_can_be_stored` renamed `test_a_400_digit_duration_is_refused`, now asserts the parser refuses it (review fix).
 
 ## Additions
 - New top-level names (module map): `text._is_duration_shape`, `text._DURATION_RE`. `_parse_duration` is annotated `Optional[int]`; it already returned an int.
-- New reply: "❌ Duration must be between 1s and 365d. Leave it empty to mute indefinitely." The malformed-format reply is unchanged. Row in `tasks/approved-changes/task-21.tsv`.
+- New reply: "❌ Duration must be between 1s and 365d. Leave it empty to mute indefinitely." The malformed-format reply is unchanged.
 - `text.py` now imports `MAX_MUTE_SECONDS` from config.
 
 ## Checks
