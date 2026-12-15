@@ -1,0 +1,5 @@
+--- baseline
++++ current
+@@ -1 +1 @@
+-[None, 12.0, 0.0, None, None, inf, None]
++[None, 12.0, 0.0, None, None, 600.0, None]

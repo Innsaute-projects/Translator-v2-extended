@@ -165,7 +165,8 @@
   "_followup"
  ],
  "translatebot.bot.core": [
-  "TranslateBot"
+  "TranslateBot",
+  "_THREAD_TYPES"
  ],
  "translatebot.commands.helpers": [
   "is_owner",

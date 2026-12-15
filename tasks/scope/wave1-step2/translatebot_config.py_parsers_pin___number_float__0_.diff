@@ -1,0 +1,5 @@
+--- baseline
++++ current
+@@ -1 +1 @@
+-['ValueError: must be a number', 0.0, 1.0, 'ValueError: must be 0 or greater', 0.5, 1.0, 1.5, 'ValueError: must be a number', nan, inf, 7.0, 5000.0, 100.0]
++['ValueError: must be a number', 0.0, 1.0, 'ValueError: must be 0 or greater', 0.5, 1.0, 1.5, 'ValueError: must be a number', 'ValueError: must be a finite number', 'ValueError: must be a finite number', 7.0, 5000.0, 100.0]

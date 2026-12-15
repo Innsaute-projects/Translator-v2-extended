@@ -273,6 +273,45 @@
      "type": 1
     },
     {
+     "description": "Mod only. Keep a channel's translations out of the shared translations channel.",
+     "name": "exclude",
+     "options": [
+      {
+       "choices": [
+        {
+         "name": "on",
+         "value": "on"
+        },
+        {
+         "name": "off",
+         "value": "off"
+        }
+       ],
+       "description": "On: its translations post in the channel itself. Off: back to the translations channel",
+       "name": "excluded",
+       "required": true,
+       "type": 3
+      },
+      {
+       "channel_types": [
+        0,
+        5,
+        15,
+        16,
+        2,
+        10,
+        12,
+        11
+       ],
+       "description": "A channel, forum or thread (default: this one; threads follow their channel)",
+       "name": "channel",
+       "required": false,
+       "type": 7
+      }
+     ],
+     "type": 1
+    },
+    {
      "description": "Mod only. Mute a user's auto-translation for a duration (or indefinitely).",
      "name": "mute",
      "options": [
@@ -283,7 +322,7 @@
        "type": 6
       },
       {
-       "description": "Duration (e.g. 30m, 2h, 7d). Leave empty for indefinite.",
+       "description": "Duration (e.g. 30m, 2h, 7d; at most 365d). Leave empty for indefinite.",
        "name": "duration",
        "required": false,
        "type": 3
@@ -627,13 +666,17 @@
      "3001": true,
      "3002": false
     },
-    "enabled": true
+    "enabled": true,
+    "excluded": [
+     3003
+    ]
    },
    "222": {
     "channels": {
      "4001": true
     },
-    "enabled": false
+    "enabled": false,
+    "excluded": []
    }
   },
   "*|command_sync.json": {
