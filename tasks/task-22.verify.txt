@@ -1,0 +1,20 @@
+CONCERNS 2
+Reviewed 48961ce..HEAD (worktree agent-ab656799affcfcbe9; working tree clean)
+Concerns:
+1. ask.py ask_command permission gate: relies on interaction.permissions via _can_read. In a DM (or a context where /ask is used outside a guild) permissions come from the DM default set; whether view_channel/read_message_history are True there was not checked. A channel_history>0 call in a DM or on a channel type with unusual permissions could be refused wrongly. Also _can_read returns the raw `and` of two flags, used as a truthy value only; fine here.
+2. ask.py _channel_history_note: the strip loop removes only the exact lowercase tag. Variants (case, whitespace like `</channel_history >`) are untouched as before; the fence is still only guarded against the exact tag. Also text built from author names/embeds is covered only if it goes through format_context (with_embeds=False), which looks right but the closing tag in an author display name was not traced.
+Design choices:
+- Refusal reply text "❌ You need Read Message History in this channel to use `channel_history`." ephemeral, nothing called (decision W6, user).
+- Refusal happens before the daily quota is charged, so a refused call costs nothing (owner's assumption; reasonable).
+- Gate only applies when channel_history > 0; other /ask use is unaffected (owner).
+- Closing tag removed repeatedly, not escaped or rejected: the message text is silently altered (owner; matches the old behaviour of silent removal).
+- Hunt test for BH-ST-8 had its assertion changed to match W6 (covered by decision W6). No approved-changes tsv for task 22; the new reply text is not a contract snapshot unless the commands snapshot includes replies (not checked).
+
+--- Round 2 (re-check) ---
+NO CONCERNS
+Reviewed 827296d..74ba955
+1. DM gate: resolved. Gate now needs interaction.guild not None; DM test added. (Minor, not a concern: an app used in a guild it is not installed in may report guild None and skip the gate; history there likely cannot be fetched anyway.)
+2. Closing-tag variants: resolved. Case-insensitive, whitespace-tolerant regex applied repeatedly; parametrized test covers variants and nesting. Looked at: format_context output is the only text going into the fence.
+Design choices (new):
+- DMs are never gated on channel_history (owner).
+- Tags like `< / Channel_History >` are silently removed from history text (owner); could alter legitimate text that quotes such a tag.

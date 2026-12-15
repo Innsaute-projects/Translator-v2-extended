@@ -130,3 +130,41 @@
 2026-12-05 15:30:33	10	done	hunt: only tests/hunt/TX, probes, findings changed; 20 findings; no verifier (no production code)
 2026-12-05 15:31:24	orch	note	batch 3 merged at 13ac497: check 793 PASS (88 xfail findings), seams PASS, scope UNCHANGED; triage in tasks/triage.md; stopped for user
 2026-12-15 08:03:10	orch	note	baseline moved bc952a8 -> 38229f5 (old: baseline-v2), scope UNCHANGED; wave-1 answers recorded (W4 redesigned: channel exclusion)
+2026-12-15 08:09:16	orch	note	wave 1 step 1 base 48961ce: tasks 18-22 owners launched, 23 by orchestrator
+2026-12-15 08:09:27	21	launched	worktree /home/innsaute/translator/.claude/worktrees/agent-a90102d9a5dfb30fe, branch worktree-agent-a90102d9a5dfb30fe
+2026-12-15 08:09:33	22	launched	worktree /home/innsaute/translator/.claude/worktrees/agent-ab656799affcfcbe9, branch worktree-agent-ab656799affcfcbe9
+2026-12-15 08:09:35	20	launched	worktree /home/innsaute/translator/.claude/worktrees/agent-aeac4a4b84d023bb2, branch worktree-agent-aeac4a4b84d023bb2
+2026-12-15 08:09:35	18	launched	worktree /home/innsaute/translator/.claude/worktrees/agent-aa4ea63cc3309147a, branch worktree-agent-aa4ea63cc3309147a
+2026-12-15 08:09:41	19	launched	worktree /home/innsaute/translator/.claude/worktrees/agent-af4e41ea08ade41f5, branch worktree-agent-af4e41ea08ade41f5
+2026-12-15 08:10:27	23	built	CM-4 fixed in helpers._readable_channel (fetch_member only); check PASS 796; scope: 2 areas, both CM-4; commit 777544c (orchestrator)
+2026-12-15 08:10:28	22	built	ST-8/CM-2, CM-3 fixed; check PASS
+2026-12-15 08:10:43	23	verify	CONCERNS 1
+2026-12-15 08:10:50	23	done	verify CONCERNS 1 resolved: no approval row needed (no snapshot item changed; pin rewrites follow BH-CM-4); design choice to user: transient HTTP errors read as no access (as before)
+2026-12-15 08:10:52	21	built	BH-TX-4/ST-9/CM-8 fixed; check PASS
+2026-12-15 08:11:04	22	verify	CONCERNS 2
+2026-12-15 08:11:11	18	built	BH-TX-1, TX-2, TX-5 fixed; check PASS
+2026-12-15 08:11:24	21	verify	NO CONCERNS
+2026-12-15 08:12:00	orch	note	task 22 defects sent: DM gate (no Read History perms in DMs), closing-tag variants; task 21: trivial hunt test, stray reply-kind approval row; snapshot contract.json still holds pre-menu commands (task-15/16 rows unapplied): run update-snapshots after step-1 merge
+2026-12-15 08:12:15	21	built	review fixes applied; check PASS
+2026-12-15 08:12:27	21	built	unused import removed; hunt/TX PASS
+2026-12-15 08:12:33	21	done	verify NO CONCERNS; review fixes (trivial hunt test made a TX-4 assertion, stray reply-kind approval file removed, unused import) checked by orchestrator
+2026-12-15 08:13:09	22	built	review fixes: DM gate, fence variants; check PASS
+2026-12-15 08:13:25	22	verify	NO CONCERNS
+2026-12-15 08:13:28	20	assumption	_MAX_JSON_STARTS=64 kept private in parsing.py (config.py is task 18's)
+2026-12-15 08:13:28	20	built	BH-TX-3, TX-6, BT-1 fixed; check PASS
+2026-12-15 08:13:56	22	built	gate uses guild_id; check subset PASS
+2026-12-15 08:14:00	20	verify	CONCERNS 2
+2026-12-15 08:14:02	22	done	verify round 2 NO CONCERNS; final one-line change (gate keyed on guild_id) checked by orchestrator
+2026-12-15 08:14:09	19	assumption	the .bad copy keeps the whole file name: <file>.json.<UTC YYYYmmdd-HHMMSS>.bad; a created data/ dir is 0700; a failed .bad copy is logged only (saves are not blocked)
+2026-12-15 08:14:10	18	verify	NO CONCERNS
+2026-12-15 08:14:27	19	built	BH-ST-1,2,3,4,5,6,7(store),10,17 fixed; check PASS; report tasks/task-19.report.md
+2026-12-15 08:14:44	18	done	verify NO CONCERNS (opus); design choices passed to user
+2026-12-15 08:14:56	orch	note	task 20 defect sent: JSON scan bounded by scanned chars (JSONDecodeError.pos), not by 64 tries; regress test must not pin first-value-wins; concern 2 (alert at strike 1) unchanged vs old code. task 19 built -> verifier (opus)
+2026-12-15 08:15:21	20	built	review concern 1 fixed (scan budget); check PASS
+2026-12-15 08:15:36	20	verify	CONCERNS 1
+2026-12-15 08:15:51	20	done	verify round 2 CONCERNS 1 accepted: residue (several far-scanning failed tries before JSON give None) is the intended bound; first-value-wins deliberately not pinned (wave-2 territory, TX-9 area)
+2026-12-15 08:17:55	19	verify	CONCERNS 3
+2026-12-15 08:19:01	orch	note	task 19 round-1 defects sent: dedupe .bad copies; failed copy blocks saves (retry before save); finest drop granularity (task 24 excluded must follow); chmod 600 existing files at load; per-field types (ask_config access_enabled fail-open, ID lists). plan.md task 24 entry updated
+2026-12-15 08:22:15	19	built	review round 1 fixed (copies deduped, save blocked until copy, smallest piece, chmod on load, typed fields); check PASS
+2026-12-15 08:24:38	19	verify	NO CONCERNS
+2026-12-15 08:24:58	19	done	verify round 2 NO CONCERNS (opus); round-1 defects fixed (dedupe copies, pending copy blocks saves, smallest-piece drops, chmod 600 at load, per-field types)

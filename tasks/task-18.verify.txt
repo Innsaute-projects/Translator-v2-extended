@@ -1,0 +1,17 @@
+NO CONCERNS
+Reviewed 48961ce..2068695
+Concerns:
+- None. Beyond their own cases I looked at: load_config() and its only callers (app.py exit 1, conftest session assert, the pin/smoke tests asserting `load_config() == []`) against the import-time, never-cleared `_ENV_PROBLEMS` (all bad-value test calls isolate it); the /config write path (admin.py set_key, quoted values) against loading with interpolate=False, and whether anything else reads .env (nothing: no scripts, compose or service files); `_number(float)` readers (the four float SETTINGS through /config and load_config); the module-level constants staying plain attributes for set_constant/_patch_everywhere; the rewritten TX-1 hunt test's load_dotenv side effects on os.environ (only the one key is new, and monkeypatch restores it). Working tree clean; no snapshot or contract change, so no approvals file is needed.
+
+Design choices:
+- .env is loaded literally (`interpolate=False`): `${NAME}` is never expanded for any variable, including ones written by hand. Any `${...}` already in a .env now loads as literal text (decisions.md W7, plan).
+- Every float setting refuses nan, inf, -inf and overflowing values like 1e999 with "must be a finite number", shown through the existing "❌ Invalid value for `KEY`: ..." reply (INDEX 1A, plan). Huge finite values such as 1e300 are still accepted (owner; magnitude bounds are left to other findings).
+- The finite check runs before the range check, so LANGDETECT_CONFIDENCE_THRESHOLD answers "must be a finite number" to inf/nan, not its "must be between 0.0 and 1.0" range text (owner).
+- A nan/inf value that an earlier /config already saved to .env now fails load_config, and the bot will not start until someone edits .env by hand. No fallback to the default (owner, following INDEX 1A's startup rule).
+- A malformed .env number or ID list stops startup with a listed problem. The bot does not start on the default with a warning (INDEX 1A, plan). The default, or the good IDs in a list, is kept only so the import succeeds.
+- Problem texts: "<VAR> must be a whole number, got '<raw>'"; "<VAR> must be a finite number, got '<raw>'", which is also used when a float is not a number at all (e.g. 'abc'), where /config says "must be a number" for the same input; "<VAR> has entries that are not whole numbers: 'a', 'b'". The raw value goes to the log cut to 40 characters, and every bad list entry is listed (owner).
+- A malformed OWNER_USER_ID is reported once, without also saying "OWNER_USER_ID is missing". A value of 0 still reads as missing (owner).
+- Order of the startup error list: settings errors, then .env number/list problems, then missing secrets. Cross-setting checks are skipped while any of these exist (owner; follows the existing rule).
+- A blank or whitespace-only numeric .env value now means the default. Before, whitespace-only crashed at import (owner, implicit).
+- The float .env constants RANGE_TRANSLATE_COOLDOWN_SECONDS and PASSWORD_ATTEMPT_COOLDOWN_SECONDS treat nan/inf as malformed. Negative values are still accepted, as before (owner; bounds out of scope).
+- The TX-1 hunt test body now loads through `config._load_env_file()` instead of `dotenv_values`, because `dotenv_values` interpolates by default and could not show the W7 fix. It now covers only the startup loader (owner, listed in the report; follows W7).

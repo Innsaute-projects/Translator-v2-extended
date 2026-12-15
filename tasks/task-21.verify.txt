@@ -1,0 +1,9 @@
+NO CONCERNS
+Reviewed 48961ce..HEAD (worktree agent-a90102d9a5dfb30fe; status clean)
+Concerns: none. Looked beyond the case: _parse_duration's only caller is autotranslate_mute (grep); the new range reply is approved in task-21.tsv; the changed pin tests follow W1; the return type changed from float to int and nothing else reads it. Minor: a long run of non-ASCII zero digits (e.g. fullwidth) is refused as out of range because lstrip("0") only strips ASCII; harmless.
+Design choices:
+- Mute duration must be >0 and <=365d (MAX_MUTE_SECONDS); decisions.md W1 (user).
+- Out-of-range gets a new ephemeral reply, malformed keeps the old one; W1.
+- "0m" etc. is now refused instead of being stored as an already-expired mute (old pinned behaviour replaced); W1.
+- `duration` option description not updated to mention the limit; plan (not decided).
+- Hunt test test_parsed_duration_can_be_stored now passes trivially; owner left it as is.

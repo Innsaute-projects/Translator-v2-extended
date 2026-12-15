@@ -1,0 +1,9 @@
+CONCERNS 1
+Reviewed 48961ce..777544c
+Concerns:
+1. tasks/approved-changes/ has no task-23.tsv. Two pinned tests in tests/pin/CM/test_helpers.py were rewritten (AttributeError pins became behaviour pins) and 3 hunt xfails were removed. plan.md names this change, and a decision line may cover it, but no approval file records it.
+Beyond that I looked at _readable_channel and its callers (_fetch_linked_message, translate message and range). The `get_member` call is gone, and the only other `get_member` in translatebot is guild-level in moderation.py. fetch_member raises NotFound, a subclass of HTTPException, for a non-member, so it returns None as intended. A transient HTTP error (429 or 5xx) is also treated as "no access", the same as the original code's fallback. There is now one extra API call per private-thread link for non-managers. Uncommitted changes are only HANDOFF.md and tasks/log.tsv, so no source is uncommitted.
+Design choices:
+- Private-thread membership is checked only with fetch_member, with no cache shortcut. Chosen by plan (task 23).
+- Any HTTPException from fetch_member, including rate limits and server errors, gives the generic "Couldn't find that message, or you don't have access" reply. Chosen by the owner, kept from the original fallback. It is mildly doubtful because a transient error shows up as no access.
+- Users with manage_threads skip the membership check. This is existing behaviour and unchanged.

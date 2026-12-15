@@ -1,0 +1,21 @@
+CONCERNS 2
+Reviewed 48961ce..6dadcc8
+Concerns:
+1. parsing._extract_json: the new 64-bracket limit changes behaviour for valid replies. A model reply with more than 64 "{" or "[" characters of chatter or code before the real JSON now returns None (failed batch items). Before, it parsed. The cap is a heuristic and the old behaviour was only slow, not wrong, for such input. Related: the fallback still returns the first complete value found, so stray "[1]" chatter wins (the new test pins this).
+2. client._record_failure / parsing._retry_after: a Retry-After of 600 s or more (clamped to the cap) on the very first 429 sets cooldown >= MAX, so the "probably hit its limit" alert fires on strike 1. Before, a huge value did this too, but now every ordinary 10 min or longer Retry-After counts the same way. Check this is the intended alert trigger.
+Design choices:
+- /ask failure text is fixed ("Request failed. The details are in the bot's log."): decision W5.
+- Retry-After capped at MAX_RATE_LIMIT_COOLDOWN (600 s), nan = 0, inf = cap: INDEX 1C TX-3. The pinned test with 900 s -> 15 min alert now expects 600 s -> 10 min (changed test, covered by INDEX).
+- _MAX_JSON_STARTS = 64 lives in parsing.py, not config.py: the owner's choice (report assumption); 64 as the number is also the owner's.
+- RecursionError in _extract_json means None (unparseable): per INDEX TX-6.
+- Clamping is done twice (header parser and _server_wait): the owner's choice, to cover hand-built APIErrors.
+
+--- Round 2 (re-check) ---
+CONCERNS 1
+Reviewed 6dadcc8..0b72c70
+1. Resolved in the main (cheap failing brackets before the JSON now parse; the count cap is gone). One residue: a reply with a few long-failing tries (for example four or more unclosed brackets whose failure position is near the end) before real JSON still gives up with None. This is a narrow case and the work bound is intended.
+2. Not a problem: the old code also alerted on strike 1 for Retry-After >= 600 (cooldown = max(retry_after, backoff)). Accepted.
+Concerns:
+3. (residue of 1) The "first value wins" behaviour is no longer pinned by any test. The work bound now depends on error positions, so behaviour for replies with some failed tries and then JSON is untested beyond the 100x "[a]" case.
+Design choices:
+- _MAX_SCAN_PASSES = 4 (total failed-scan work up to 4x the reply length): owner's choice, replaces the 64-try count.

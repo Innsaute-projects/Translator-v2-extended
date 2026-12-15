@@ -1,7 +1,7 @@
 # HANDOFF (orchestrator state; overwritten, not appended)
-**Where:** branch `restructure`. Batches 1, 2, 2b, 3 merged: check 793 PASS + 88 xfailed (findings), seams 24 PASS. `baseline` = 38229f5 (moved 2026-12-15, scope UNCHANGED); `baseline-v2` = bc952a8 (pre-menu); `baseline-original` = original main.py.
-**In flight:** none. All worktrees removed.
-**Open:** STOPPED for the user. Wave 1 is planned in tasks/triage.md ("Wave 1 detail": groups 1A-1H). W1-W3, W5-W8 decided (decisions.md 2026-12-15). W4 was redesigned by the user (channel exclusion, task 1G); details and contract changes approved. D1-D8 (incl. multi-server Q1-Q12) stay open until after wave 1 (user); the Q3 fact is known (decisions.md).
-**Next:** record answers in decisions.md; /wave wave 1: tasks/bugs/INDEX.md, tasks/wave-brief.md, plan.md tasks 18+ (1A-1F in parallel, then 1G, then 1H); then the multi-server build (M1 -> M2a-c -> M3) as contract v2; then waves 2-3.
-**Read first:** tasks/triage.md, tasks/findings/*.md, tasks/proposals/multi-server.md, decisions.md, tasks/verify-patterns.md, ~/.claude/skills/wave/SKILL.md, ~/.claude/skills/dispatch/run-loop.md.
+**Where:** branch `restructure`, wave 1 step 1 running from base 48961ce. `baseline` = 38229f5 (moved 2026-12-15); `baseline-v2` = bc952a8; `baseline-original` = original main.py.
+**In flight:** task-owner agents for tasks 18, 19 (opus), 20, 21, 22, each in its own worktree (paths in their `launched` lines in tasks/log.tsv). Task 23 (CM-4) is done by the orchestrator in the main checkout.
+**Open:** none from agents yet. D1-D8 and multi-server Q1-Q12 stay open until after wave 1 (user).
+**Next:** verify each task as it logs `built` (verifier, base 48961ce); merge 18-23 in order; then task 24 alone, then task 25; then the baseline move (explicit yes) and the wave-1 report.
+**Read first:** plan.md tasks 18-25, tasks/bugs/INDEX.md, tasks/wave-brief.md, decisions.md (2026-12-15 lines), ~/.claude/skills/wave/SKILL.md, ~/.claude/skills/dispatch/run-loop.md.
 **Notes:** never start the bot (.env has a live token). Hosting: 512 MB RAM, 1 GB disk. Merged worktrees may be removed without asking.

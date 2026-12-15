@@ -553,7 +553,8 @@ Produces:    BH-BT-2 resolved as the user decided (decisions.md, W4 detail, W4 c
 - `AutoTranslateStore` keeps a per-guild `excluded` channel list (Data shapes, v1.1): `set_excluded(guild_id,
   channel_id, excluded: bool)`, `is_excluded(guild_id, channel_id, parent_id=None) -> bool` (a thread is excluded
   when it or its parent channel is) and `excluded_channels(guild_id) -> List[int]` for display. An old file loads
-  with `[]`; a bad entry follows task 19's per-entry rule.
+  with `[]`; a bad entry follows task 19's per-entry rule: one bad ID is dropped alone and never drops the guild's
+  other exclusions or settings (fail closed for privacy).
 - `_output_channel`: in `dedicated_channel` mode, a message whose channel (or, for a thread, its parent) is excluded
   in its server posts in its own channel. This covers every public post (auto-translation and reactions); private
   replies (/translate, the context menu) are unaffected. Everything else is unchanged.
