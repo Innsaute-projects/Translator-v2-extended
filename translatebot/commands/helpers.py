@@ -73,6 +73,17 @@ def _on_demand_note() -> str:
     return f"-# This only affects auto-translation. Anyone can still translate these messages on demand{reaction}."
 
 
+_SAVE_NOTE = "-# ⚠️ Couldn't save to disk: this lasts until the bot restarts."
+
+
+def _save_note(*stores: Any) -> str:
+    """The line to add to a reply after a store change: empty, or the warning when a store's last save failed.
+
+    Pass every store the command changed; add it only to replies that report a change (decisions.md W3).
+    """
+    return f"\n{_SAVE_NOTE}" if any(store.unsaved for store in stores) else ""
+
+
 _NO_ACCESS = "❌ Couldn't find that message, or you don't have access to it."
 
 

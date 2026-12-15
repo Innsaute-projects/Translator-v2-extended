@@ -10,7 +10,9 @@ from dotenv import set_key
 
 from translatebot.bot.core import TranslateBot
 from translatebot.bot.embeds import _followup
-from translatebot.commands.helpers import _guild_id, _require_activated, _require_admin, _require_guild, _require_owner
+from translatebot.commands.helpers import (
+    _guild_id, _require_activated, _require_admin, _require_guild, _require_owner, _save_note,
+)
 from translatebot.config import (
     ENV_FILE,
     MASTER_PASSWORD,
@@ -64,7 +66,9 @@ def register(bot: TranslateBot) -> None:
             await interaction.response.send_message("This server is already activated.", ephemeral=True)
         else:
             bot.auth.authorize(_guild_id(interaction))
-            await interaction.response.send_message("✅ This server is now activated. Mods can now use bot commands.")
+            await interaction.response.send_message(
+                "✅ This server is now activated. Mods can now use bot commands." + _save_note(bot.auth)
+            )
 
     @bot.tree.command(name="status", description="Check whether this server is activated.")
     async def status_command(interaction: discord.Interaction):

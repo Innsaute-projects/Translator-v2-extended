@@ -6,7 +6,7 @@ import discord
 from discord import app_commands
 
 from translatebot.bot.core import TranslateBot
-from translatebot.commands.helpers import _guild_id, _on_demand_note, _require_guild_admin
+from translatebot.commands.helpers import _guild_id, _on_demand_note, _require_guild_admin, _save_note
 from translatebot.config import cfg
 from translatebot.text import _is_duration_shape, _parse_duration
 
@@ -29,6 +29,7 @@ def register(bot: TranslateBot) -> None:
         turn_on = enabled.value == "on"
         bot.auto_translate.set_guild(_guild_id(interaction), turn_on)
         text = f"✅ Auto-translation is now **{_on_off(turn_on)}** server-wide.\n-# Per-channel overrides (if any) still apply."
+        text += _save_note(bot.auto_translate)
         await interaction.response.send_message(text, ephemeral=True)
 
     @autotranslate_group.command(name="channel", description="Mod only. Turn auto-translation on or off for one channel.")
@@ -47,7 +48,8 @@ def register(bot: TranslateBot) -> None:
         target = channel or interaction.channel
         bot.auto_translate.set_channel(_guild_id(interaction), target.id, turn_on)
         await interaction.response.send_message(
-            f"✅ Auto-translation is now **{_on_off(turn_on)}** in {target.mention}.", ephemeral=True
+            f"✅ Auto-translation is now **{_on_off(turn_on)}** in {target.mention}." + _save_note(bot.auto_translate),
+            ephemeral=True,
         )
 
     @autotranslate_group.command(
@@ -93,6 +95,8 @@ def register(bot: TranslateBot) -> None:
             text = f"ℹ️ {target.mention} isn't excluded from the translations channel."
         if changed and cfg.OUTPUT_MODE != "dedicated_channel":
             text += "\n-# No translations channel is in use right now, so this takes effect once one is set."
+        if changed:
+            text += _save_note(bot.auto_translate)
         await interaction.response.send_message(text, ephemeral=True)
 
     @autotranslate_group.command(name="mute", description="Mod only. Mute a user's auto-translation for a duration (or indefinitely).")
@@ -111,7 +115,8 @@ def register(bot: TranslateBot) -> None:
         bot.mute.mute(_guild_id(interaction), user.id, seconds)
         length = f"for {duration}" if duration else "indefinitely"
         await interaction.response.send_message(
-            f"✅ {user.mention}'s auto-translation is muted {length}.\n{_on_demand_note()}", ephemeral=True
+            f"✅ {user.mention}'s auto-translation is muted {length}.\n{_on_demand_note()}" + _save_note(bot.mute),
+            ephemeral=True,
         )
 
     @autotranslate_group.command(name="unmute", description="Mod only. Unmute a user's auto-translation.")
@@ -120,7 +125,7 @@ def register(bot: TranslateBot) -> None:
         if not await _require_guild_admin(interaction):
             return
         if bot.mute.unmute(_guild_id(interaction), user.id):
-            text = f"✅ {user.mention}'s auto-translation is unmuted."
+            text = f"✅ {user.mention}'s auto-translation is unmuted." + _save_note(bot.mute)
         else:
             text = f"{user.mention} was not muted."
         await interaction.response.send_message(text, ephemeral=True)

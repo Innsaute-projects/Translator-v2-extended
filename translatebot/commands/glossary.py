@@ -4,7 +4,7 @@ import discord
 from discord import app_commands
 
 from translatebot.bot.core import TranslateBot
-from translatebot.commands.helpers import _guild_id, _require_guild, _require_guild_admin
+from translatebot.commands.helpers import _guild_id, _require_guild, _require_guild_admin, _save_note
 
 
 def register(bot: TranslateBot) -> None:
@@ -21,7 +21,7 @@ def register(bot: TranslateBot) -> None:
             text = "❌ Empty term."
         elif bot.glossary.add(_guild_id(interaction), term):
             bot.bump_revision()
-            text = f"✅ Added `{term}` to the glossary."
+            text = f"✅ Added `{term}` to the glossary." + _save_note(bot.glossary)
         else:
             text = f"`{term}` is already in the glossary."
         await interaction.response.send_message(text, ephemeral=True)
@@ -34,7 +34,7 @@ def register(bot: TranslateBot) -> None:
         term = term.strip()
         if bot.glossary.remove(_guild_id(interaction), term):
             bot.bump_revision()
-            text = f"✅ Removed `{term}` from the glossary."
+            text = f"✅ Removed `{term}` from the glossary." + _save_note(bot.glossary)
         else:
             text = f"`{term}` wasn't in the glossary."
         await interaction.response.send_message(text, ephemeral=True)
