@@ -72,8 +72,8 @@ def _is_skip(value: str) -> bool:
     return bool(value) and value.strip(" \t\r\n.!\"'`*").upper() == SKIP_SENTINEL
 
 
-# Most brackets `_extract_json` tries as the start of the JSON value in a reply.
-_MAX_JSON_STARTS = 64
+# `_extract_json` gives up once its failed tries have scanned this many times the length of the reply in total.
+_MAX_SCAN_PASSES = 4
 
 
 def _extract_json(content: str) -> Any:
@@ -91,14 +91,15 @@ def _extract_json(content: str) -> Any:
     except RecursionError:  # nested too deeply to be an answer
         return None
     decoder = json.JSONDecoder()
-    attempts = 0
+    scanned, scan_limit = 0, _MAX_SCAN_PASSES * len(cleaned)
     for start, character in enumerate(cleaned):
         if character in "{[":
-            attempts += 1
-            if attempts > _MAX_JSON_STARTS:  # each failed attempt rescans to the end: bound the total work
-                return None
             try:
                 return decoder.raw_decode(cleaned, start)[0]
+            except json.JSONDecodeError as error:
+                scanned += max(1, error.pos - start)  # a failed try may scan to the end: bound the total work
+                if scanned > scan_limit:
+                    return None
             except ValueError:
                 continue
             except RecursionError:

@@ -10,5 +10,5 @@ def test_unclosed_brackets_are_unparseable_quickly():
     assert time.monotonic() - start < 2.0
 
 
-def test_json_after_a_few_brackets_of_chatter_still_parses():
-    assert _extract_json("Notes [1] and [2]: [{\"id\": 0}]") == [1]  # the first complete value wins, as before
+def test_json_after_many_cheap_failing_brackets_still_parses():
+    assert _extract_json("Notes " + "[a] " * 100 + '{"id": 0}') == {"id": 0}
