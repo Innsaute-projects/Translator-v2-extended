@@ -52,15 +52,15 @@ def test_auth_revoke_known_saves_and_logs_unknown_does_nothing(data_dir, caplog)
 
 def test_auto_load_dump(data_dir):
     store = AutoTranslateStore()
-    assert store.guilds == {111: {"enabled": True, "channels": {3001: True, 3002: False}},
-                            222: {"enabled": False, "channels": {4001: True}}}
-    assert store.dump() == {"111": {"enabled": True, "channels": {"3001": True, "3002": False}},
-                            "222": {"enabled": False, "channels": {"4001": True}}}
+    assert store.guilds == {111: {"enabled": True, "channels": {3001: True, 3002: False}, "excluded": {3003}},
+                            222: {"enabled": False, "channels": {4001: True}, "excluded": set()}}
+    assert store.dump() == {"111": {"enabled": True, "channels": {"3001": True, "3002": False}, "excluded": [3003]},
+                            "222": {"enabled": False, "channels": {"4001": True}, "excluded": []}}
 
 
 def test_auto_load_defaults_for_missing_keys(data_dir):
     (data_dir / "auto_translate.json").write_text('{"5": {}}', encoding="utf-8")
-    assert AutoTranslateStore().guilds == {5: {"enabled": True, "channels": {}}}
+    assert AutoTranslateStore().guilds == {5: {"enabled": True, "channels": {}, "excluded": set()}}
 
 
 @pytest.mark.parametrize("guild, channel, parent, expected", [
@@ -81,8 +81,8 @@ def test_auto_is_enabled(data_dir, guild, channel, parent, expected):
 def test_auto_set_guild_creates_entry_and_saves(data_dir):
     store = AutoTranslateStore()
     store.set_guild(333, False)
-    assert store.guilds[333] == {"enabled": False, "channels": {}}
-    assert saved(data_dir, "auto_translate.json")["333"] == {"enabled": False, "channels": {}}
+    assert store.guilds[333] == {"enabled": False, "channels": {}, "excluded": set()}
+    assert saved(data_dir, "auto_translate.json")["333"] == {"enabled": False, "channels": {}, "excluded": []}
     store.set_guild(111, False)
     assert store.guilds[111]["enabled"] is False and store.guilds[111]["channels"] == {3001: True, 3002: False}
 
@@ -91,7 +91,7 @@ def test_auto_set_channel_saves(data_dir):
     store = AutoTranslateStore()
     store.set_channel(333, 5000, True)
     store.set_channel(111, 3001, False)
-    assert store.guilds[333] == {"enabled": True, "channels": {5000: True}}
+    assert store.guilds[333] == {"enabled": True, "channels": {5000: True}, "excluded": set()}
     assert saved(data_dir, "auto_translate.json")["111"]["channels"] == {"3001": False, "3002": False}
 
 

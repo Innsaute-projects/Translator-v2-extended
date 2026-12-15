@@ -65,7 +65,7 @@ async def test_autotranslate_list_cuts_at_a_line_and_counts_the_rest(flow_bot, f
     for n in range(60):  # 60 indefinite mutes of ids that are not members: "`<id>` (left server) (indefinitely)"
         flow_bot.mute.mute(111, 700000000000000000 + n, None)
     interaction = await fake_discord.command("autotranslate list", mod_in(fake_discord))
-    field = interaction.last.embed.fields[2].value
+    field = interaction.last.embed.fields[3].value
     *shown, tail = field.split("\n")
     assert all(line.endswith("(indefinitely)") for line in shown), shown[-1]
     hidden = 62 - len(shown)  # the 2 fixture mutes plus our 60
@@ -74,8 +74,8 @@ async def test_autotranslate_list_cuts_at_a_line_and_counts_the_rest(flow_bot, f
 
 async def test_autotranslate_list_fits_a_short_list_whole(flow_bot, fake_discord):
     interaction = await fake_discord.command("autotranslate list", mod_in(fake_discord))
-    assert interaction.last.embed.fields[2].name == "Muted by a mod (2)"
-    assert "…" not in interaction.last.embed.fields[2].value
+    assert interaction.last.embed.fields[3].name == "Muted by a mod (2)"
+    assert "…" not in interaction.last.embed.fields[3].value
 
 
 # --- channel settings and other servers (pinned: correct today) ---------------------------------------------------

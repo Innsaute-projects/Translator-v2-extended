@@ -35,7 +35,7 @@ class GuildAuthStore(JsonStore):
 
 
 class AutoTranslateStore(JsonStore):
-    """Per-guild on/off (default on), with per-channel overrides."""
+    """Per-guild on/off (default on), with per-channel overrides and the channels excluded from the shared translations channel."""
     filename = "auto_translate.json"
 
     def load(self, raw: Any) -> None:
@@ -53,13 +53,15 @@ class AutoTranslateStore(JsonStore):
             for cid, channel_enabled in self._field(entry, "channels", {}, dict, what=f"guild {gid!r} channels").items():
                 with self._skip_if_bad(f"guild {gid!r} channel {cid!r}"):
                     channels[_snowflake(cid)] = _checked(channel_enabled, bool)
-            self.guilds[guild_id] = {"enabled": enabled, "channels": channels}
+            # Each bad excluded ID is dropped alone: the other exclusions and the guild's settings stay.
+            self.guilds[guild_id] = {"enabled": enabled, "channels": channels, "excluded": self._id_set(entry, "excluded")}
 
     def dump(self) -> Any:
         return {
             str(gid): {
                 "enabled": entry["enabled"],
                 "channels": {str(cid): enabled for cid, enabled in entry["channels"].items()},
+                "excluded": sorted(entry["excluded"]),
             }
             for gid, entry in self.guilds.items()
         }
@@ -79,9 +81,18 @@ class AutoTranslateStore(JsonStore):
         entry = self.guilds.get(guild_id, {"enabled": True, "channels": {}})
         return entry["enabled"], sorted(entry["channels"].items())
 
+    def is_excluded(self, guild_id: int, channel_id: int, parent_id: Optional[int] = None) -> bool:
+        """True when the channel, or the parent channel of a thread, is excluded from the shared translations channel."""
+        excluded = self.guilds.get(guild_id, {}).get("excluded", ())
+        return channel_id in excluded or (parent_id is not None and parent_id in excluded)
+
+    def excluded_channels(self, guild_id: int) -> List[int]:
+        """The guild's excluded channel IDs, sorted, for display."""
+        return sorted(self.guilds.get(guild_id, {}).get("excluded", ()))
+
     def _entry(self, guild_id: int) -> dict:
         """The guild's settings, created (on, no overrides) when it has none yet."""
-        return self.guilds.setdefault(guild_id, {"enabled": True, "channels": {}})
+        return self.guilds.setdefault(guild_id, {"enabled": True, "channels": {}, "excluded": set()})
 
     def set_guild(self, guild_id: int, enabled: bool) -> None:
         """Turn auto-translation on or off for the whole server; channel overrides stay."""
@@ -91,6 +102,15 @@ class AutoTranslateStore(JsonStore):
     def set_channel(self, guild_id: int, channel_id: int, enabled: bool) -> None:
         """Override the server setting for one channel (or thread)."""
         self._entry(guild_id)["channels"][channel_id] = enabled
+        self.save()
+
+    def set_excluded(self, guild_id: int, channel_id: int, excluded: bool) -> None:
+        """Exclude a channel from (or return it to) the shared translations channel; its threads follow it."""
+        entry = self._entry(guild_id)
+        if excluded:
+            entry["excluded"].add(channel_id)
+        else:
+            entry["excluded"].discard(channel_id)
         self.save()
 
 

@@ -202,8 +202,8 @@ async def test_autotranslate_server_wide_off(flow_bot, fake_discord, data_dir):
     assert (ia.last.content, ia.last.ephemeral) == (
         "✅ Auto-translation is now **OFF** server-wide.\n-# Per-channel overrides (if any) still apply.", True)
     assert _json(data_dir, "auto_translate.json") == {
-        "111": {"enabled": False, "channels": {"3001": True, "3002": False}},
-        "222": {"enabled": False, "channels": {"4001": True}},
+        "111": {"enabled": False, "channels": {"3001": True, "3002": False}, "excluded": [3003]},
+        "222": {"enabled": False, "channels": {"4001": True}, "excluded": []},
     }
 
 
@@ -211,7 +211,7 @@ async def test_autotranslate_server_wide_on_in_guild_222(flow_bot, fake_discord,
     ia = _ia(fake_discord, 205, channel_id=4000, guild_id=222)
     await fake_discord.command("autotranslate server", ia, enabled="on")
     assert ia.last.content == "✅ Auto-translation is now **ON** server-wide.\n-# Per-channel overrides (if any) still apply."
-    assert _json(data_dir, "auto_translate.json")["222"] == {"enabled": True, "channels": {"4001": True}}
+    assert _json(data_dir, "auto_translate.json")["222"] == {"enabled": True, "channels": {"4001": True}, "excluded": []}
 
 
 async def test_autotranslate_channel_on_and_thread_off(flow_bot, fake_discord, data_dir):
@@ -222,7 +222,7 @@ async def test_autotranslate_channel_on_and_thread_off(flow_bot, fake_discord, d
     await fake_discord.command("autotranslate channel", thread, enabled="off", channel=fake_discord.channels[3100])
     assert thread.last.content == "✅ Auto-translation is now **OFF** in <#3100>."
     channels = _json(data_dir, "auto_translate.json")["111"]
-    assert channels == {"enabled": True, "channels": {"3001": True, "3002": True, "3100": False}}
+    assert channels == {"enabled": True, "channels": {"3001": True, "3002": True, "3100": False}, "excluded": [3003]}
 
 
 # --- /autotranslate mute ---
@@ -312,6 +312,7 @@ async def test_autotranslate_list_full_embed_for_guild_111(flow_bot, fake_discor
         "fields": [
             {"name": "Server-wide", "value": "**ON**", "inline": False},
             {"name": "Channel overrides (2)", "value": "<#3001>: **ON**\n<#3002>: **OFF**", "inline": False},
+            {"name": "Excluded from the translations channel (1)", "value": "<#3003>", "inline": False},
             {"name": "Muted by a mod (2)", "value": "<@203> (indefinitely)\n<@204> (until <t:4102444800:R>)",
              "inline": False},
         ],
@@ -341,7 +342,7 @@ async def test_autotranslate_list_user_who_left_the_server(flow_bot, fake_discor
     flow_bot.mute.mute(111, 999, None)  # 999 is not a member of guild 111
     ia = _ia(fake_discord, 205)
     await fake_discord.command("autotranslate list", ia)
-    assert ia.last.embed.to_dict()["fields"][2] == {
+    assert ia.last.embed.to_dict()["fields"][3] == {
         "name": "Muted by a mod (3)",
         "value": "<@203> (indefinitely)\n<@204> (until <t:4102444800:R>)\n`999` (left server) (indefinitely)",
         "inline": False}
@@ -357,7 +358,7 @@ async def test_autotranslate_list_truncates_a_long_list(flow_bot, fake_discord):
                         + [f"`{uid}` (left server) (indefinitely)" for uid in ids])
     assert len(listing) > 1000
     # the cut is by characters, so it can land mid-line (as /notmelist did)
-    assert ia.last.embed.to_dict()["fields"][2] == {
+    assert ia.last.embed.to_dict()["fields"][3] == {
         "name": "Muted by a mod (62)", "value": listing[:1000] + "\n…and 62 total", "inline": False}
 
 

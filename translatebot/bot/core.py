@@ -25,6 +25,8 @@ from translatebot.api.client import TranslationAPIClient
 from translatebot.bot.batching import PendingMessage, TranslationBatch, QueuedItem
 from translatebot.bot.embeds import translation_embed, _followup
 
+_THREAD_TYPES = (discord.ChannelType.public_thread, discord.ChannelType.private_thread, discord.ChannelType.news_thread)
+
 
 class TranslateBot(commands.Bot):
     """The Discord client, its stores, and the translation flow.
@@ -486,7 +488,25 @@ class TranslateBot(commands.Bot):
         """
         dedicated = await self._dedicated_channel() if cfg.OUTPUT_MODE == "dedicated_channel" else None
         for (pending, item), result in zip(entries, results):
-            await self._deliver(self._output_channel(pending, dedicated), pending, result, item.text)
+            channel = self._output_channel(pending, dedicated, self._excluded_from_dedicated(pending))
+            await self._deliver(channel, pending, result, item.text)
+
+    def _excluded_from_dedicated(self, pending: PendingMessage) -> bool:
+        """True when a mod excluded the message's channel (or a thread's parent channel) from the translations channel.
+
+        A private thread always counts as excluded (decisions.md), whatever the store says. So does a channel of
+        unknown kind (a message in an uncached channel arrives as a PartialMessageable with no type) and a thread
+        whose parent is unknown: their translations stay where they are rather than risk copying a private thread
+        into the shared channel.
+        """
+        channel = pending.message.channel
+        channel_type = getattr(channel, "type", None)
+        parent_id = getattr(channel, "parent_id", None)
+        if channel_type is None or channel_type == discord.ChannelType.private_thread:
+            return True
+        if parent_id is None and channel_type in _THREAD_TYPES:
+            return True
+        return self.auto_translate.is_excluded(pending.message.guild.id, channel.id, parent_id)
 
     async def _dedicated_channel(self) -> Optional[Any]:
         """The configured translations channel, or None (logged and reported to the log channel) if unusable."""
@@ -499,11 +519,12 @@ class TranslateBot(commands.Bot):
         return dedicated
 
     @staticmethod
-    def _output_channel(pending: PendingMessage, dedicated: Optional[Any]) -> Optional[Any]:
+    def _output_channel(pending: PendingMessage, dedicated: Optional[Any], excluded: bool = False) -> Optional[Any]:
         """Where a public translation goes: the source channel or, in dedicated mode, the dedicated channel for its own
-        server. None (no public post) in dedicated mode without a usable channel."""
+        server. A channel excluded by a mod (`excluded`) keeps posting in itself. None (no public post) in dedicated
+        mode without a usable channel."""
         channel = pending.message.channel
-        if cfg.OUTPUT_MODE == "dedicated_channel":
+        if cfg.OUTPUT_MODE == "dedicated_channel" and not excluded:
             if dedicated is None:
                 channel = None
             elif dedicated.guild.id == pending.message.guild.id:
