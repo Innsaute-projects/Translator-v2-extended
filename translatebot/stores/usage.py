@@ -5,7 +5,7 @@ from typing import Any, Dict, Set, Tuple
 import discord
 
 from translatebot.config import OWNER_USER_ID
-from translatebot.stores.base import JsonStore
+from translatebot.stores.base import JsonStore, _checked, _snowflake
 
 
 def _empty_stats() -> dict:
@@ -18,8 +18,30 @@ class StatsStore(JsonStore):
     filename = "stats.json"
 
     def load(self, raw: Any) -> None:
-        self.guilds: Dict[int, dict] = {int(gid): stats for gid, stats in raw.items()}
+        self.guilds: Dict[int, dict] = {}
+        for gid, stats in raw.items():
+            with self._skip_if_bad(f"guild {gid!r}"):
+                self.guilds[_snowflake(gid)] = self._read_counters(gid, _checked(stats, dict))
         self.dirty = False
+
+    def _read_counters(self, gid: str, stats: dict) -> dict:
+        """One guild's counters as saved, in their order, less each bad one (get() then fills in its default)."""
+        kept: dict = {}
+        for key, value in stats.items():
+            with self._skip_if_bad(f"guild {gid!r} {key}"):
+                if key in ("total", "api_calls", "cache_hits"):
+                    kept[key] = _checked(value, int)
+                elif key == "since":
+                    kept[key] = _checked(value, str, type(None))
+                elif key == "by_language":
+                    counts: Dict[str, int] = {}
+                    for language, count in _checked(value, dict).items():
+                        with self._skip_if_bad(f"guild {gid!r} by_language {language!r}"):
+                            counts[language] = _checked(count, int)
+                    kept[key] = counts
+                else:
+                    kept[key] = value
+        return kept
 
     def dump(self) -> Any:
         return {str(gid): stats for gid, stats in self.guilds.items()}
@@ -78,15 +100,18 @@ class AskConfigStore(JsonStore):
     filename = "ask_config.json"
 
     def load(self, raw: Any) -> None:
-        self.system_prompt = str(raw.get("system_prompt") or "")
-        self.allowed_user_ids: Set[int] = {int(uid) for uid in raw.get("allowed_user_ids", [])}
-        self.access_enabled = bool(raw.get("access_enabled", False))
-        self.usage_day = str(raw.get("usage_day") or "")
-        self.usage_count = int(raw.get("usage_count", 0))
-        self.user_system_prompts: Dict[int, str] = {
-            int(uid): str(prompt) for uid, prompt in raw.get("user_system_prompts", {}).items() if prompt
-        }
-        self.system_user_ids: Set[int] = {int(uid) for uid in raw.get("system_user_ids", [])}
+        # Each field is checked on its own; a bad one falls back to its default (access off, no IDs, no prompt).
+        self.system_prompt: str = self._field(raw, "system_prompt", "", str)
+        self.allowed_user_ids: Set[int] = self._id_set(raw, "allowed_user_ids")
+        self.access_enabled: bool = self._field(raw, "access_enabled", False, bool)
+        self.usage_day: str = self._field(raw, "usage_day", "", str)
+        self.usage_count: int = self._field(raw, "usage_count", 0, int)
+        self.user_system_prompts: Dict[int, str] = {}
+        for uid, prompt in self._field(raw, "user_system_prompts", {}, dict).items():
+            with self._skip_if_bad(f"user_system_prompts {uid!r}"):
+                if _checked(prompt, str):
+                    self.user_system_prompts[_snowflake(uid)] = prompt
+        self.system_user_ids: Set[int] = self._id_set(raw, "system_user_ids")
 
     def dump(self) -> Any:
         return {
