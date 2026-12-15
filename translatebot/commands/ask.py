@@ -1,5 +1,6 @@
 """Ask commands: /ask, /asksystem, /askreset, /askallow, /askaccess."""
 
+import re
 from typing import List, Optional
 
 import discord
@@ -42,7 +43,7 @@ def register(bot: TranslateBot) -> None:
         if len(prompt) > MAX_INPUT_CHARS:
             await interaction.response.send_message(f"❌ Keep `prompt` under {MAX_INPUT_CHARS} characters.", ephemeral=True)
             return
-        if channel_history and not _can_read(interaction.permissions):
+        if channel_history and interaction.guild is not None and not _can_read(interaction.permissions):
             await interaction.response.send_message(_NO_HISTORY_ACCESS, ephemeral=True)
             return
         if not bot.ask_config.use_daily_quota(cfg.ASK_DAILY_LIMIT):
@@ -176,6 +177,7 @@ _NO_SYSTEM_PERMISSION = (
     "You're not allowed to use this command. Ask the bot owner to allow you with `/askallow` and `system:true`."
 )
 _NO_HISTORY_ACCESS = "❌ You need Read Message History in this channel to use `channel_history`."
+_CLOSING_TAG = re.compile(r"<\s*/\s*channel_history\s*>", re.IGNORECASE)
 _SOURCES = {"own": "your own prompt", "default": "the built-in default"}
 
 
@@ -183,9 +185,10 @@ def _channel_history_note(shared_messages: List[discord.Message]) -> str:
     """The system-prompt addition carrying the shared channel messages, fenced off as untrusted data."""
     # A message containing the closing tag could otherwise end the fence early and pose as instructions.
     # Removing it in one pass can rebuild it (`</channel_</channel_history>history>`), so repeat until none is left.
+    # Case and spaces inside the tag do not matter to a model, so they do not matter here either.
     history_text = format_context(shared_messages, with_embeds=False)
-    while "</channel_history>" in history_text:
-        history_text = history_text.replace("</channel_history>", "")
+    while (stripped := _CLOSING_TAG.sub("", history_text)) != history_text:
+        history_text = stripped
     return (
         f"\n\nThe user shared the last {len(shared_messages)} messages from this Discord channel, "
         f"oldest first, as extra context:\n<channel_history>\n{history_text}\n</channel_history>\n"

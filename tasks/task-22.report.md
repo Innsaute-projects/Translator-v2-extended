@@ -8,3 +8,8 @@ Tests changed: the ST-8 hunt test previously asserted a request was made and lac
 Additions: constant `_NO_HISTORY_ACCESS` in ask.py (private, reply text above). No settings, stores or commands changed.
 Checks: `check` PASS (797 passed, 1 skipped, 85 xfailed). check-scope --label task-22: only `ask.py:_channel_history_note[cm]` reported changed (inside Owns).
 Assumptions: the refusal comes before the daily-quota charge so a refused call costs nothing. Only the exact lowercase closing tag is stripped, as before.
+
+## Review fixes
+- DM: the Read Message History gate now applies only when `interaction.guild is not None` (in a DM `interaction.permissions` is empty). Test: `test_a_dm_is_not_refused` in tests/regress/test_st_8_ask_channel_history_refused.py.
+- Fence: the closing tag is removed by `_CLOSING_TAG = re.compile(r"<\s*/\s*channel_history\s*>", re.IGNORECASE)`, repeated until unchanged (new private name in ask.py). Test: parametrised `test_closing_tag_variants_cannot_close_the_channel_history_fence` added to tests/hunt/CM/test_hunt_ask_admin.py (uppercase, inner space, spaced slash, nested mixed case).
+- check PASS (802 passed, 1 skipped, 85 xfailed); check-scope unchanged (ask.py only).
