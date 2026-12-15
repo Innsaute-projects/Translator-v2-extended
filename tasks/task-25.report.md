@@ -23,6 +23,7 @@ One helper returns "\n-# ⚠️ Couldn't save to disk: this lasts until the bot 
 
 ## Assumptions / notes
 - /config persists to .env, not a store: no note. /ask quota counting, stats and expiry cleanup untouched (brief).
-- /askallow remove for a user who is not allow-listed but has a prompt saves yet returns False: no note then
-  (inconsistent-state edge, left as is).
 - New top-level name for the module map: `commands/helpers.py:_save_note`.
+
+## Review round 1
+- /askallow remove:true now adds the note whenever disallow() saved, including a user who is not allow-listed but had a permission or prompt (ask.py, `changed` computed before the call). Test added; check PASS (944 passed).

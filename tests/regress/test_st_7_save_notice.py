@@ -79,3 +79,10 @@ async def test_no_note_when_the_save_worked_or_nothing_changed(flow_bot, fake_di
     monkeypatch.undo()
     saved = await fake_discord.command("glossary add", _admin(fake_discord), term="Excalibur")
     assert saved.last.content == "✅ Added `Excalibur` to the glossary."
+
+
+async def test_askallow_remove_of_a_user_who_only_has_a_prompt_adds_the_note(flow_bot, fake_discord, disk_full):
+    flow_bot.ask_config.user_system_prompts[203] = "Be brief."
+    interaction = await fake_discord.command("askallow", _dm_owner(fake_discord), user=fake_discord.users[203], remove=True)
+    assert interaction.last.content.endswith("wasn't on the `/ask` allow-list.\n" + NOTE)
+    assert 203 not in flow_bot.ask_config.user_system_prompts

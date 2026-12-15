@@ -129,8 +129,9 @@ def register(bot: TranslateBot) -> None:
         config = bot.ask_config
         changed = False
         if remove:
+            # disallow() also saves when it only deletes a permission or prompt of a user who is not on the list.
+            changed = user.id in config.allowed_user_ids | config.system_user_ids | config.user_system_prompts.keys()
             if config.disallow(user.id):
-                changed = True
                 text = f"✅ Removed {user.mention} from the `/ask` allow-list."
             else:
                 text = f"{user.mention} wasn't on the `/ask` allow-list."
