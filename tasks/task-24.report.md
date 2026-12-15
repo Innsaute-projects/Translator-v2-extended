@@ -28,3 +28,6 @@ check PASS (see above). check-scope --label task-24: changed areas in my files a
 3. List field is now "Excluded from the translations channel (N)", right after Channel overrides, value built with `_field_value` (one mention per line). Muted field is now index 3: updated tests/hunt/CM test_autotranslate_list_fits_a_short_list_whole and, for the same index shift only, the xfail BH-CM-11 test (fields[2] -> fields[3]); pin/CM list tests (3 asserts) and menu list test.
 4. `excluded=False` default on `_output_channel` kept.
 Check: PASS (934 passed, 1 skipped, 48 xfailed) with decisions.md line 50 appended temporarily (restored). check-scope unchanged in kind.
+
+## Round 2: private threads
+`_excluded_from_dedicated`: a message in a private thread (`channel.type == private_thread`) always counts as excluded (decisions.md last line), whatever the store says; other threads still follow their own or their parent's exclusion. `/autotranslate exclude` on a private thread (on or off) replies "ℹ️ {thread} is a private thread, so its translations always post in the thread." with no store write (assumption: also for "on"; the no-translations-channel note still applies). Tests: private thread under a non-excluded channel posts in itself; exclude off on a private thread changes nothing. Check PASS with decisions.md lines 50+ appended temporarily (restored).

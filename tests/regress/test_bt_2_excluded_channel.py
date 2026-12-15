@@ -148,6 +148,23 @@ async def test_on_for_an_already_excluded_channel_or_thread_changes_nothing(flow
     assert (data_dir / "auto_translate.json").read_text(encoding="utf-8") == before
 
 
+async def test_a_private_thread_posts_in_itself_whatever_the_store_says(dedicated, fake_model):
+    bot, fake_discord = dedicated
+    fake_discord.thread(fake_discord.channels[3001], 3101, "secret", private=True)
+    assert not bot.auto_translate.is_excluded(111, 3101, 3001)
+    await _say(fake_discord, fake_model, 3101)
+    assert _targets(fake_discord) == [3101]
+
+
+async def test_exclude_off_for_a_private_thread_changes_nothing(flow_bot, fake_discord, data_dir):
+    fake_discord.thread(fake_discord.channels[3001], 3101, "secret", private=True)
+    before = (data_dir / "auto_translate.json").read_text(encoding="utf-8")
+    ia = _ia(fake_discord, 3101)
+    await fake_discord.command("autotranslate exclude", ia, excluded="off")
+    assert ia.last.content.startswith("ℹ️ <#3101> is a private thread, so its translations always post in the thread.")
+    assert (data_dir / "auto_translate.json").read_text(encoding="utf-8") == before
+
+
 def test_a_thread_with_an_unknown_parent_counts_as_excluded(make_bot):
     bot = make_bot()
     partial = discord.PartialMessageable(state=None, id=9, type=discord.ChannelType.public_thread)

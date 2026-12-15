@@ -68,7 +68,9 @@ def register(bot: TranslateBot) -> None:
         parent_id = getattr(target, "parent_id", None)  # a thread follows its parent channel
         own = target.id in bot.auto_translate.excluded_channels(guild_id)
         via_parent = parent_id is not None and bot.auto_translate.is_excluded(guild_id, parent_id)
-        if excluded.value == "on":
+        if getattr(target, "type", None) == discord.ChannelType.private_thread:
+            text = f"ℹ️ {target.mention} is a private thread, so its translations always post in the thread."
+        elif excluded.value == "on":
             if own or via_parent:
                 text = f"ℹ️ {target.mention} is already excluded from the translations channel."
             else:
