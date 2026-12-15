@@ -1,0 +1,21 @@
+CONCERNS 2
+Reviewed d4a6849..8ece0ad
+Concerns:
+1. commands/ask.py /askallow: "changed" is set only on a True return, but the report admits /askallow remove for a non-allow-listed user with a saved prompt saves (state changes) yet gets no note. A failed save there is silent, which is the bug W3 targets.
+2. _save_note reads the store-wide sticky "unsaved" flag, not this command's save. The note can appear on a change that did not itself fail, e.g. an earlier failed save left the flag set and this command's change merely rode along, or a store shared by usage/quota saves (ask_config use_daily_quota) flips the flag between the mutation and the reply read. Sequence: change, concurrent save succeeds or fails, then the reply reflects the later save.
+Also: /optout, /lock and other mutating paths were not found in commands (grep of store mutators in commands/ shows only the covered ones), so coverage looks complete. mutate-then-await in apikey add (keys_changed) happens before the note read, so the note reflects the state after the await.
+Design choices:
+- Note is appended as the last line after the success text, on a new line (plan/W3).
+- No note on no-op replies ("already in glossary", "wasn't muted", views) (owner).
+- /config gets no note since it writes .env, not a store (owner).
+- /asksystem, /askaccess and /askallow all add the note after the "Access is currently disabled" hint (owner); note is last line.
+- Note appears on ephemeral replies only where those replies were ephemeral already; /activate public reply gets the note publicly (owner, plan). Mildly doubtful: an operational warning posted to the whole channel.
+
+--- Round 2 (re-check) ---
+CONCERNS 1
+Reviewed 8ece0ad..daad694
+1. Resolved: /askallow remove now appends the note from the store flag, so the silent-save case is covered.
+2. Accepted per coordinator (unsaved means memory differs from disk).
+New concern:
+3. commands/ask.py /askallow remove: the note is now added even on the "wasn't on the allow-list" reply. If the flag is set from an earlier failed save, a true no-op shows the warning, unlike every other no-op reply. Minor and arguably true.
+New design choice: /askallow remove shows the note on every outcome, including no-op (owner).
