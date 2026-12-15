@@ -187,3 +187,4 @@
 2026-12-15 08:40:02	24	verify	NO CONCERNS
 2026-12-15 08:40:15	24	done	verify round 3 NO CONCERNS (opus); 3 rounds: honest replies, fail-closed for unknown/partial channels, private threads stay in themselves (user), list field via _field_value
 2026-12-15 08:40:41	orch	note	wave 1 step 2 merged (task 24): check 937 PASS + 48 xfail, seams PASS, scope 22 areas (4 new, all task 24: /autotranslate payload, AutoTranslateStore shape, moderation probes); snapshots refreshed, task-24 rows archived; step 3 (task 25) next
+2026-12-15 08:40:49	orch	note	wave 1 step 3 base: task 25 owner launched

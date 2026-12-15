@@ -581,7 +581,8 @@ Done-check:  a regression test per behaviour (excluded channel, thread of an exc
 ### Task 25: 1/H failed-save notices   [owner]
 Depends on:  task 24 merged
 Owns:        translatebot/commands/{admin,apikey,glossary,moderation,ask,helpers}.py, tests/pin/CM/**, tests/ask/**,
-             tests/regress/test_st_7_*.py
+             tests/menu/test_menu.py (only if a reply it pins changes),
+             tests/regress/test_st_7_save_notice*.py (task 19 owns tests/regress/test_st_7_store_flag.py)
 Produces:    BH-ST-7 command half (decision W3): every command reply after a store mutation adds the line "-# ⚠️
              Couldn't save to disk: this lasts until the bot restarts." when that store's `unsaved` is True (one
              helper in helpers.py used by every such command); success text otherwise unchanged
