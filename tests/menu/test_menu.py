@@ -1,6 +1,6 @@
 """Task 15: the regrouped slash-command menu (plan.md "Tasks 15-16"; decisions.md 23, 24, 26).
 
-/translate message|text|range, /autotranslate server|channel|mute|unmute|list, /glossary add|remove|list; /notme and
+/translate message|text|range, /autotranslate server|channel|exclude|mute|unmute|list, /glossary add|remove|list; /notme and
 /translatelock are gone, and auto-translation no longer reads notme.json.
 """
 import json
@@ -38,6 +38,7 @@ async def test_groups_subcommands_and_options(flow_bot, fake_discord):
         "translate range": [("from_message", True), ("to_message", True), ("language", False)],
         "autotranslate server": [("enabled", True)],
         "autotranslate channel": [("enabled", True), ("channel", False)],
+        "autotranslate exclude": [("excluded", True), ("channel", False)],
         "autotranslate mute": [("user", True), ("duration", False)],
         "autotranslate unmute": [("user", True)],
         "autotranslate list": [],
@@ -215,6 +216,7 @@ async def test_autotranslate_list_shows_settings_and_mutes(flow_bot, fake_discor
         ("Server-wide", "**ON**"),
         ("Channel overrides (2)", "<#3001>: **ON**\n<#3002>: **OFF**"),
         ("Muted by a mod (2)", "<@203> (indefinitely)\n<@204> (until <t:4102444800:R>)"),
+        ("Excluded from the translations channel", "<#3003>"),
     ]
 
 

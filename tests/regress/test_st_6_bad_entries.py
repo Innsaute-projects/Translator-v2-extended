@@ -13,17 +13,17 @@ def _write(data_dir, name, content):
 
 def test_a_bad_channel_override_drops_only_that_override(data_dir):
     _write(data_dir, "auto_translate.json", {"111": {"enabled": False, "channels": {"1": False, "x": True, "2": "no"}}})
-    assert AutoTranslateStore().guilds == {111: {"enabled": False, "channels": {1: False}}}
+    assert AutoTranslateStore().guilds == {111: {"enabled": False, "channels": {1: False}, "excluded": set()}}
 
 
 def test_a_bad_enabled_falls_back_to_on_and_keeps_the_channel_overrides(data_dir):
     _write(data_dir, "auto_translate.json", {"111": {"enabled": "no", "channels": {"1": False}}})
-    assert AutoTranslateStore().guilds == {111: {"enabled": True, "channels": {1: False}}}
+    assert AutoTranslateStore().guilds == {111: {"enabled": True, "channels": {1: False}, "excluded": set()}}
 
 
 def test_bad_channels_drop_only_the_overrides(data_dir):
     _write(data_dir, "auto_translate.json", {"111": {"enabled": False, "channels": ["1"]}})
-    assert AutoTranslateStore().guilds == {111: {"enabled": False, "channels": {}}}
+    assert AutoTranslateStore().guilds == {111: {"enabled": False, "channels": {}, "excluded": set()}}
 
 
 def test_a_bad_mute_drops_only_that_user(data_dir):
