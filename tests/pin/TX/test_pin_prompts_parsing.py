@@ -119,7 +119,7 @@ def test_api_error_fields():
 
 @pytest.mark.parametrize("headers, expected", [
     ({}, None), ({"Retry-After": "12"}, 12.0), ({"Retry-After": "-3"}, 0.0), ({"Retry-After": "soon"}, None),
-    ({"Retry-After": "1.5"}, 1.5), ({"Retry-After": ""}, None), ({"Retry-After": "inf"}, float("inf")),
+    ({"Retry-After": "1.5"}, 1.5), ({"Retry-After": ""}, None), ({"Retry-After": "inf"}, 600.0), ({"Retry-After": "1e9"}, 600.0),
     ({"Retry-After": "Wed, 21 Oct 2026 07:28:00 GMT"}, None),
 ])
 def test_retry_after(headers, expected):

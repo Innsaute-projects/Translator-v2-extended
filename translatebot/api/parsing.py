@@ -4,7 +4,9 @@ import json
 from dataclasses import dataclass
 from typing import Any, List, Optional, Sequence, Tuple
 
-from translatebot.config import logger, CHARS_PER_TOKEN, ITEM_OVERHEAD_CHARS, MAX_LANGUAGE_LABEL, same_language, cfg
+from translatebot.config import (
+    logger, CHARS_PER_TOKEN, ITEM_OVERHEAD_CHARS, MAX_LANGUAGE_LABEL, MAX_RATE_LIMIT_COOLDOWN, same_language, cfg,
+)
 from translatebot.text import _truncate
 from translatebot.prompts import SKIP_SENTINEL, BATCH_PROMPT, render_prompt
 from translatebot.cache import TranslationResult
@@ -56,16 +58,22 @@ class APIError(Exception):
 
 
 def _retry_after(headers: Any) -> Optional[float]:
-    """Seconds from a Retry-After header (never negative); None when it is absent or not a number."""
+    """Seconds from a Retry-After header, between 0 and MAX_RATE_LIMIT_COOLDOWN (a huge or infinite value counts as
+    the cap); None when it is absent or not a number."""
     try:
-        return max(0.0, float(headers.get("Retry-After", "")))
+        seconds = float(headers.get("Retry-After", ""))
     except ValueError:
         return None
+    return min(max(0.0, seconds), MAX_RATE_LIMIT_COOLDOWN)  # max() turns nan into 0.0
 
 
 def _is_skip(value: str) -> bool:
     """True for 'SKIP', 'skip.', '"SKIP"', '`SKIP`', etc."""
     return bool(value) and value.strip(" \t\r\n.!\"'`*").upper() == SKIP_SENTINEL
+
+
+# `_extract_json` gives up once its failed tries have scanned this many times the length of the reply in total.
+_MAX_SCAN_PASSES = 4
 
 
 def _extract_json(content: str) -> Any:
@@ -80,13 +88,22 @@ def _extract_json(content: str) -> Any:
         return json.loads(cleaned)
     except ValueError:
         pass
+    except RecursionError:  # nested too deeply to be an answer
+        return None
     decoder = json.JSONDecoder()
+    scanned, scan_limit = 0, _MAX_SCAN_PASSES * len(cleaned)
     for start, character in enumerate(cleaned):
         if character in "{[":
             try:
                 return decoder.raw_decode(cleaned, start)[0]
+            except json.JSONDecodeError as error:
+                scanned += max(1, error.pos - start)  # a failed try may scan to the end: bound the total work
+                if scanned > scan_limit:
+                    return None
             except ValueError:
                 continue
+            except RecursionError:
+                return None
     return None
 
 

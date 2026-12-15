@@ -216,9 +216,16 @@ async def test_429_backoff_doubles_and_alerts_once_at_the_cap(model_client):
 
 async def test_429_retry_after_wins_when_longer(model_client):
     key = model_client.keys.keys[0]
+    await model_client._record_failure(key, APIError("HTTP 429", 429, 300.0))
+    assert round(key.cooldown_until - time.monotonic()) == 300
+    assert not key.alerted
+
+
+async def test_429_retry_after_is_capped_at_the_maximum_cooldown(model_client):
+    key = model_client.keys.keys[0]
     await model_client._record_failure(key, APIError("HTTP 429", 429, 900.0))
-    assert round(key.cooldown_until - time.monotonic()) == 900
-    assert key.alerted and "15 min" in model_client.on_alert[0]
+    assert round(key.cooldown_until - time.monotonic()) == 600
+    assert key.alerted and "10 min" in model_client.on_alert[0]
 
 
 async def test_timeout_error_text(model_client):
@@ -297,7 +304,7 @@ async def test_chat_errors(model_client, fake_model):
     fake_model.reply("   ")
     assert await model_client.chat("p", "s", []) == "⚠️ Empty response from the model."
     fake_model.reply(status=500, times=2)
-    assert await model_client.chat("p", "s", []) == "⚠️ Request failed: HTTP 500"
+    assert await model_client.chat("p", "s", []) == "⚠️ Request failed. The details are in the bot's log."
 
 
 async def test_chat_timeout_message(model_client, monkeypatch):

@@ -147,6 +147,12 @@ class TranslationAPIClient:
             logger.warning("API key %s returned an unexpected response: %s", key.name, str(data)[:300])
             raise APIError("unexpected response shape") from None
 
+    @staticmethod
+    def _server_wait(exc: Exception) -> float:
+        """The wait in seconds the server asked for, between 0 and MAX_RATE_LIMIT_COOLDOWN (nan counts as none)."""
+        seconds = getattr(exc, "retry_after", None) or 0.0
+        return min(max(0.0, seconds), MAX_RATE_LIMIT_COOLDOWN)  # max() turns nan into 0.0
+
     async def _record_failure(self, key: ApiKey, exc: Exception) -> None:
         """Cool the key down after a failure: 401/403 disables it, 429 backs off exponentially (alerting once at the
         cap), anything else waits ERROR_COOLDOWN."""
@@ -164,7 +170,7 @@ class TranslationAPIClient:
         if status == 429:
             key.strikes += 1
             backoff = min(RATE_LIMIT_COOLDOWN * 2 ** (key.strikes - 1), MAX_RATE_LIMIT_COOLDOWN)
-            cooldown = max(getattr(exc, "retry_after", None) or 0.0, backoff)
+            cooldown = max(self._server_wait(exc), backoff)
             if cooldown >= MAX_RATE_LIMIT_COOLDOWN and not key.alerted:
                 key.alerted = True
                 await self.on_alert(
@@ -241,7 +247,7 @@ class TranslationAPIClient:
             return "⚠️ Request timed out. Try again in a moment."
         except Exception as exc:
             _log_request_failure(exc)
-            return f"⚠️ Request failed: {exc}"
+            return "⚠️ Request failed. The details are in the bot's log."
         return content.strip() or "⚠️ Empty response from the model."
 
     @staticmethod
