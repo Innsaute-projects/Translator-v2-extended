@@ -63,14 +63,28 @@ def register(bot: TranslateBot) -> None:
     ):
         if not await _require_guild_admin(interaction, "change auto-translate settings"):
             return
-        exclude = excluded.value == "on"
+        guild_id = _guild_id(interaction)
         target = channel or interaction.channel
-        bot.auto_translate.set_excluded(_guild_id(interaction), target.id, exclude)
-        if exclude:
-            text = (f"✅ {target.mention} is now **excluded** from the translations channel: "
-                    "its translations post in the channel itself.")
+        parent_id = getattr(target, "parent_id", None)  # a thread follows its parent channel
+        own = target.id in bot.auto_translate.excluded_channels(guild_id)
+        via_parent = parent_id is not None and bot.auto_translate.is_excluded(guild_id, parent_id)
+        if excluded.value == "on":
+            if own or via_parent:
+                text = f"ℹ️ {target.mention} is already excluded from the translations channel."
+            else:
+                bot.auto_translate.set_excluded(guild_id, target.id, True)
+                text = (f"✅ {target.mention} is now **excluded** from the translations channel: "
+                        "its translations post in the channel itself.")
+        elif own or via_parent:
+            if own:
+                bot.auto_translate.set_excluded(guild_id, target.id, False)
+            if via_parent:
+                text = (f"ℹ️ {target.mention} follows <#{parent_id}>, which is excluded from the translations channel, "
+                        "so its translations still post in the thread.")
+            else:
+                text = f"✅ {target.mention} is **no longer excluded** from the translations channel."
         else:
-            text = f"✅ {target.mention} is **no longer excluded** from the translations channel."
+            text = f"ℹ️ {target.mention} isn't excluded from the translations channel."
         if cfg.OUTPUT_MODE != "dedicated_channel":
             text += "\n-# No translations channel is in use right now, so this takes effect once one is set."
         await interaction.response.send_message(text, ephemeral=True)
@@ -116,13 +130,11 @@ def register(bot: TranslateBot) -> None:
         embed = discord.Embed(title="Auto-translate status", color=discord.Color.blurple())
         embed.add_field(name="Server-wide", value=f"**{_on_off(server_on)}**", inline=False)
         embed.add_field(name=f"Channel overrides ({len(channels)})", value=_field_value(channels), inline=False)
-        embed.add_field(name=f"Muted by a mod ({len(muted)})", value=_user_list(interaction.guild, muted), inline=False)
-        excluded = bot.auto_translate.excluded_channels(guild_id)
+        excluded = [f"<#{cid}>" for cid in bot.auto_translate.excluded_channels(guild_id)]
         if excluded:
-            line = ", ".join(f"<#{cid}>" for cid in excluded)
-            # Embed field values are limited to 1024 characters.
-            line = line if len(line) <= 1000 else line[:1000] + f", …and {len(excluded)} total"
-            embed.add_field(name="Excluded from the translations channel", value=line, inline=False)
+            embed.add_field(
+                name=f"Excluded from the translations channel ({len(excluded)})", value=_field_value(excluded), inline=False)
+        embed.add_field(name=f"Muted by a mod ({len(muted)})", value=_user_list(interaction.guild, muted), inline=False)
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
     bot.tree.add_command(autotranslate_group)

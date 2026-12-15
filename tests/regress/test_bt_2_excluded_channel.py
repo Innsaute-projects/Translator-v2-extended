@@ -1,6 +1,8 @@
 """BH-BT-2 (decisions W4): a channel a mod excluded keeps its translations out of the shared translations channel."""
 import json
+from types import SimpleNamespace
 
+import discord
 import pytest
 
 from translatebot.config import cfg
@@ -101,14 +103,59 @@ async def test_list_shows_the_excluded_channels_on_one_line(flow_bot, fake_disco
     flow_bot.auto_translate.set_excluded(111, 3000, True)
     ia = _ia(fake_discord)
     await fake_discord.command("autotranslate list", ia)
-    assert ia.last.embed.to_dict()["fields"][-1] == {
-        "name": "Excluded from the translations channel", "value": "<#3000>, <#3003>", "inline": False}
+    assert ia.last.embed.to_dict()["fields"][2] == {
+        "name": "Excluded from the translations channel (2)", "value": "<#3000>\n<#3003>", "inline": False}
 
 
 async def test_list_omits_the_line_when_nothing_is_excluded(flow_bot, fake_discord):
     ia = fake_discord.interaction(fake_discord.member_of(222, 205), fake_discord.channels[4000])
     await fake_discord.command("autotranslate list", ia)
     assert "Excluded" not in [f["name"] for f in ia.last.embed.to_dict()["fields"]]
+
+
+async def _thread_command(fake_discord, flow_bot, excluded, **kwargs):
+    ia = fake_discord.interaction(fake_discord.member_of(111, 205), fake_discord.channels[3100])
+    await fake_discord.command("autotranslate exclude", ia, excluded=excluded, **kwargs)
+    return ia.last.content
+
+
+async def test_off_for_a_thread_of_an_excluded_channel_says_it_still_follows_the_parent(flow_bot, fake_discord):
+    flow_bot.auto_translate.set_excluded(111, 3000, True)
+    flow_bot.auto_translate.set_excluded(111, 3100, True)
+    reply = await _thread_command(fake_discord, flow_bot, "off")
+    assert reply.startswith(
+        "ℹ️ <#3100> follows <#3000>, which is excluded from the translations channel, so its translations still post in the thread.")
+    assert flow_bot.auto_translate.excluded_channels(111) == [3000, 3003]  # the thread's own entry is dropped
+    assert flow_bot.auto_translate.is_excluded(111, 3100, 3000)
+
+
+async def test_off_for_a_channel_that_is_not_excluded_changes_nothing(flow_bot, fake_discord, data_dir):
+    before = (data_dir / "auto_translate.json").read_text(encoding="utf-8")
+    ia = _ia(fake_discord, 3000)
+    await fake_discord.command("autotranslate exclude", ia, excluded="off")
+    assert ia.last.content.startswith("ℹ️ <#3000> isn't excluded from the translations channel.")
+    assert (data_dir / "auto_translate.json").read_text(encoding="utf-8") == before
+
+
+async def test_on_for_an_already_excluded_channel_or_thread_changes_nothing(flow_bot, fake_discord, data_dir):
+    flow_bot.auto_translate.set_excluded(111, 3000, True)
+    before = (data_dir / "auto_translate.json").read_text(encoding="utf-8")
+    assert (await _thread_command(fake_discord, flow_bot, "on")).startswith(
+        "ℹ️ <#3100> is already excluded from the translations channel.")
+    ia = _ia(fake_discord, 3000)
+    await fake_discord.command("autotranslate exclude", ia, excluded="on")
+    assert ia.last.content.startswith("ℹ️ <#3000> is already excluded from the translations channel.")
+    assert (data_dir / "auto_translate.json").read_text(encoding="utf-8") == before
+
+
+def test_a_thread_with_an_unknown_parent_counts_as_excluded(make_bot):
+    bot = make_bot()
+    partial = discord.PartialMessageable(state=None, id=9, type=discord.ChannelType.public_thread)
+    pending = SimpleNamespace(message=SimpleNamespace(guild=SimpleNamespace(id=111), channel=partial))
+    assert bot._excluded_from_dedicated(pending) is True
+    plain = discord.PartialMessageable(state=None, id=9, type=discord.ChannelType.text)
+    pending.message.channel = plain
+    assert bot._excluded_from_dedicated(pending) is False
 
 
 # --- the store ---

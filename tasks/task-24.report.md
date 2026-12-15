@@ -21,3 +21,10 @@ Store: `set_excluded`, `is_excluded`, `excluded_channels`; core: `TranslateBot._
 
 ## Checks
 check PASS (see above). check-scope --label task-24: changed areas in my files are moderation register / /autotranslate / AutoTranslateStore / stores guild pin-st; the other CHANGED rows come from earlier tasks (baseline comparison is cumulative). `_output_channel` probe unchanged (default `excluded=False`).
+
+## Review round 1 (fixes)
+1. Replies state the real result: on for an already excluded channel/thread (own or via parent) -> "ℹ️ {c} is already excluded from the translations channel."; off for a not excluded one -> "ℹ️ {c} isn't excluded from the translations channel."; off for a thread under an excluded parent drops the thread's own entry and replies "ℹ️ {thread} follows {parent}, which is excluded ..., so its translations still post in the thread." No store write when nothing changes; the "-# No translations channel ..." note still follows. Tests: three new in test_bt_2_excluded_channel.py.
+2. Fail closed: `_excluded_from_dedicated` treats a thread-type channel with no `parent_id` (partial channel) as excluded. New module constant `core._THREAD_TYPES`. Test: partial thread / partial text channel.
+3. List field is now "Excluded from the translations channel (N)", right after Channel overrides, value built with `_field_value` (one mention per line). Muted field is now index 3: updated tests/hunt/CM test_autotranslate_list_fits_a_short_list_whole and, for the same index shift only, the xfail BH-CM-11 test (fields[2] -> fields[3]); pin/CM list tests (3 asserts) and menu list test.
+4. `excluded=False` default on `_output_channel` kept.
+Check: PASS (934 passed, 1 skipped, 48 xfailed) with decisions.md line 50 appended temporarily (restored). check-scope unchanged in kind.

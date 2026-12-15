@@ -312,9 +312,9 @@ async def test_autotranslate_list_full_embed_for_guild_111(flow_bot, fake_discor
         "fields": [
             {"name": "Server-wide", "value": "**ON**", "inline": False},
             {"name": "Channel overrides (2)", "value": "<#3001>: **ON**\n<#3002>: **OFF**", "inline": False},
+            {"name": "Excluded from the translations channel (1)", "value": "<#3003>", "inline": False},
             {"name": "Muted by a mod (2)", "value": "<@203> (indefinitely)\n<@204> (until <t:4102444800:R>)",
              "inline": False},
-            {"name": "Excluded from the translations channel", "value": "<#3003>", "inline": False},
         ],
         "flags": 0,
     }
@@ -342,7 +342,7 @@ async def test_autotranslate_list_user_who_left_the_server(flow_bot, fake_discor
     flow_bot.mute.mute(111, 999, None)  # 999 is not a member of guild 111
     ia = _ia(fake_discord, 205)
     await fake_discord.command("autotranslate list", ia)
-    assert ia.last.embed.to_dict()["fields"][2] == {
+    assert ia.last.embed.to_dict()["fields"][3] == {
         "name": "Muted by a mod (3)",
         "value": "<@203> (indefinitely)\n<@204> (until <t:4102444800:R>)\n`999` (left server) (indefinitely)",
         "inline": False}
@@ -358,7 +358,7 @@ async def test_autotranslate_list_truncates_a_long_list(flow_bot, fake_discord):
                         + [f"`{uid}` (left server) (indefinitely)" for uid in ids])
     assert len(listing) > 1000
     # the cut is by characters, so it can land mid-line (as /notmelist did)
-    assert ia.last.embed.to_dict()["fields"][2] == {
+    assert ia.last.embed.to_dict()["fields"][3] == {
         "name": "Muted by a mod (62)", "value": listing[:1000] + "\n…and 62 total", "inline": False}
 
 

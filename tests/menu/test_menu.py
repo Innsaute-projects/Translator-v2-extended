@@ -215,8 +215,8 @@ async def test_autotranslate_list_shows_settings_and_mutes(flow_bot, fake_discor
     assert fields == [
         ("Server-wide", "**ON**"),
         ("Channel overrides (2)", "<#3001>: **ON**\n<#3002>: **OFF**"),
+        ("Excluded from the translations channel (1)", "<#3003>"),
         ("Muted by a mod (2)", "<@203> (indefinitely)\n<@204> (until <t:4102444800:R>)"),
-        ("Excluded from the translations channel", "<#3003>"),
     ]
 
 

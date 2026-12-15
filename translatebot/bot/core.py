@@ -25,6 +25,8 @@ from translatebot.api.client import TranslationAPIClient
 from translatebot.bot.batching import PendingMessage, TranslationBatch, QueuedItem
 from translatebot.bot.embeds import translation_embed, _followup
 
+_THREAD_TYPES = (discord.ChannelType.public_thread, discord.ChannelType.private_thread, discord.ChannelType.news_thread)
+
 
 class TranslateBot(commands.Bot):
     """The Discord client, its stores, and the translation flow.
@@ -490,9 +492,16 @@ class TranslateBot(commands.Bot):
             await self._deliver(channel, pending, result, item.text)
 
     def _excluded_from_dedicated(self, pending: PendingMessage) -> bool:
-        """True when a mod excluded the message's channel (or a thread's parent channel) from the translations channel."""
+        """True when a mod excluded the message's channel (or a thread's parent channel) from the translations channel.
+
+        A thread whose parent is unknown (e.g. a partial channel) counts as excluded: its translations stay in the
+        thread rather than risk copying a private thread into the shared channel.
+        """
         channel = pending.message.channel
-        return self.auto_translate.is_excluded(pending.message.guild.id, channel.id, getattr(channel, "parent_id", None))
+        parent_id = getattr(channel, "parent_id", None)
+        if parent_id is None and getattr(channel, "type", None) in _THREAD_TYPES:
+            return True
+        return self.auto_translate.is_excluded(pending.message.guild.id, channel.id, parent_id)
 
     async def _dedicated_channel(self) -> Optional[Any]:
         """The configured translations channel, or None (logged and reported to the log channel) if unusable."""
