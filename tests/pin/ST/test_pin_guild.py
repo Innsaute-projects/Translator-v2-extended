@@ -27,6 +27,7 @@ def test_auth_is_authorized(data_dir):
 
 def test_auth_authorize_saves_and_logs(data_dir, caplog):
     store = GuildAuthStore()
+    caplog.clear()  # loading the 0644 fixture copy logs that it was made owner-only (W8)
     with caplog.at_level("INFO", logger="translate_bot"):
         store.authorize(333)
         store.authorize(333)  # repeating it saves and logs again
@@ -36,6 +37,7 @@ def test_auth_authorize_saves_and_logs(data_dir, caplog):
 
 def test_auth_revoke_known_saves_and_logs_unknown_does_nothing(data_dir, caplog):
     store = GuildAuthStore()
+    caplog.clear()  # loading the 0644 fixture copy logs that it was made owner-only (W8)
     path = data_dir / "authorized_servers.json"
     with caplog.at_level("INFO", logger="translate_bot"):
         path.unlink()

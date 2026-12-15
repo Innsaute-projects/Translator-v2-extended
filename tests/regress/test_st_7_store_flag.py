@@ -21,6 +21,7 @@ def test_unsaved_is_cleared_by_the_next_good_save(data_dir, monkeypatch):
 def test_authorize_and_revoke_do_not_log_success_when_the_save_failed(data_dir, monkeypatch, caplog):
     store = GuildAuthStore()
     _fail_replace(monkeypatch)
+    caplog.clear()
     with caplog.at_level("INFO", logger="translate_bot"):
         store.authorize(5)
         store.revoke(111)

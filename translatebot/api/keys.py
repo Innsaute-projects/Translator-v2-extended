@@ -69,7 +69,7 @@ class ApiKeyStore(JsonStore):
 
     def load(self, raw: Any) -> None:
         self.keys: List[ApiKey] = []
-        for number, entry in enumerate(_checked(raw.get("keys", []), list), start=1):
+        for number, entry in enumerate(self._field(raw, "keys", [], list), start=1):
             with self._skip_if_bad(f"key #{number}"):
                 self.keys.append(_key_from_file(entry))
 

@@ -1,5 +1,7 @@
-"""BH-ST-6 (decision W2): every store skips just the bad entry, at the level where it is bad."""
+"""BH-ST-6 (decision W2, review round 1): a bad entry is the smallest piece with its own meaning, and only it is dropped."""
 import json
+
+import pytest
 
 from translatebot.stores.guild import AutoTranslateStore, GlossaryStore, GuildAuthStore, MuteStore
 from translatebot.stores.usage import AskConfigStore, StatsStore
@@ -9,9 +11,19 @@ def _write(data_dir, name, content):
     (data_dir / name).write_text(json.dumps(content), encoding="utf-8")
 
 
-def test_a_bad_channel_override_drops_only_that_channel(data_dir):
-    _write(data_dir, "auto_translate.json", {"111": {"enabled": False, "channels": {"1": True, "x": True, "2": "no"}}})
-    assert AutoTranslateStore().guilds == {111: {"enabled": False, "channels": {1: True}}}
+def test_a_bad_channel_override_drops_only_that_override(data_dir):
+    _write(data_dir, "auto_translate.json", {"111": {"enabled": False, "channels": {"1": False, "x": True, "2": "no"}}})
+    assert AutoTranslateStore().guilds == {111: {"enabled": False, "channels": {1: False}}}
+
+
+def test_a_bad_enabled_falls_back_to_on_and_keeps_the_channel_overrides(data_dir):
+    _write(data_dir, "auto_translate.json", {"111": {"enabled": "no", "channels": {"1": False}}})
+    assert AutoTranslateStore().guilds == {111: {"enabled": True, "channels": {1: False}}}
+
+
+def test_bad_channels_drop_only_the_overrides(data_dir):
+    _write(data_dir, "auto_translate.json", {"111": {"enabled": False, "channels": ["1"]}})
+    assert AutoTranslateStore().guilds == {111: {"enabled": False, "channels": {}}}
 
 
 def test_a_bad_mute_drops_only_that_user(data_dir):
@@ -24,20 +36,35 @@ def test_a_bad_glossary_term_drops_only_that_term(data_dir):
     assert GlossaryStore().guilds == {111: ["a", "b"]}
 
 
-def test_a_bad_authorized_id_drops_only_that_id(data_dir):
-    _write(data_dir, "authorized_servers.json", {"authorized_guild_ids": [111, "x", "222"]})
+@pytest.mark.parametrize("bad", ["x", 1.9, True, None, "-5", "1 2"])
+def test_an_id_is_an_int_or_a_string_of_digits(data_dir, bad):
+    _write(data_dir, "authorized_servers.json", {"authorized_guild_ids": [111, bad, "222"]})
     assert GuildAuthStore().guild_ids == {111, 222}
 
 
-def test_a_bad_stats_entry_drops_only_that_guild(data_dir):
-    good = {"total": 1, "by_language": {"ja": 1}, "since": None}
-    _write(data_dir, "stats.json", {"111": good, "222": {"total": "1"}, "333": {"by_language": {"ja": "x"}}, "x": {}})
-    assert StatsStore().guilds == {111: good}
+def test_a_bad_counter_drops_only_that_counter(data_dir):
+    _write(data_dir, "stats.json", {"111": {"total": "1", "by_language": {"ja": 2, "fr": "x"}, "since": 5, "api_calls": 4},
+                                    "x": {}, "222": []})
+    store = StatsStore()
+    assert store.guilds == {111: {"by_language": {"ja": 2}, "api_calls": 4}}
+    assert store.get(111)["total"] == 0
 
 
-def test_a_bad_ask_field_falls_back_to_its_default_and_keeps_the_rest(data_dir):
-    _write(data_dir, "ask_config.json", {"system_prompt": "p", "allowed_user_ids": [201, "x"], "usage_count": "many",
-                                         "user_system_prompts": {"201": "mine", "x": "bad"}, "system_user_ids": 7})
+@pytest.mark.parametrize("field, bad, default", [
+    ("access_enabled", "false", False), ("access_enabled", 1, False), ("system_prompt", 5, ""),
+    ("usage_day", None, ""), ("usage_count", "3", 0), ("usage_count", True, 0),
+    ("allowed_user_ids", 7, set()), ("system_user_ids", {"1": 1}, set()), ("user_system_prompts", [], {}),
+])
+def test_a_bad_ask_field_falls_back_to_its_default_and_keeps_the_rest(data_dir, field, bad, default):
+    good = {"system_prompt": "p", "allowed_user_ids": [201], "access_enabled": True, "usage_day": "2026-12-01",
+            "usage_count": 3, "user_system_prompts": {"201": "mine"}, "system_user_ids": [201]}
+    _write(data_dir, "ask_config.json", {**good, field: bad})
+    expected = {**good, field: sorted(default) if isinstance(default, set) else default}
+    assert AskConfigStore().dump() == expected
+
+
+def test_a_bad_ask_id_or_prompt_drops_only_that_one(data_dir):
+    _write(data_dir, "ask_config.json", {"allowed_user_ids": [201, 2.5, "202"],
+                                         "user_system_prompts": {"201": "mine", "x": "bad", "202": 7, "203": ""}})
     store = AskConfigStore()
-    assert (store.system_prompt, store.allowed_user_ids, store.usage_count) == ("p", {201}, 0)
-    assert (store.user_system_prompts, store.system_user_ids) == ({201: "mine"}, set())
+    assert (store.allowed_user_ids, store.user_system_prompts) == ({201, 202}, {201: "mine"})

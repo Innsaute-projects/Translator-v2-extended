@@ -4,7 +4,7 @@ import time
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from translatebot.config import logger
-from translatebot.stores.base import JsonStore, _checked
+from translatebot.stores.base import JsonStore, _checked, _snowflake
 
 
 class GuildAuthStore(JsonStore):
@@ -12,7 +12,7 @@ class GuildAuthStore(JsonStore):
     filename = "authorized_servers.json"
 
     def load(self, raw: Any) -> None:
-        self.guild_ids: Set[int] = self._id_set(raw.get("authorized_guild_ids", []), "guild")
+        self.guild_ids: Set[int] = self._id_set(raw, "authorized_guild_ids")
 
     def dump(self) -> Any:
         return {"authorized_guild_ids": sorted(self.guild_ids)}
@@ -41,14 +41,19 @@ class AutoTranslateStore(JsonStore):
     def load(self, raw: Any) -> None:
         self.guilds: Dict[int, dict] = {}
         for gid, entry in raw.items():
+            guild_id = None
             with self._skip_if_bad(f"guild {gid!r}"):
-                guild_id = int(gid)
-                enabled = _checked(_checked(entry, dict).get("enabled", True), bool)
-                channels: Dict[int, bool] = {}
-                for cid, channel_enabled in _checked(entry.get("channels", {}), dict).items():
-                    with self._skip_if_bad(f"guild {gid!r} channel {cid!r}"):
-                        channels[int(cid)] = _checked(channel_enabled, bool)
-                self.guilds[guild_id] = {"enabled": enabled, "channels": channels}
+                _checked(entry, dict)
+                guild_id = _snowflake(gid)
+            if guild_id is None:
+                continue
+            # A bad setting falls back to its default on its own; the guild's other settings stay.
+            enabled = self._field(entry, "enabled", True, bool, what=f"guild {gid!r} enabled")
+            channels: Dict[int, bool] = {}
+            for cid, channel_enabled in self._field(entry, "channels", {}, dict, what=f"guild {gid!r} channels").items():
+                with self._skip_if_bad(f"guild {gid!r} channel {cid!r}"):
+                    channels[_snowflake(cid)] = _checked(channel_enabled, bool)
+            self.guilds[guild_id] = {"enabled": enabled, "channels": channels}
 
     def dump(self) -> Any:
         return {
@@ -97,11 +102,11 @@ class MuteStore(JsonStore):
         self.mutes: Dict[int, Dict[int, Optional[float]]] = {}
         for gid, users in raw.items():
             with self._skip_if_bad(f"guild {gid!r}"):
-                guild_id = int(gid)
+                guild_id = _snowflake(gid)
                 mutes: Dict[int, Optional[float]] = {}
                 for uid, expiry in _checked(users, dict).items():
                     with self._skip_if_bad(f"guild {gid!r} user {uid!r}"):
-                        mutes[int(uid)] = _checked(expiry, int, float, type(None))
+                        mutes[_snowflake(uid)] = _checked(expiry, int, float, type(None))
                 self.mutes[guild_id] = mutes
 
     def dump(self) -> Any:
@@ -149,7 +154,7 @@ class GlossaryStore(JsonStore):
         self.guilds: Dict[int, List[str]] = {}
         for gid, terms in raw.items():
             with self._skip_if_bad(f"guild {gid!r}"):
-                guild_id = int(gid)
+                guild_id = _snowflake(gid)
                 kept: List[str] = []
                 for term in _checked(terms, list):
                     with self._skip_if_bad(f"guild {gid!r} term {term!r}"):
