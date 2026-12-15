@@ -227,10 +227,12 @@ def test_unmuting_a_user_whose_mute_already_ran_out_says_they_were_not_muted(dat
     assert store.unmute(111, 5) is False
 
 
-@finding("BH-ST-9", raises=OverflowError)
-def test_a_huge_mute_duration_is_handled(data_dir):
-    """`/autotranslate mute duration:<400 digits>d` parses to a huge int (text._parse_duration has no cap)."""
-    MuteStore().mute(111, 5, 10 ** 400)
+async def test_a_huge_mute_duration_is_handled(flow_bot, fake_discord):
+    """`/autotranslate mute duration:<400 digits>d` is refused by the parser (decisions.md W1), not stored."""
+    admin = fake_discord.interaction(fake_discord.member_of(111, 205), fake_discord.channels[3000])
+    await fake_discord.command("autotranslate mute", admin, user=fake_discord.member_of(111, 206), duration="9" * 400 + "d")
+    assert admin.last.content.startswith("❌ Duration must be between")
+    assert not flow_bot.mute.is_muted(111, 206)
 
 
 @finding("BH-ST-12", raises=AssertionError)

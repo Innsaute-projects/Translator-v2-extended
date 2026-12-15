@@ -261,15 +261,14 @@ async def test_autotranslate_mute_note_without_the_emoji(flow_bot, fake_discord)
     assert ia.last.content == f"✅ <@206>'s auto-translation is muted for 2h.\n{NOTE_NO_EMOJI}"
 
 
-async def test_autotranslate_mute_zero_length_mute_is_reported_then_dropped(flow_bot, fake_discord, data_dir):
+@pytest.mark.parametrize("duration", ["0s", "0m", "366d", "9" * 400 + "d", "9" * 5000 + "d"])
+async def test_autotranslate_mute_out_of_range_duration_is_refused(flow_bot, fake_discord, data_dir, duration):
+    # decisions.md W1: more than 0 and at most 365d
     ia = _ia(fake_discord, 205)
-    before = time.time()
-    await fake_discord.command("autotranslate mute", ia, user=fake_discord.member_of(111, 206), duration="0s")
-    after = time.time()
-    # pinned as-is: a "0s" mute is announced as muted, stored with an expiry of now, and is already expired
-    assert ia.last.content == f"✅ <@206>'s auto-translation is muted for 0s.\n{NOTE}"
-    assert before <= _json(data_dir, "translate_mute.json")["111"]["206"] <= after
-    assert flow_bot.mute.is_muted(111, 206) is False
+    await fake_discord.command("autotranslate mute", ia, user=fake_discord.member_of(111, 206), duration=duration)
+    assert (ia.last.content, ia.last.ephemeral) == (
+        "❌ Duration must be between 1s and 365d. Leave it empty to mute indefinitely.", True)
+    assert not flow_bot.mute.is_muted(111, 206)
 
 
 async def test_autotranslate_mute_leaves_notme_json_alone(flow_bot, fake_discord, data_dir):

@@ -114,7 +114,9 @@ def test_emoji_key(emoji, expected):
 
 
 @pytest.mark.parametrize("raw, expected", [
-    ("30m", 1800), ("2h", 7200), ("7d", 604800), ("10s", 10), (" 3H ", 10800), ("0m", 0), ("007s", 7),
+    ("30m", 1800), ("2h", 7200), ("7d", 604800), ("10s", 10), (" 3H ", 10800), ("007s", 7), ("365d", 31536000),
+    ("0m", None), ("0s", None), ("000d", None), ("366d", None), ("8761h", None), ("31536001s", None),
+    ("9" * 400 + "d", None), ("9" * 5000 + "d", None), ("0" * 5000 + "5s", 5),
     ("", None), ("5", None), ("1w", None), ("m", None), ("1.5h", None), ("-5m", None), ("5 m", None), ("1h30m", None),
 ])
 def test_parse_duration(raw, expected):

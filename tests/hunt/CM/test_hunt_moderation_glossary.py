@@ -34,8 +34,6 @@ async def test_glossary_add_of_a_long_term_is_refused_not_saved_behind_an_error(
 
 # --- BH-CM-8: mute durations are not bounded -------------------------------------------------------------------------
 
-@pytest.mark.finding("BH-CM-8")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-CM-8")
 async def test_a_zero_mute_duration_is_refused(flow_bot, fake_discord):
     frieda = fake_discord.member_of(111, 206)
     interaction = await fake_discord.command("autotranslate mute", mod_in(fake_discord), user=frieda, duration="0m")
@@ -43,8 +41,6 @@ async def test_a_zero_mute_duration_is_refused(flow_bot, fake_discord):
     assert interaction.last.content.startswith("❌") or flow_bot.mute.is_muted(111, 206)
 
 
-@pytest.mark.finding("BH-CM-8")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-CM-8")
 async def test_a_huge_mute_duration_gets_a_clear_answer(flow_bot, fake_discord):
     frieda = fake_discord.member_of(111, 206)
     interaction = await fake_discord.command(
