@@ -1,0 +1,5 @@
+--- baseline
++++ current
+@@ -1 +1 @@
+-['nan', 'nan', 'inf', "'ValueError: must be 0 or greater'", 'inf', '1e+300', '0.0', '-0.0']
++["'ValueError: must be a finite number'", "'ValueError: must be a finite number'", "'ValueError: must be a finite number'", "'ValueError: must be a finite number'", "'ValueError: must be a finite number'", '1e+300', '0.0', '-0.0']

@@ -8,6 +8,7 @@ Paths: BASE_DIR is the repository root. ENV_FILE and DATA_DIR can be redirected 
 TRANSLATOR_ENV_FILE and TRANSLATOR_DATA_DIR environment variables (tests do this).
 """
 import logging
+import math
 import os
 import re
 import sys
@@ -25,7 +26,15 @@ ENV_FILE = Path(os.getenv("TRANSLATOR_ENV_FILE") or BASE_DIR / ".env")
 DATA_DIR = Path(os.getenv("TRANSLATOR_DATA_DIR") or BASE_DIR / "data")
 
 DetectorFactory.seed = 0  # langdetect is randomised by default; a fixed seed makes detection repeatable
-load_dotenv(ENV_FILE)
+
+
+def _load_env_file() -> None:
+    """Read `.env` into the environment. Values are taken literally: `${NAME}` is not expanded from other
+    variables (/config writes whatever an admin typed, so expanding it could copy a secret into a setting)."""
+    load_dotenv(ENV_FILE, interpolate=False)
+
+
+_load_env_file()
 
 logging.basicConfig(
     level=logging.INFO,
@@ -35,22 +44,57 @@ logging.basicConfig(
 logger = logging.getLogger("translate_bot")
 
 
+# Malformed numbers and ID lists in the environment, by variable name. They are recorded while this module is
+# imported (a raise here would be a bare traceback), each constant keeps a usable default, and load_config()
+# reports them so startup stops with a readable list.
+_ENV_PROBLEMS: Dict[str, str] = {}
+
+
+def _env_number(env_name: str, kind: type, default: Any) -> Any:
+    """An int or float from an environment variable; `default` when it is unset, blank or malformed (the
+    malformed case is recorded in _ENV_PROBLEMS)."""
+    raw = (os.getenv(env_name) or "").strip()
+    if not raw:
+        return default
+    try:
+        value = kind(raw)
+        if kind is float and not math.isfinite(value):
+            raise ValueError
+    except ValueError:
+        _ENV_PROBLEMS[env_name] = f"{env_name} must be {'a whole number' if kind is int else 'a finite number'}, got {raw[:40]!r}"
+        return default
+    return value
+
+
 def _id_set(env_name: str) -> Set[int]:
-    """The comma-separated integers in an environment variable (empty or unset: no IDs)."""
-    return {int(part) for part in (os.getenv(env_name) or "").split(",") if part.strip()}
+    """The comma-separated integers in an environment variable (empty or unset: no IDs). An entry that is not a
+    whole number is skipped and recorded in _ENV_PROBLEMS."""
+    ids = set()
+    bad = []
+    for part in (os.getenv(env_name) or "").split(","):
+        part = part.strip()
+        if not part:
+            continue
+        try:
+            ids.add(int(part))
+        except ValueError:
+            bad.append(part[:40])
+    if bad:
+        _ENV_PROBLEMS[env_name] = f"{env_name} has entries that are not whole numbers: {', '.join(repr(part) for part in bad)}"
+    return ids
 
 
 # Fixed at startup from the environment. Changing them means editing .env and restarting.
 TOKEN = os.getenv("DISCORD_BOT_TOKEN") or ""
 MASTER_PASSWORD = os.getenv("MASTER_PASSWORD") or ""
-OWNER_USER_ID = int(os.getenv("OWNER_USER_ID") or "0")
+OWNER_USER_ID = _env_number("OWNER_USER_ID", int, 0)
 WATCHED_CHANNEL_IDS = _id_set("WATCHED_CHANNEL_IDS")
 IGNORED_USER_IDS = _id_set("IGNORED_USER_IDS")
-CACHE_MAX_ENTRIES = int(os.getenv("CACHE_MAX_ENTRIES") or "20000")
-CACHE_MAX_CHARS = int(os.getenv("CACHE_MAX_CHARS") or "20000000")
-RANGE_TRANSLATE_COOLDOWN = float(os.getenv("RANGE_TRANSLATE_COOLDOWN_SECONDS") or "60")
-PASSWORD_ATTEMPT_COOLDOWN = float(os.getenv("PASSWORD_ATTEMPT_COOLDOWN_SECONDS") or "10")
-RANGE_QUEUE_MAX = int(os.getenv("RANGE_QUEUE_MAX") or "3")
+CACHE_MAX_ENTRIES = _env_number("CACHE_MAX_ENTRIES", int, 20000)
+CACHE_MAX_CHARS = _env_number("CACHE_MAX_CHARS", int, 20000000)
+RANGE_TRANSLATE_COOLDOWN = _env_number("RANGE_TRANSLATE_COOLDOWN_SECONDS", float, 60.0)
+PASSWORD_ATTEMPT_COOLDOWN = _env_number("PASSWORD_ATTEMPT_COOLDOWN_SECONDS", float, 10.0)
+RANGE_QUEUE_MAX = _env_number("RANGE_QUEUE_MAX", int, 3)
 
 # Fixed limits (not configurable)
 CHARS_PER_TOKEN = 4
@@ -120,6 +164,8 @@ def _number(kind: type, minimum: Optional[float] = None, maximum: Optional[float
             value = kind(raw.strip())
         except ValueError:
             raise ValueError("must be a whole number" if kind is int else "must be a number") from None
+        if kind is float and not math.isfinite(value):
+            raise ValueError("must be a finite number")
         if positive and value <= 0:
             raise ValueError("must be greater than 0")
         if minimum is not None and maximum is not None and not minimum <= value <= maximum:
@@ -244,11 +290,12 @@ def load_config() -> List[str]:
             setattr(cfg, setting.key, setting.parse(raw))
         except ValueError as exc:
             errors.append(f"{setting.key} {exc}")
+    errors.extend(_ENV_PROBLEMS.values())
     if not TOKEN:
         errors.append("DISCORD_BOT_TOKEN is missing")
     if not MASTER_PASSWORD:
         errors.append("MASTER_PASSWORD is missing")
-    if not OWNER_USER_ID:
+    if not OWNER_USER_ID and "OWNER_USER_ID" not in _ENV_PROBLEMS:
         errors.append("OWNER_USER_ID is missing")
     return errors or config_problems()
 
