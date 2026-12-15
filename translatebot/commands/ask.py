@@ -43,7 +43,7 @@ def register(bot: TranslateBot) -> None:
         if len(prompt) > MAX_INPUT_CHARS:
             await interaction.response.send_message(f"❌ Keep `prompt` under {MAX_INPUT_CHARS} characters.", ephemeral=True)
             return
-        if channel_history and interaction.guild is not None and not _can_read(interaction.permissions):
+        if channel_history and interaction.guild_id is not None and not _can_read(interaction.permissions):
             await interaction.response.send_message(_NO_HISTORY_ACCESS, ephemeral=True)
             return
         if not bot.ask_config.use_daily_quota(cfg.ASK_DAILY_LIMIT):

@@ -13,3 +13,4 @@ Assumptions: the refusal comes before the daily-quota charge so a refused call c
 - DM: the Read Message History gate now applies only when `interaction.guild is not None` (in a DM `interaction.permissions` is empty). Test: `test_a_dm_is_not_refused` in tests/regress/test_st_8_ask_channel_history_refused.py.
 - Fence: the closing tag is removed by `_CLOSING_TAG = re.compile(r"<\s*/\s*channel_history\s*>", re.IGNORECASE)`, repeated until unchanged (new private name in ask.py). Test: parametrised `test_closing_tag_variants_cannot_close_the_channel_history_fence` added to tests/hunt/CM/test_hunt_ask_admin.py (uppercase, inner space, spaced slash, nested mixed case).
 - check PASS (802 passed, 1 skipped, 85 xfailed); check-scope unchanged (ask.py only).
+- Gate condition is `interaction.guild_id is not None` (guild is None when the server is not cached); the fake DM interaction has guild_id None.
