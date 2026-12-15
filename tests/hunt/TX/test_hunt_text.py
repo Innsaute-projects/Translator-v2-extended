@@ -3,7 +3,6 @@ Tests without a marker pin correct behaviour."""
 import pytest
 
 from translatebot.config import cfg
-from translatebot.stores.guild import MuteStore
 from translatebot.text import (
     _clean_for_detection, _parse_duration, _parse_message_link, detect_foreign_language,
 )
