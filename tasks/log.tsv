@@ -264,3 +264,4 @@
 2026-12-17 21:49:36	27	built	round 2 fixed: check PASS (992/44 xfailed); scope 4 CHANGED explained
 2026-12-17 21:49:57	27	verify	CONCERNS 1
 2026-12-17 21:50:13	27	done	verify round 3 CONCERNS 1 accepted: a channel unresolved after ~30 s has no known server, so its server can't be planned; the owner's alert lists the ids. Known limitation, told the user
+2026-12-17 21:51:36	orch	note	batch M2 merged (2672dce): check 1048 PASS + 37 xfail, seams PASS, scope 17 areas all explained; seam fix in test_admin_apikey (per-server revision); awaiting user yes to move baseline
