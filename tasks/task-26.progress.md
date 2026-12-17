@@ -26,4 +26,4 @@
   Q-C yes; the fallback rule lives in GuildConfigStore.settings_for (task 27 switches server keys with the migration).
 - Done: config.py (scope, parse_raw, GuildSettings holder), stores/guild_config.py, signature changes, core.py
   plumbing, commands, all test call sites, collect.py, approval row, tests/multi/test_settings.py, tests/diff/probes_multi.py.
-- Next: full check, check-seams, check-scope --label task-26, commit, report.
+- Built and committed (3cbf0c7); report written.
