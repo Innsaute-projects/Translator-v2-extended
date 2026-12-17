@@ -122,12 +122,30 @@ def register(bot: TranslateBot) -> None:
             setattr(candidate, setting.key, value)
         return "; ".join(config_problems(candidate))
 
+    def _broken_servers(setting: Setting, value: Any) -> str:
+        """For a bot-wide change: the refusal when a server with its own values would break a cross-setting rule
+        once it inherits `value` ("" if none would). Servers without overrides have the global values, which the
+        caller checks itself."""
+        broken = []
+        for gid in sorted(int(gid) for gid in bot.guild_config.dump()["guilds"]):
+            settings = bot.settings_for(gid)
+            if settings.source(setting.key) == "server":
+                continue  # its own value stays
+            problems = _problems_with(settings, setting, value)
+            if problems:
+                broken.append(f"server {gid} ({problems})")
+        if not broken:
+            return ""
+        whose = "its own value" if len(broken) == 1 else "their own values"
+        return f"❌ That would break the settings of {', '.join(broken)}. Change or reset {whose} first."
+
     def _check_channel(interaction: discord.Interaction, setting: Setting, value: Any) -> None:
-        """A server's own channel setting must name a text channel of that server (ValueError otherwise)."""
+        """A server's own channel setting must name a text (or announcement) channel of that server (ValueError
+        otherwise). discord.TextChannel covers both kinds; voice, stage and forum channels are refused."""
         if setting.key not in CHANNEL_SETTINGS or value is None:
             return
         channel = interaction.guild.get_channel(value) if interaction.guild is not None else None
-        if not isinstance(channel, discord.abc.Messageable):
+        if not isinstance(channel, discord.TextChannel):
             raise ValueError("must be a text channel of this server")
 
     def _write_env(key: str, raw: Optional[str]) -> str:
@@ -200,6 +218,9 @@ def register(bot: TranslateBot) -> None:
         except ValueError as exc:
             await _refuse(interaction, setting, exc)
             return
+        if bot_wide and (refusal := _broken_servers(setting, parsed)):
+            await interaction.response.send_message(refusal, ephemeral=True)
+            return
 
         if bot_wide:
             setattr(cfg, setting.key, parsed)
@@ -246,6 +267,9 @@ def register(bot: TranslateBot) -> None:
         problems = _problems_with(cfg if bot_wide else bot.settings_for(guild_id), setting, value)
         if problems:
             await interaction.response.send_message(f"❌ Can't reset `{setting.key}`: {problems}", ephemeral=True)
+            return
+        if bot_wide and (refusal := _broken_servers(setting, value)):
+            await interaction.response.send_message(refusal, ephemeral=True)
             return
 
         if bot_wide:

@@ -3,7 +3,9 @@
 Guilds 111 (Alpha) and 222 (Beta) are both activated; 205 administers both, 206 is a plain member, 100 is the bot owner
 (a member of both, not an administrator)."""
 import os
+from unittest.mock import MagicMock
 
+import discord
 import pytest
 
 from translatebot.commands import admin
@@ -95,6 +97,17 @@ async def test_a_channel_setting_must_name_a_channel_of_this_server(flow_bot, fa
     assert getattr(flow_bot.settings_for(222), key) == 4001 and getattr(flow_bot.settings_for(111), key) is None
 
 
+async def test_only_text_and_announcement_channels_are_accepted(flow_bot, fake_discord):
+    beta = fake_discord.guilds[222]
+    beta._channels[4005] = MagicMock(spec=discord.VoiceChannel, id=4005)  # voice (also Messageable in discord.py)
+    news = fake_discord.text_channel(beta, 4006, "announcements")
+    news._type = discord.ChannelType.news.value
+    voice = await _run(fake_discord, "set", 205, BETA, key="LOG_CHANNEL_ID", value="4005")
+    assert voice.content == "❌ Invalid value for `LOG_CHANNEL_ID`: must be a text channel of this server"
+    assert (await _run(fake_discord, "set", 205, BETA, key="LOG_CHANNEL_ID", value="4006")).content.startswith("✅")
+    assert flow_bot.settings_for(222).LOG_CHANNEL_ID == 4006
+
+
 async def test_the_bot_owner_may_point_the_bot_wide_log_channel_anywhere(flow_bot, fake_discord):
     reply = await _run(fake_discord, "set", 100, BETA, key="LOG_CHANNEL_ID", value="3000", scope="global")
     assert reply.content.startswith("✅") and cfg.LOG_CHANNEL_ID == 3000
@@ -122,6 +135,30 @@ async def test_a_servers_batch_rule_uses_its_own_values(flow_bot, fake_discord):
     refused = await _run(fake_discord, "set", 205, BETA, key="MAX_BATCH_AGE_SECONDS", value="10")
     assert refused.content.endswith("MAX_BATCH_AGE_SECONDS must be >= BATCH_WINDOW_SECONDS")
     assert (await _run(fake_discord, "set", 205, ALPHA, key="MAX_BATCH_AGE_SECONDS", value="10")).content.startswith("✅")
+
+
+async def test_a_bot_wide_change_may_not_break_a_server_that_inherits_it(flow_bot, fake_discord):
+    # flow_bot's bot-wide BATCH_WINDOW_SECONDS is 0.01 and MAX_BATCH_AGE_SECONDS 30; Alpha has its own window of 20.
+    await _run(fake_discord, "set", 205, ALPHA, key="BATCH_WINDOW_SECONDS", value="20")
+    await _run(fake_discord, "set", 205, BETA, key="MAX_BATCH_AGE_SECONDS", value="40")  # Beta keeps its own age
+    refused = await _run(fake_discord, "set", 100, ALPHA, key="MAX_BATCH_AGE_SECONDS", value="10", scope="global")
+    assert refused.content == ("❌ That would break the settings of server 111 (MAX_BATCH_AGE_SECONDS must be >= "
+                               "BATCH_WINDOW_SECONDS). Change or reset its own value first.")
+    assert cfg.MAX_BATCH_AGE_SECONDS == 30.0 and not any(line.startswith("MAX_BATCH_AGE") for line in _env_lines())
+    await _run(fake_discord, "reset", 205, ALPHA, key="BATCH_WINDOW_SECONDS")
+    allowed = await _run(fake_discord, "set", 100, ALPHA, key="MAX_BATCH_AGE_SECONDS", value="10", scope="global")
+    assert allowed.content.startswith("✅") and cfg.MAX_BATCH_AGE_SECONDS == 10.0
+
+
+async def test_a_bot_wide_reset_may_not_break_a_server_that_inherits_it(flow_bot, fake_discord):
+    await _run(fake_discord, "set", 205, ALPHA, key="MAX_BATCH_AGE_SECONDS", value="3")
+    await _run(fake_discord, "set", 205, BETA, key="MAX_BATCH_AGE_SECONDS", value="2")
+    # The built-in BATCH_WINDOW_SECONDS (5) is longer than both servers' own max age.
+    refused = await _run(fake_discord, "reset", 100, ALPHA, key="BATCH_WINDOW_SECONDS", scope="global")
+    assert refused.content == (
+        "❌ That would break the settings of server 111 (MAX_BATCH_AGE_SECONDS must be >= BATCH_WINDOW_SECONDS), "
+        "server 222 (MAX_BATCH_AGE_SECONDS must be >= BATCH_WINDOW_SECONDS). Change or reset their own values first.")
+    assert cfg.BATCH_WINDOW_SECONDS == 0.01
 
 
 def test_config_problems_checks_the_values_it_is_given():
