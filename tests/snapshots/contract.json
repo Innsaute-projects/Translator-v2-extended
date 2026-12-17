@@ -691,6 +691,16 @@
     "Nakama"
    ]
   },
+  "*|guild_config.json": {
+   "guilds": {
+    "333": {
+     "OUTPUT_MODE": "dedicated_channel",
+     "TARGET_LANGUAGE": "ja",
+     "TRANSLATIONS_CHANNEL_ID": "3330001"
+    }
+   },
+   "migrated_env": true
+  },
   "*|stats.json": {
    "111": {
     "api_calls": 4,

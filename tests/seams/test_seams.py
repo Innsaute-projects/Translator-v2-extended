@@ -70,5 +70,5 @@ def test_bot_store_attributes(make_bot):
     bot = make_bot()
     for name in ("keys", "api", "auth", "auto_translate", "glossary", "mute", "stats", "ask_config",
                  "command_sync", "cache", "revision", "ask_history", "password_cooldowns", "range_cooldowns",
-                 "range_queue_size"):
+                 "range_queue_size", "guild_config", "range_queue_by_guild", "on_demand_cooldowns"):
         assert hasattr(bot, name), name
