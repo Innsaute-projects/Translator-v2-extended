@@ -1,1 +1,1 @@
-{"system_prompt": "", "allowed_user_ids": [201], "access_enabled": true, "usage_day": "2026-12-01", "usage_count": 3}
+{"system_prompt": "", "allowed_user_ids": [201], "access_enabled": true, "usage_day": "2026-12-01", "usage_counts": {"100": 3}, "daily_limits": {}}

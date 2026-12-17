@@ -52,12 +52,13 @@ def test_a_bad_counter_drops_only_that_counter(data_dir):
 
 @pytest.mark.parametrize("field, bad, default", [
     ("access_enabled", "false", False), ("access_enabled", 1, False), ("system_prompt", 5, ""),
-    ("usage_day", None, ""), ("usage_count", "3", 0), ("usage_count", True, 0),
+    ("usage_day", None, ""), ("usage_counts", [], {}), ("daily_limits", "x", {}),
     ("allowed_user_ids", 7, set()), ("system_user_ids", {"1": 1}, set()), ("user_system_prompts", [], {}),
 ])
 def test_a_bad_ask_field_falls_back_to_its_default_and_keeps_the_rest(data_dir, field, bad, default):
     good = {"system_prompt": "p", "allowed_user_ids": [201], "access_enabled": True, "usage_day": "2026-12-01",
-            "usage_count": 3, "user_system_prompts": {"201": "mine"}, "system_user_ids": [201]}
+            "usage_counts": {"100": 3}, "daily_limits": {"201": 5}, "user_system_prompts": {"201": "mine"},
+            "system_user_ids": [201]}
     _write(data_dir, "ask_config.json", {**good, field: bad})
     expected = {**good, field: sorted(default) if isinstance(default, set) else default}
     assert AskConfigStore().dump() == expected

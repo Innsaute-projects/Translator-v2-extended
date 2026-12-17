@@ -52,7 +52,7 @@ async def test_ask_refuses_a_prompt_over_the_limit_before_using_quota(flow_bot, 
     assert [s.kind for s in interaction.sent] == ["response"]
     assert (interaction.last.content, interaction.last.ephemeral) == ("❌ Keep `prompt` under 10 characters.", True)
     assert fake_model.requests == []
-    assert flow_bot.ask_config.usage_count == 3  # fixture value: the quota was not touched
+    assert flow_bot.ask_config.usage_counts == {100: 3}  # fixture value: the quota was not touched
     assert flow_bot.ask_config.usage_day == "2026-12-01"
 
 
@@ -65,12 +65,13 @@ async def test_ask_refuses_once_the_daily_quota_is_used_up(flow_bot, fake_discor
     second = await fake_discord.command("ask", dm(fake_discord, 100), prompt="two")
     assert [s.kind for s in second.sent] == ["response"]
     assert (second.last.content, second.last.ephemeral) == (
-        "📵 `/ask` has used all 1 of today's calls. It resets at midnight UTC.", True)
+        "📵 You've used all 1 of your `/ask` calls for today. They reset at midnight UTC.", True)
     assert len(fake_model.requests) == 1  # the refused call made no model request
     today = discord.utils.utcnow().date().isoformat()
     assert read_ask_config(data_dir) == {
         "system_prompt": "", "allowed_user_ids": [201], "access_enabled": True,
-        "usage_day": today, "usage_count": 1, "user_system_prompts": {}, "system_user_ids": []}
+        "usage_day": today, "usage_counts": {"100": 1}, "daily_limits": {}, "user_system_prompts": {},
+        "system_user_ids": []}
 
 
 async def test_ask_quota_of_zero_means_unlimited(flow_bot, fake_discord, fake_model):
@@ -80,7 +81,7 @@ async def test_ask_quota_of_zero_means_unlimited(flow_bot, fake_discord, fake_mo
     for i in range(3):
         await fake_discord.command("ask", dm(fake_discord, 100), prompt=f"question {i}")
     assert len(fake_model.requests) == 3
-    assert flow_bot.ask_config.usage_count == 3
+    assert flow_bot.ask_config.usage_counts == {100: 3}  # the stale day reset, then three calls
 
 
 # --- /ask: the answer -----------------------------------------------------------------------------------------------
@@ -274,7 +275,8 @@ async def test_asksystem_set_is_saved_stripped_and_used_by_ask(flow_bot, fake_di
     assert (set_reply.last.content, set_reply.last.ephemeral) == ("✅ `/ask` system prompt updated.", True)
     assert read_ask_config(data_dir) == {
         "system_prompt": "Be brief.", "allowed_user_ids": [201], "access_enabled": True,
-        "usage_day": "2026-12-01", "usage_count": 3, "user_system_prompts": {}, "system_user_ids": []}
+        "usage_day": "2026-12-01", "usage_counts": {"100": 3}, "daily_limits": {}, "user_system_prompts": {},
+        "system_user_ids": []}
 
     view = await fake_discord.command("asksystem", dm(fake_discord, 100))
     assert view.last.content == "Current `/ask` system prompt:\n```Be brief.```"
