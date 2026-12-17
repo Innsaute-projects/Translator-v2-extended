@@ -199,3 +199,7 @@
 2026-12-15 08:45:06	orch	note	wave 1 merged (task 25 last, e4e154b): check 944 PASS + 48 xfail, seams PASS, scope vs baseline 22 areas all explained; awaiting user yes to move baseline
 2026-12-15 08:48:06	orch	note	baseline moved 38229f5 -> 451d9c6 (old: baseline-v3), scope UNCHANGED; wave 1 closed; next: D1-D7 / Q1-Q12 with the user
 2026-12-17 21:09:50	orch	note	contract v2 approved; batch M1 (task 26) base 95ac3e3; check-scope UNCHANGED
+2026-12-17 21:10:11	26	launched	worktree /home/innsaute/translator/.claude/worktrees/agent-a2cde83c1bc52dac3, branch worktree-agent-a2cde83c1bc52dac3
+2026-12-17 21:13:37	26	question	Owns: signature-only edits in tests/hunt,menu,diff probes + collect.py store tuple; owner_only kept explicit (not derived) to preserve /config; sent to main
+2026-12-17 21:13:38	26	assumption	M1: server-scope keys without override fall back to cfg (.env) until the migration (task 27) exists
+2026-12-17 21:13:54	26	note	Q-A yes (Owns extended), Q-B yes, Q-C confirmed with the fallback rule in stores/guild_config.py (plan.md task 26 Notes)

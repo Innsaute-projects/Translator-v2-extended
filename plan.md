@@ -680,6 +680,11 @@ Owns:        translatebot/config.py, translatebot/stores/guild_config.py (new), 
              translatebot/commands/{helpers,translate,moderation,glossary,ask}.py, signature-only call-site edits in
              tests/pin/**, tests/snapshots/collect.py (lines 32–38 only), tests/multi/test_settings.py,
              tests/diff/probes_multi.py, tasks/approved-changes/task-26.tsv (the `store * guild_config.json` row)
+             (added 2026-12-17, Q-A) signature-only call-site edits in tests/hunt/TX/test_hunt_text.py,
+             tests/hunt/TX/test_hunt_parsing.py, tests/hunt/ST/test_hunt_st.py, tests/hunt/BT/test_hunt_core.py,
+             tests/menu/test_menu.py and tests/diff/probes_{core,tx,pin_tx,bt,pin_bt,pin_cm}.py; a new shim
+             tests/diff/sigcompat.py (passes the new arguments only where the function takes them, values from
+             ns("cfg")); GuildConfigStore added to the store tuple in tests/snapshots/collect.py
 Produces:    proposal 3.1 (`Setting.scope`, `owner_only` kept as a derived property), 3.2 (`GuildConfigStore`,
              `bot.guild_config`), 3.3 (`GuildSettings`, `bot.settings_for`, every listed signature change, one
              snapshot per operation), 3.4's interface (`revision_for`, `bump_revision(guild_id=None)`, still one
@@ -687,19 +692,23 @@ Produces:    proposal 3.1 (`Setting.scope`, `owner_only` kept as a derived prope
              `bot.on_demand_cooldowns: Dict[int, float]`; the static ban on `cfg.<server|guild key>` outside
              config.py and stores/guild_config.py (admin.py exempt until task 28)
 Does NOT:    change any reply, behaviour, `/config`, migration, cooldown or store shape
+Notes (Q-B, Q-C, 2026-12-17): `scope` gets the final A3 assignments, and `owner_only` stays an explicit field with
+             today's values (task 28 removes it). In M1, `server`-scope keys without an override fall back to `cfg`
+             (as today). The per-scope fallback rule lives in stores/guild_config.py (`settings_for`), not config.py,
+             so task 27 can switch `server` keys to "override, else built-in default" together with the migration.
 Shared:      none in its batch
 Done-check:  `check` PASS; `check-seams` PASS; `check-scope --label task-26` UNCHANGED; the report lists every
              former `cfg.<key>` read and where it now comes from
 
 ### Task 27: M2a per-server pipeline   [owner]
 Model:       opus
-Owns:        translatebot/bot/core.py, translatebot/text.py, translatebot/commands/translate.py (**only the
+Owns:        translatebot/bot/core.py, translatebot/text.py, translatebot/stores/guild_config.py, translatebot/commands/translate.py (**only the
              `Translate` context-menu block**), tests/pin/BT/test_core.py, tests/pin/TX/test_pin_text.py,
              tests/multi/test_pipeline.py, tests/regress/test_bt_*.py (new ones), tasks/approved-changes/task-27.tsv;
              in tests/hunt/BT/** only the tests of BH-BT-3, -4, -8, -13, -9 and BH-ST-15
 Produces:    3.4 per-server revision (BH-BT-8, BH-ST-15), 3.5 log routing (BH-BT-3), A2 (BH-BT-4), 3.8 and A1
              migrations (BH-CM-16 moot), D3 on the auto, edit, reaction and menu paths, D4 on reactions, edits and
-             the menu
+             the menu; `server`-scope keys switch to "override, else built-in default" (3.3) with the migration
 Does NOT:    `/translate` slash commands (task 29), `/config` (task 28), member cache (A5), `_take_packed` (A7)
 Shared:      commands/translate.py with task 29: this task edits only the context-menu block, 29 the rest.
              `bot.on_demand_cooldowns` with task 29: both read and set it through the one helper task 26 adds.
@@ -714,7 +723,8 @@ Owns:        translatebot/commands/admin.py, translatebot/config.py, tests/pin/C
 Produces:    3.1 scope assignments, `config_problems(settings)`, `owner_only` removed; 3.7 `/config show|set|reset`
              (BH-CM-1); A6
 Does NOT:    other commands; the constants the orchestrator adds before M2 (leave them)
-Shared:      none
+Shared:      stores/guild_config.py with task 27: task 27 owns it (scope fallback); /config uses its set/clear/overrides
+             as task 26 left them. A store method /config needs and lacks is a question.
 Done-check:  as task 27, label task-28
 
 ### Task 29: M2c /translate commands   [owner]
