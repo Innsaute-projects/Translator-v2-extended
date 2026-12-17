@@ -44,3 +44,16 @@ def on_demand_note(ns):
 def output_channel(ns, pending, dedicated):
     function = ns("TranslateBot")._output_channel
     return function(pending, dedicated, ns("cfg")) if _takes(function, "settings") else function(pending, dedicated)
+
+
+def config_problems(ns):
+    """Task 28 made config_problems check one given set of values; the old one read `cfg` itself."""
+    function = ns("config_problems")
+    return function(ns("cfg")) if _takes(function, "settings") else function()
+
+
+def config_command(bot, action):
+    """The slash command for a /config `action` ("show" or "set"): task 28 made /config a group; before, one
+    "config" command showed a value without `value` and set it with one."""
+    from discord import app_commands
+    return f"config {action}" if isinstance(bot.tree.get_command("config"), app_commands.Group) else "config"

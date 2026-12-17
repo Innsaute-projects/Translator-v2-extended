@@ -16,8 +16,9 @@ GENERIC_ERROR = "❌ Something went wrong with that command. Please try again in
 COOLDOWN_TEXT = "⏱️ Please wait 10.0s between attempts."
 NOT_ACTIVATED = "This server is NOT activated. The bot owner must use `/password` to activate."
 GUILD_ONLY = "This command can only be used in a server."
-CONFIG_DENIED = "Only the server owner or an administrator can change bot configuration."
+CONFIG_DENIED = "Only the server owner, an administrator or the bot owner can view or change this server's settings."
 NOTE = "\n-# This setting is bot-wide — it affects every server."
+SERVER_NOTE = "\n-# This setting applies to this server only."
 
 
 def _env_lines():
@@ -25,9 +26,13 @@ def _env_lines():
     return admin.ENV_FILE.read_text(encoding="utf-8").splitlines()
 
 
-async def _config(fake_discord, user_id, key, value=None, guild_id=111, channel_id=3000):
+async def _config(fake_discord, user_id, key, value=None, guild_id=111, channel_id=3000, **options):
+    """`/config show key` without a value, else `/config set key value` (task 28 made /config a group)."""
     interaction = fake_discord.interaction(fake_discord.member_of(guild_id, user_id), fake_discord.channels[channel_id])
-    await fake_discord.command("config", interaction, key=key, value=value)
+    if value is None:
+        await fake_discord.command("config show", interaction, key=key)
+    else:
+        await fake_discord.command("config set", interaction, key=key, value=value, **options)
     return interaction.last
 
 
@@ -148,28 +153,27 @@ async def test_status_in_each_context(flow_bot, fake_discord):
         assert (interaction.last.kind, interaction.last.ephemeral, interaction.last.content) == ("response", True, text)
 
 
-# --- /config ---
+# --- /config (task 28: show|set|reset per server; bot-wide values and keys are the bot owner's) ---
 
-async def test_owner_only_setting_is_refused_to_admins_even_to_view(flow_bot, fake_discord):
+async def test_bot_wide_setting_is_refused_to_admins_but_shown(flow_bot, fake_discord):
     change = await _config(fake_discord, 205, "ASK_DAILY_LIMIT", "5")
     assert (change.kind, change.ephemeral, change.content) == (
         "response", True, "Only the bot owner can change ASK_DAILY_LIMIT.")
     view = await _config(fake_discord, 205, "ASK_DAILY_LIMIT")
-    assert view.content == "Only the bot owner can change ASK_DAILY_LIMIT."
+    assert view.content == "`ASK_DAILY_LIMIT`: `20` · default · bot owner only"
     assert cfg.ASK_DAILY_LIMIT == 20
     assert not any(line.startswith("ASK_DAILY_LIMIT") for line in _env_lines())
 
 
-async def test_normal_setting_is_refused_to_plain_members_even_to_view(flow_bot, fake_discord):
+async def test_config_is_refused_to_plain_members_even_to_view(flow_bot, fake_discord):
     change = await _config(fake_discord, 206, "MIN_TEXT_LENGTH", "12")
     assert (change.ephemeral, change.content) == (True, CONFIG_DENIED)
     view = await _config(fake_discord, 206, "MIN_TEXT_LENGTH")
     assert view.content == CONFIG_DENIED
-    assert cfg.MIN_TEXT_LENGTH == 8
-    assert not any(line.startswith("MIN_TEXT_LENGTH") for line in _env_lines())
+    assert flow_bot.settings_for(111).MIN_TEXT_LENGTH == 8 and flow_bot.guild_config.overrides(111) == {}
 
 
-async def test_bot_owner_changes_an_owner_only_setting_without_being_admin(flow_bot, fake_discord):
+async def test_bot_owner_changes_a_bot_wide_setting_without_being_admin(flow_bot, fake_discord):
     reply = await _config(fake_discord, 100, "ASK_DAILY_LIMIT", "25")
     assert (reply.ephemeral, reply.content) == (True, "✅ `ASK_DAILY_LIMIT` updated to `25`." + NOTE)
     assert cfg.ASK_DAILY_LIMIT == 25
@@ -180,13 +184,13 @@ async def test_config_needs_an_activated_server(flow_bot, fake_discord):
     reply = await _config(fake_discord, 205, "MIN_TEXT_LENGTH", guild_id=333, channel_id=5000)
     assert (reply.ephemeral, reply.content) == (True, "This server must be activated with `/password` first.")
     dm = fake_discord.interaction(fake_discord.users[100], None)
-    await fake_discord.command("config", dm, key="MIN_TEXT_LENGTH")
+    await fake_discord.command("config show", dm, key="MIN_TEXT_LENGTH")
     assert dm.last.content == GUILD_ONLY
 
 
-async def test_config_view_shows_the_current_value(flow_bot, fake_discord):
+async def test_config_show_one_setting(flow_bot, fake_discord):
     reply = await _config(fake_discord, 205, "MIN_TEXT_LENGTH")
-    assert (reply.kind, reply.ephemeral, reply.content) == ("response", True, "`MIN_TEXT_LENGTH` is currently: `8`")
+    assert (reply.kind, reply.ephemeral, reply.content) == ("response", True, "`MIN_TEXT_LENGTH`: `8` · default")
 
 
 async def test_invalid_values_are_refused_and_change_nothing(flow_bot, fake_discord):
@@ -197,37 +201,45 @@ async def test_invalid_values_are_refused_and_change_nothing(flow_bot, fake_disc
     assert language.content == (
         "❌ Invalid value for `TARGET_LANGUAGE`: must be a language code like 'en', 'fr', 'ja' or 'zh-cn'")
     assert cfg.MIN_TEXT_LENGTH == 8 and cfg.TARGET_LANGUAGE == "en"
+    assert flow_bot.guild_config.overrides(111) == {}
     assert flow_bot.revision == before
     assert not any(line.startswith(("MIN_TEXT_LENGTH", "TARGET_LANGUAGE")) for line in _env_lines())
 
 
-async def test_value_breaking_a_cross_setting_rule_is_rolled_back(flow_bot, fake_discord):
+async def test_value_breaking_a_cross_setting_rule_is_refused(flow_bot, fake_discord):
     # flow_bot sets BATCH_WINDOW_SECONDS to 0.01, so a max batch age of 0.001 breaks config_problems()
     reply = await _config(fake_discord, 205, "MAX_BATCH_AGE_SECONDS", "0.001")
     assert reply.content == (
         "❌ Invalid value for `MAX_BATCH_AGE_SECONDS`: MAX_BATCH_AGE_SECONDS must be >= BATCH_WINDOW_SECONDS")
-    assert cfg.MAX_BATCH_AGE_SECONDS == 30.0
-    assert not any(line.startswith("MAX_BATCH_AGE_SECONDS") for line in _env_lines())
+    assert flow_bot.settings_for(111).MAX_BATCH_AGE_SECONDS == 30.0 and flow_bot.guild_config.overrides(111) == {}
 
 
-async def test_valid_change_updates_cfg_and_env_without_touching_the_cache(flow_bot, fake_discord):
+async def test_valid_change_applies_to_this_server_only(flow_bot, fake_discord):
     before = flow_bot.revision
     reply = await _config(fake_discord, 205, "MIN_TEXT_LENGTH", " 12 ")
     assert (reply.kind, reply.ephemeral) == ("response", True)
-    assert reply.content == "✅ `MIN_TEXT_LENGTH` updated to `12`." + NOTE
-    assert cfg.MIN_TEXT_LENGTH == 12
-    assert "MIN_TEXT_LENGTH='12'" in _env_lines()
+    assert reply.content == "✅ `MIN_TEXT_LENGTH` updated to `12`." + SERVER_NOTE
+    assert flow_bot.settings_for(111).MIN_TEXT_LENGTH == 12 and flow_bot.guild_config.overrides(111) == {"MIN_TEXT_LENGTH": "12"}
+    assert cfg.MIN_TEXT_LENGTH == 8 and flow_bot.settings_for(222).MIN_TEXT_LENGTH == 8
+    assert not any(line.startswith("MIN_TEXT_LENGTH") for line in _env_lines())
     assert flow_bot.revision == before  # MIN_TEXT_LENGTH has no invalidates_cache
 
 
 async def test_invalidating_change_bumps_the_revision(flow_bot, fake_discord):
     before = flow_bot.revision
     reply = await _config(fake_discord, 205, "TARGET_LANGUAGE", "FR")
-    assert reply.content == "✅ `TARGET_LANGUAGE` updated to `fr`." + NOTE
-    assert cfg.TARGET_LANGUAGE == "fr"
-    # pinned as-is: the .env gets the raw text ('FR') while the bot holds the parsed value ('fr')
-    assert "TARGET_LANGUAGE='FR'" in _env_lines()
+    assert reply.content == "✅ `TARGET_LANGUAGE` updated to `fr`." + SERVER_NOTE
+    assert flow_bot.settings_for(111).TARGET_LANGUAGE == "fr"
+    # the store keeps the raw text ('FR') while the bot holds the parsed value ('fr'), as .env does
+    assert flow_bot.guild_config.overrides(111) == {"TARGET_LANGUAGE": "FR"}
     assert flow_bot.revision == before + 1
+
+
+async def test_bot_wide_change_of_a_server_setting_updates_cfg_and_env(flow_bot, fake_discord):
+    reply = await _config(fake_discord, 100, "TARGET_LANGUAGE", "FR", scope="global")
+    assert reply.content == "✅ `TARGET_LANGUAGE` updated to `fr`." + NOTE
+    assert cfg.TARGET_LANGUAGE == "fr" and "TARGET_LANGUAGE='FR'" in _env_lines()
+    assert flow_bot.guild_config.overrides(111) == {}
 
 
 # --- /apikey ---

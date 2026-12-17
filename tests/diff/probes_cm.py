@@ -112,13 +112,15 @@ def _ask_note(ns):
 
 def _config(ns):
     """BH-CM-1: a Beta admin changes bot-wide settings."""
+    from diff import sigcompat
     bot, world, _ = _world(ns)
     cfg = ns("cfg")
     before = (cfg.TARGET_LANGUAGE, cfg.LOG_CHANNEL_ID)
 
     async def run():
-        out = [await _run(world, "config", 222, 205, 4000, key="TARGET_LANGUAGE", value="ja"),
-               await _run(world, "config", 222, 205, 4000, key="LOG_CHANNEL_ID", value="4000")]
+        config_set = sigcompat.config_command(bot, "set")
+        out = [await _run(world, config_set, 222, 205, 4000, key="TARGET_LANGUAGE", value="ja"),
+               await _run(world, config_set, 222, 205, 4000, key="LOG_CHANNEL_ID", value="4000")]
         return out, (cfg.TARGET_LANGUAGE, cfg.LOG_CHANNEL_ID)
 
     try:

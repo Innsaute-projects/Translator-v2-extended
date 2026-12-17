@@ -2,7 +2,8 @@
 
 Importing this module has side effects, in this order: it reads `.env` (`load_dotenv`), configures logging and
 reads the module-level constants below from the environment. The editable settings in `SETTINGS` are not read
-at import time; `load_config()` fills `cfg` from them at startup, and `/config` changes single values on `cfg`.
+at import time; `load_config()` fills `cfg` from them at startup, and a bot-wide `/config set` or `reset` changes
+single values on `cfg` (a server's own values are in stores/guild_config.py).
 
 Paths: BASE_DIR is the repository root. ENV_FILE and DATA_DIR can be redirected with the
 TRANSLATOR_ENV_FILE and TRANSLATOR_DATA_DIR environment variables (tests do this).
@@ -91,7 +92,7 @@ OWNER_USER_ID = _env_number("OWNER_USER_ID", int, 0)
 WATCHED_CHANNEL_IDS = _id_set("WATCHED_CHANNEL_IDS")
 IGNORED_USER_IDS = _id_set("IGNORED_USER_IDS")
 CACHE_MAX_ENTRIES = _env_number("CACHE_MAX_ENTRIES", int, 20000)
-CACHE_MAX_CHARS = _env_number("CACHE_MAX_CHARS", int, 20000000)
+CACHE_MAX_CHARS = _env_number("CACHE_MAX_CHARS", int, 8000000)
 RANGE_TRANSLATE_COOLDOWN = _env_number("RANGE_TRANSLATE_COOLDOWN_SECONDS", float, 60.0)
 PASSWORD_ATTEMPT_COOLDOWN = _env_number("PASSWORD_ATTEMPT_COOLDOWN_SECONDS", float, 10.0)
 RANGE_QUEUE_MAX = _env_number("RANGE_QUEUE_MAX", int, 3)
@@ -233,9 +234,9 @@ def _force_emoji(raw: str) -> str:
 
 
 # Setting scopes (who may set a value; the fallback of each is decided in stores/guild_config.py):
-#   "server": each server's own value;
-#   "guild":  a global default that a server may override;
-#   "global": one value for the whole bot, read from `cfg` only.
+#   "server": each server's own value, set by that server's owner, its administrators or the bot owner;
+#   "guild":  a bot-wide default (bot owner) that a server may override (as for "server");
+#   "global": one value for the whole bot, read from `cfg` only and set by the bot owner only.
 SETTING_SCOPES = ("server", "guild", "global")
 
 
@@ -244,11 +245,10 @@ class Setting:
     """One editable setting. `key` is both the .env variable and the attribute on `cfg`; `parse` turns the raw
     text into the value (raising ValueError with a user-facing reason). `blank_means_default` is False only
     where a blank value is meaningful (FORCE_TRANSLATE_EMOJI: blank turns it off). `scope` is one of
-    SETTING_SCOPES; `owner_only` still decides who may change the value with today's /config."""
+    SETTING_SCOPES and decides who may change the value (see /config)."""
     key: str
     default: str
     parse: Callable[[str], Any]
-    owner_only: bool = False
     invalidates_cache: bool = False
     blank_means_default: bool = True
     scope: str = "guild"
@@ -261,16 +261,19 @@ class Setting:
         return self.parse(raw)
 
 
+# The settings that hold a channel id: a server's own value must be a channel of that server.
+CHANNEL_SETTINGS = ("TRANSLATIONS_CHANNEL_ID", "LOG_CHANNEL_ID")
+
 # Order matters: it is the order /config lists them and load_config reports errors in.
 SETTINGS: Dict[str, Setting] = {setting.key: setting for setting in [
     Setting("TARGET_LANGUAGE", "en", _language_code, invalidates_cache=True),
     Setting("BATCH_WINDOW_SECONDS", "5", _number(float, positive=True)),
     Setting("MAX_BATCH_AGE_SECONDS", "30", _number(float, positive=True)),
     Setting("API_CALL_INTERVAL_SECONDS", "5.0", _number(float, 0), scope="global"),
-    Setting("ASK_DAILY_LIMIT", "20", _number(int, 0), owner_only=True, scope="global"),
+    Setting("ASK_DAILY_LIMIT", "20", _number(int, 0), scope="global"),
     Setting("OUTPUT_MODE", "same_channel", _choice("same_channel", "dedicated_channel"), scope="server"),
     Setting("TRANSLATIONS_CHANNEL_ID", "", _optional_id, scope="server"),
-    Setting("MAX_CONTEXT_TOKENS", "5000", _number(int, positive=True), owner_only=True, scope="global"),
+    Setting("MAX_CONTEXT_TOKENS", "5000", _number(int, positive=True), scope="global"),
     Setting("LANGDETECT_CONFIDENCE_THRESHOLD", "0.6", _number(float, 0.0, 1.0)),
     Setting("MIN_TEXT_LENGTH", "8", _number(int, 1)),
     Setting("MAX_CONTEXT_MESSAGES", "5", _number(int, 0)),
@@ -313,6 +316,10 @@ class GuildSettings:
     def __setattr__(self, name: str, value: Any) -> None:
         raise AttributeError("GuildSettings is read-only")
 
+    def with_value(self, key: str, value: Any) -> "GuildSettings":
+        """A copy with one value replaced (its source becomes "server"), to check a change before it is made."""
+        return GuildSettings({**self._values, key: value}, {**self._sources, key: "server"}, self.revision)
+
     def same_values(self, other: "GuildSettings") -> bool:
         """True when both snapshots hold the same value for every setting (their revisions may differ)."""
         return self._values == other._values
@@ -326,12 +333,15 @@ class GuildSettings:
         return f"GuildSettings({self._values!r}, revision={self.revision!r})"
 
 
-def config_problems() -> List[str]:
-    """Problems that involve several settings at once (each setting is already valid on its own)."""
+def config_problems(settings: Any) -> List[str]:
+    """Problems that involve several settings at once (each setting is already valid on its own).
+
+    `settings` is one set of effective values with the SETTINGS as attributes: `cfg` (the global values, checked at
+    startup and on a bot-wide /config change) or a server's GuildSettings snapshot (checked on a server change)."""
     problems = []
-    if cfg.MAX_BATCH_AGE_SECONDS < cfg.BATCH_WINDOW_SECONDS:
+    if settings.MAX_BATCH_AGE_SECONDS < settings.BATCH_WINDOW_SECONDS:
         problems.append("MAX_BATCH_AGE_SECONDS must be >= BATCH_WINDOW_SECONDS")
-    if cfg.OUTPUT_MODE == "dedicated_channel" and not cfg.TRANSLATIONS_CHANNEL_ID:
+    if settings.OUTPUT_MODE == "dedicated_channel" and not settings.TRANSLATIONS_CHANNEL_ID:
         problems.append("TRANSLATIONS_CHANNEL_ID is required when OUTPUT_MODE=dedicated_channel")
     return problems
 
@@ -354,10 +364,14 @@ def load_config() -> List[str]:
         errors.append("MASTER_PASSWORD is missing")
     if not OWNER_USER_ID and "OWNER_USER_ID" not in _ENV_PROBLEMS:
         errors.append("OWNER_USER_ID is missing")
-    return errors or config_problems()
+    return errors or config_problems(cfg)
+
+
+def display_value(value: Any) -> str:
+    """A setting's value as /config shows it."""
+    return "(not set)" if value in (None, "") else str(value)
 
 
 def display_setting(setting: Setting) -> str:
-    """The current value of a setting as /config shows it."""
-    value = getattr(cfg, setting.key)
-    return "(not set)" if value in (None, "") else str(value)
+    """The current global value of a setting (in `cfg`) as /config shows it."""
+    return display_value(getattr(cfg, setting.key))

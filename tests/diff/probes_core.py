@@ -80,7 +80,7 @@ def _stores(ns):
 PROBES = {
     "translatebot/commands:/*": _commands,
     "translatebot/config.py:SETTINGS/*": _settings,
-    "translatebot/config.py:config_problems": lambda ns: ns("config_problems")(),
+    "translatebot/config.py:config_problems": lambda ns: sigcompat.config_problems(ns),
     "translatebot/text.py:detect_foreign_language": lambda ns: [sigcompat.detect_foreign_language(ns, t) for t in DETECTION_CORPUS],
     "translatebot/text.py:_clean_for_detection": lambda ns: [ns("_clean_for_detection")(t) for t in DETECTION_CORPUS],
     "translatebot/text.py:_parse_duration": lambda ns: [ns("_parse_duration")(r) for r in

@@ -20,8 +20,9 @@ def _admin_interaction(fake_discord):
 
 async def test_config_value_is_not_expanded_from_other_env_variables(flow_bot, fake_discord, monkeypatch):
     typed = "${DISCORD_BOT_TOKEN} tone"
-    ia = _admin_interaction(fake_discord)
-    await fake_discord.command("config", ia, key="TRANSLATION_NOTE_PERSONALITY", value=typed)
+    # A bot-wide value is what goes to .env (task 28), and only the bot owner (100) sets one.
+    ia = fake_discord.interaction(fake_discord.member_of(111, 100), fake_discord.channels[3000])
+    await fake_discord.command("config set", ia, key="TRANSLATION_NOTE_PERSONALITY", value=typed, scope="global")
     assert ia.last.text.startswith("✅")
     # load the file the way startup does (config._load_env_file), into a clean variable
     monkeypatch.setenv("TRANSLATION_NOTE_PERSONALITY", "")
@@ -49,7 +50,7 @@ def test_number_refuses_non_finite_values(parser, raw):
 async def test_config_command_refuses_a_nan_batch_window(flow_bot, fake_discord):
     before = cfg.BATCH_WINDOW_SECONDS
     ia = _admin_interaction(fake_discord)
-    await fake_discord.command("config", ia, key="BATCH_WINDOW_SECONDS", value="nan")
+    await fake_discord.command("config set", ia, key="BATCH_WINDOW_SECONDS", value="nan")
     assert ia.last.text.startswith("❌"), ia.last.text
     assert cfg.BATCH_WINDOW_SECONDS == before
 

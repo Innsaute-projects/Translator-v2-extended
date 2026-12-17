@@ -24,20 +24,16 @@ def in_channel(fake_discord, user_id, channel_id=3000, guild_id=111):
 
 # --- BH-CM-1: /config by any server's admin changes every server ----------------------------------------------------
 
-@pytest.mark.finding("BH-CM-1")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-CM-1")
 async def test_an_admin_of_one_server_cannot_change_the_language_of_another(flow_bot, fake_discord):
     before = cfg.TARGET_LANGUAGE
     # 205 administers Beta (222) and is not the bot owner (100).
-    await fake_discord.command("config", in_channel(fake_discord, 205, 4000, 222), key="TARGET_LANGUAGE", value="ja")
+    await fake_discord.command("config set", in_channel(fake_discord, 205, 4000, 222), key="TARGET_LANGUAGE", value="ja")
     # Alpha (111) never asked for Japanese; today the one global value changes for every server.
     assert cfg.TARGET_LANGUAGE == before
 
 
-@pytest.mark.finding("BH-CM-1")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-CM-1")
 async def test_an_admin_of_one_server_cannot_take_the_operator_log_channel(flow_bot, fake_discord):
-    await fake_discord.command("config", in_channel(fake_discord, 205, 4000, 222), key="LOG_CHANNEL_ID", value="4000")
+    await fake_discord.command("config set", in_channel(fake_discord, 205, 4000, 222), key="LOG_CHANNEL_ID", value="4000")
     await flow_bot.notify_log_channel("🔑 API key `key1` was rejected (HTTP 401) and has been disabled.")
     # Today the bot owner's alerts (about every server) now go to a channel of Beta, chosen by Beta's admin.
     assert fake_discord.channels[4000].sent == []
@@ -145,7 +141,7 @@ async def test_apikey_list_answers_with_more_than_25_keys(flow_bot, fake_discord
 async def test_owner_only_settings_stay_owner_only(flow_bot, fake_discord):
     before = cfg.ASK_DAILY_LIMIT
     interaction = await fake_discord.command(
-        "config", in_channel(fake_discord, 205, 4000, 222), key="ASK_DAILY_LIMIT", value="999")
+        "config set", in_channel(fake_discord, 205, 4000, 222), key="ASK_DAILY_LIMIT", value="999")
     assert interaction.last.content == "Only the bot owner can change ASK_DAILY_LIMIT."
     assert cfg.ASK_DAILY_LIMIT == before
 
