@@ -26,11 +26,10 @@ def world(flow_bot, fake_discord, fake_model):
 
 # --- BH-BT-4: a missing dedicated channel silences every server ---
 
-@pytest.mark.finding("BH-BT-4")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-BT-4")
 async def test_missing_dedicated_channel_still_posts_in_the_source_channel(world):
     bot, fake_discord, fake_model = world
-    cfg.OUTPUT_MODE, cfg.TRANSLATIONS_CHANNEL_ID = "dedicated_channel", 123  # unknown channel
+    bot.guild_config.set(111, "OUTPUT_MODE", "dedicated_channel")  # guild 111's channel is unknown
+    bot.guild_config.set(111, "TRANSLATIONS_CHANNEL_ID", "123")
     fake_model.translations(ENGLISH, source="de")
     channel = fake_discord.channels[4001]  # guild 222
     await fake_discord.say(channel, fake_discord.member_of(222, 206), GERMAN)
@@ -94,8 +93,6 @@ async def test_api_calls_not_counted_without_a_request(world):
 
 # --- BH-BT-8: one global revision: a change in one server re-opens reactions in every server ---
 
-@pytest.mark.finding("BH-BT-8")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-BT-8")
 async def test_glossary_change_in_one_server_does_not_reopen_reactions_in_another(world):
     bot, fake_discord, fake_model = world
     fake_model.handler = echo_translator("EN: ")
@@ -166,8 +163,6 @@ async def test_reaction_on_an_auto_translated_message_does_not_repost(world):
 
 # --- BH-BT-13: reactions translate messages of IGNORED_USER_IDS ---
 
-@pytest.mark.finding("BH-BT-13")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-BT-13")
 async def test_reaction_skips_ignored_users(world, set_constant):
     bot, fake_discord, fake_model = world
     fake_model.handler = echo_translator("EN: ")
@@ -244,7 +239,8 @@ async def test_in_flight_message_edited_to_english_is_not_sent_again(world):
 async def test_dedicated_channel_of_another_server_leaves_this_server_in_its_source_channel(world):
     bot, fake_discord, fake_model = world
     dedicated = fake_discord.text_channel(fake_discord.guilds[111], 3950, "translations")
-    cfg.OUTPUT_MODE, cfg.TRANSLATIONS_CHANNEL_ID = "dedicated_channel", 3950
+    bot.guild_config.set(222, "OUTPUT_MODE", "dedicated_channel")  # guild 222 names guild 111's channel
+    bot.guild_config.set(222, "TRANSLATIONS_CHANNEL_ID", "3950")
     fake_model.handler = echo_translator("EN: ")
     beta = fake_discord.channels[4001]
     await fake_discord.say(beta, fake_discord.member_of(222, 206), GERMAN)

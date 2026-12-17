@@ -63,10 +63,10 @@ class GuildConfigStore(JsonStore):
         """A snapshot of the server's effective settings; the global values for None (DMs, bot-wide work).
         `revision` is recorded on the snapshot (see GuildSettings).
 
-        Resolution, per key: a `global`-scope key is always `cfg`'s value. A `server` or `guild` key is the
-        server's override, else `cfg`'s value (which already holds the built-in default when .env sets nothing).
-        `server` keys inherit `cfg` only until the one-time .env migration exists (task 27 switches them to
-        override, else the built-in default).
+        Resolution, per key: a `global`-scope key is always `cfg`'s value. A `guild` key is the server's override,
+        else `cfg`'s value (which already holds the built-in default when .env sets nothing). A `server` key is the
+        server's override, else the built-in default: its .env value is only input to the one-time migration
+        (TranslateBot._migrate_env), never inherited.
         """
         overrides = self._parsed.get(guild_id, {}) if guild_id is not None else {}
         values: Dict[str, Any] = {}
@@ -74,10 +74,34 @@ class GuildConfigStore(JsonStore):
         for key, setting in SETTINGS.items():
             if setting.scope != "global" and key in overrides:
                 values[key], sources[key] = overrides[key], "server"
+            elif setting.scope == "server":
+                values[key], sources[key] = _default_value(key), "default"
             else:
                 value = getattr(cfg, key)
                 values[key], sources[key] = value, "default" if value == _default_value(key) else "global"
         return GuildSettings(values, sources, revision)
+
+    @staticmethod
+    def env_translations_channel() -> Optional[int]:
+        """The .env TRANSLATIONS_CHANNEL_ID the one-time migration hands to its server: set only when .env has
+        OUTPUT_MODE=dedicated_channel (`server` keys are otherwise never read from .env)."""
+        return cfg.TRANSLATIONS_CHANNEL_ID if cfg.OUTPUT_MODE == "dedicated_channel" else None
+
+    def migrate_env(self, guild_id: Optional[int]) -> None:
+        """Finish the one-time .env migration of the `server` keys: server `guild_id`, which owns
+        env_translations_channel(), gets OUTPUT_MODE=dedicated_channel and that channel as its overrides (None: the
+        channel is gone, nothing migrates). Then `migrated_env` is set and the file saved. The .env lines stay, ignored."""
+        channel_id = self.env_translations_channel()
+        if channel_id is not None:
+            if guild_id is None:
+                logger.warning("Migration: translations channel %s not found; no server gets a dedicated channel.",
+                               channel_id)
+            else:
+                self._put(guild_id, "OUTPUT_MODE", "dedicated_channel")
+                self._put(guild_id, "TRANSLATIONS_CHANNEL_ID", str(channel_id))
+                logger.info("Migration: guild %s keeps translations channel %s.", guild_id, channel_id)
+        self.migrated_env = True
+        self.save()
 
     def set(self, guild_id: int, key: str, raw: str) -> None:
         """Override `key` for one server and save. Raises ValueError, changing nothing, if the value is refused."""

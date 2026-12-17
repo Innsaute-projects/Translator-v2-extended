@@ -1,5 +1,6 @@
 """On-demand translation commands and the Translate context menu."""
 
+import math
 import time
 from typing import Dict, List, Optional, Tuple
 
@@ -14,8 +15,10 @@ from translatebot.cache import TranslationResult
 from translatebot.commands.helpers import _fetch_linked_message, _guild_id, _readable_channel, _require_activated
 from translatebot.config import (
     CHARS_PER_TOKEN,
+    IGNORED_USER_IDS,
     ITEM_OVERHEAD_CHARS,
     MAX_INPUT_CHARS,
+    ON_DEMAND_COOLDOWN,
     RANGE_MAX_MESSAGES,
     RANGE_QUEUE_MAX,
     RANGE_TRANSLATE_COOLDOWN,
@@ -23,7 +26,7 @@ from translatebot.config import (
     cfg,
 )
 from translatebot.context import format_context, gather_context
-from translatebot.text import _channel_is_watched, _chunk_lines, _normalize_language_arg, _parse_message_link, _truncate
+from translatebot.text import _chunk_lines, _normalize_language_arg, _parse_message_link, _truncate
 
 
 def register(bot: TranslateBot) -> None:
@@ -34,19 +37,22 @@ def register(bot: TranslateBot) -> None:
     async def translate_menu(interaction: discord.Interaction, message: discord.Message):
         if not await _require_activated(interaction, bot):
             return
-        if not _channel_is_watched(message.channel):
-            await interaction.response.send_message(
-                "This channel isn't one I'm configured to watch (see `WATCHED_CHANNEL_IDS`).", ephemeral=True
-            )
-            return
         if message.author.bot or not message.content.strip():
             await interaction.response.send_message("Nothing translatable in that message.", ephemeral=True)
             return
-        await interaction.response.defer(ephemeral=True)
-
+        if message.author.id in IGNORED_USER_IDS:
+            await interaction.response.send_message("❌ I don't translate messages from this user.", ephemeral=True)
+            return
         guild_id = _guild_id(interaction)
         settings = bot.settings_for(guild_id)
         cached = bot.cache.get(message, settings.TARGET_LANGUAGE, settings.revision)
+        if cached is None:  # the on-demand cooldown is charged only when a model call follows
+            wait = bot.claim_on_demand(interaction.user.id, ON_DEMAND_COOLDOWN)
+            if wait > 0:
+                await interaction.response.send_message(
+                    f"⏱️ Please wait {max(1, math.ceil(wait))}s before using this command again.", ephemeral=True)
+                return
+        await interaction.response.defer(ephemeral=True)
         if cached:
             bot.stats.record_cache_hit(guild_id)
             await _followup(interaction, embed=translation_embed(cached, message.content, settings.TARGET_LANGUAGE, message, "🔦 "))

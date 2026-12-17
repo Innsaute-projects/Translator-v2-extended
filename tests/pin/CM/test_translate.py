@@ -43,16 +43,6 @@ async def test_menu_in_unactivated_guild(flow_bot, fake_discord, fake_model):
     assert fake_model.requests == []
 
 
-async def test_menu_in_unwatched_channel(flow_bot, fake_discord, fake_model, set_constant):
-    set_constant("WATCHED_CHANNEL_IDS", {3001})
-    ch, frieda, interaction = setup(fake_discord)
-    message = fake_discord.message(ch, frieda, GERMAN)
-    await fake_discord.context_menu("Translate", interaction, message)
-    assert [(s.kind, s.content, s.ephemeral) for s in interaction.sent] == [
-        ("response", "This channel isn't one I'm configured to watch (see `WATCHED_CHANNEL_IDS`).", True)]
-    assert fake_model.requests == []
-
-
 async def test_menu_in_watched_thread_uses_parent_channel(flow_bot, fake_discord, fake_model, set_constant):
     set_constant("WATCHED_CHANNEL_IDS", {3000})
     fake_model.translations("Hello", source="de")

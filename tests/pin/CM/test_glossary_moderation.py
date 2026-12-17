@@ -71,11 +71,11 @@ async def test_glossary_add_blank_term_is_rejected_without_a_bump(flow_bot, fake
 
 
 async def test_glossary_add_new_term_persists_and_bumps_revision(flow_bot, fake_discord, data_dir):
-    revision = flow_bot.revision
+    revision = flow_bot.revision_for(111)
     ia = _ia(fake_discord, 205)
     await fake_discord.command("glossary add", ia, term="  Excalibur ")
     assert (ia.last.content, ia.last.ephemeral) == ("✅ Added `Excalibur` to the glossary.", True)
-    assert flow_bot.revision == revision + 1
+    assert flow_bot.revision_for(111) == (revision[0], revision[1] + 1)  # the server's part only (contract v2, 3.4)
     assert _json(data_dir, "glossary.json") == {"111": ["Kirito", "GG", "Excalibur"], "222": ["Nakama"]}
 
 
@@ -90,12 +90,12 @@ async def test_glossary_add_duplicate_is_case_blind_and_does_not_bump(flow_bot, 
 
 
 async def test_glossary_remove_present_term_bumps_revision(flow_bot, fake_discord, data_dir):
-    revision = flow_bot.revision
+    revision = flow_bot.revision_for(111)
     ia = _ia(fake_discord, 205)
     await fake_discord.command("glossary remove", ia, term="  kirito ")
     # pinned as-is: the reply echoes the typed spelling ("kirito"), not the stored one ("Kirito")
     assert (ia.last.content, ia.last.ephemeral) == ("✅ Removed `kirito` from the glossary.", True)
-    assert flow_bot.revision == revision + 1
+    assert flow_bot.revision_for(111) == (revision[0], revision[1] + 1)  # the server's part only (contract v2, 3.4)
     assert _json(data_dir, "glossary.json") == {"111": ["GG"], "222": ["Nakama"]}
 
 

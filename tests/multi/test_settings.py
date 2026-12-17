@@ -133,9 +133,9 @@ def test_bot_accessors_and_new_state(make_bot):
     assert bot.range_queue_by_guild == {} and bot.on_demand_cooldowns == {}
     assert bot.revision_for(111) == bot.revision_for(222) == bot.revision_for(None) == (0, 0)
     assert bot.settings_for(111).revision == (0, 0) and GuildConfigStore().settings_for(111).revision is None
-    bot.bump_revision(222)  # still one global count in M1
+    bot.bump_revision(222)  # only that server's part (contract v2, 3.4)
     bot.bump_revision()
-    assert bot.revision == 2 and bot.revision_for(111) == (2, 0)
+    assert bot.revision == 1 and bot.revision_for(111) == (1, 0) and bot.revision_for(222) == (1, 1)
 
 
 def test_claim_on_demand_charges_only_when_free(make_bot, monkeypatch):
@@ -177,10 +177,10 @@ async def test_target_language_override_applies_to_its_server_only(german_111, f
 
 async def test_personality_override_reaches_the_prompt_of_its_server_only(pirate_111, flow_bot, fake_discord, fake_model):
     assert flow_bot.settings_for(111).TRANSLATION_NOTE_PERSONALITY == "pirate"
-    for channel, guild in ((fake_discord.channels[3002], 111), (fake_discord.channels[4001], 222)):
+    for channel, guild, reactor in ((fake_discord.channels[3002], 111, 205), (fake_discord.channels[4001], 222, 201)):
         fake_model.reply_json({"translation": "Good morning", "source_language": "de"})
         message = fake_discord.message(channel, fake_discord.member_of(guild, 206), GERMAN)
-        await fake_discord.react(message, fake_discord.member_of(guild, 205))
+        await fake_discord.react(message, fake_discord.member_of(guild, reactor))  # one user per server: D4
     systems = [r.system for r in fake_model.requests]
     assert len(systems) == 2 and "in a pirate tone" in systems[0] and "pirate" not in systems[1]
 

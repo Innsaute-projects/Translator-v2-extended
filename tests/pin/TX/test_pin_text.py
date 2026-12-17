@@ -4,17 +4,9 @@ import pytest
 from translatebot import text
 from translatebot.config import cfg
 from translatebot.text import (
-    SHORTHAND_WORDS, _channel_is_watched, _chunk_lines, _clean_for_detection, _emoji_key, _is_shorthand,
+    SHORTHAND_WORDS, _chunk_lines, _clean_for_detection, _emoji_key, _is_shorthand,
     _normalize_language_arg, _parse_duration, _parse_message_link, _truncate, detect_foreign_language,
 )
-
-
-class Chan:
-    def __init__(self, id=None, parent_id=None):
-        if id is not None:
-            self.id = id
-        if parent_id is not None:
-            self.parent_id = parent_id
 
 
 def test_clean_for_detection_strips_noise_and_collapses_space():
@@ -92,17 +84,6 @@ def test_detect_foreign_language_returns_none_when_detector_fails(monkeypatch):
     assert detect_foreign_language("a perfectly long enough message", cfg) is None
     monkeypatch.setattr(text, "detect_langs", lambda _t: [])
     assert detect_foreign_language("a perfectly long enough message", cfg) is None
-
-
-def test_channel_is_watched(monkeypatch):
-    assert _channel_is_watched(Chan(5)) and _channel_is_watched(object())  # nothing configured: everything
-    monkeypatch.setattr(text, "WATCHED_CHANNEL_IDS", {10, 20})
-    assert _channel_is_watched(Chan(10))
-    assert _channel_is_watched(Chan(99, parent_id=20))  # a thread of a watched channel
-    assert not _channel_is_watched(Chan(99, parent_id=98))
-    assert not _channel_is_watched(Chan(99))
-    assert not _channel_is_watched(object())
-    assert not _channel_is_watched(None)
 
 
 @pytest.mark.parametrize("emoji, expected", [

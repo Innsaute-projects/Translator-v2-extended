@@ -306,6 +306,7 @@ async def test_reaction_failure_is_not_remembered_and_skip_is(world, caplog):
     assert message.id not in bot._reaction_translated
     for key in bot.keys.keys:
         key.cooldown_until = 0.0
+    bot.on_demand_cooldowns.clear()  # past the member's on-demand cooldown (D4)
     fake_model.reply("SKIP")
     await fake_discord.react(message, fake_discord.member_of(111, 205))
     assert channel.sent == [] and bot._reaction_translated[message.id] == bot.revision_for(111)
@@ -352,6 +353,7 @@ async def test_menu_request_failed_and_skipped_answers(world):
 
     for key in bot.keys.keys:
         key.cooldown_until = 0.0  # both keys cool down 30 s after the 500s
+    bot.on_demand_cooldowns.clear()  # past the member's on-demand cooldown (D4)
     fake_model.translations("x", source="en")
     english = fake_discord.message(channel, fake_discord.member_of(111, 206), ENGLISH)
     skipped = fake_discord.interaction(fake_discord.member_of(111, 201), channel)
@@ -406,7 +408,8 @@ async def test_send_http_error_is_only_logged(world, caplog):
 
 async def test_dedicated_channel_mode(world):
     bot, fake_discord, fake_model = world
-    cfg.OUTPUT_MODE, cfg.TRANSLATIONS_CHANNEL_ID = "dedicated_channel", 3002
+    bot.guild_config.set(111, "OUTPUT_MODE", "dedicated_channel")  # server keys: only guild 111 uses it
+    bot.guild_config.set(111, "TRANSLATIONS_CHANNEL_ID", "3002")
     fake_model.handler = lambda request: {"translations": [
         {"id": m["id"], "translation": "EN", "source_language": "de"} for m in request.payload["messages"]]}
     await fake_discord.say(fake_discord.channels[3001], fake_discord.member_of(111, 206), GERMAN)
@@ -421,19 +424,22 @@ async def test_dedicated_channel_mode(world):
     assert [p.target.id for p in fake_discord.sent if p.kind == "message"] == [3002, 4001]
 
 
-async def test_dedicated_channel_missing_posts_nothing_and_alerts(world, caplog):
+async def test_dedicated_channel_missing_posts_in_the_source_channel_and_alerts(world, caplog):
+    """A2 (contract v2; was CL-BT-1's "posts nothing"): the server's own channels take over until it's fixed."""
     bot, fake_discord, fake_model = world
     log = _log_channel(fake_discord)
-    cfg.OUTPUT_MODE, cfg.TRANSLATIONS_CHANNEL_ID = "dedicated_channel", 123
+    bot.guild_config.set(222, "OUTPUT_MODE", "dedicated_channel")
+    bot.guild_config.set(222, "TRANSLATIONS_CHANNEL_ID", "123")
     fake_model.reply_json({"translation": ENGLISH, "source_language": "de"})
     channel = fake_discord.channels[4001]
     message = fake_discord.message(channel, fake_discord.member_of(222, 206), GERMAN)
     with caplog.at_level(logging.ERROR, logger="translate_bot"):
         await fake_discord.react(message, fake_discord.member_of(222, 205))
-    assert channel.sent == []
-    assert [s.embed.description for s in log.sent] == ["⚠️ Dedicated translations channel is missing/unreachable."]
-    assert "Dedicated translations channel not found" in caplog.messages
-    assert message.id not in bot._translated and bot._reaction_translated[message.id] == bot.revision_for(222)
+    assert [p.embed.description for p in channel.sent] == [ENGLISH]
+    assert [s.embed.description for s in log.sent] == [
+        "⚠️ The translations channel is missing or unreachable: translations post in their own channels until it's fixed."]
+    assert "Dedicated translations channel 123 of guild 222 not found" in caplog.messages
+    assert message.id in bot._translated and bot._reaction_translated[message.id] == bot.revision_for(222)
 
 
 async def test_no_api_key_drops_the_queue(world, caplog):
@@ -543,6 +549,8 @@ def test_bump_revision(make_bot):
     bot.bump_revision()
     bot.bump_revision()
     assert bot.revision == 2
+    bot.bump_revision(222)  # a server's change: only that server's part (contract v2, 3.4)
+    assert bot.revision == 2 and bot.revision_for(222) == (2, 1) and bot.revision_for(111) == (2, 0)
 
 
 async def test_sync_commands_only_when_changed(make_bot, data_dir, monkeypatch):
@@ -601,12 +609,11 @@ async def test_close_saves_dirty_stats(make_bot, data_dir):
 
 
 async def test_on_ready_logs(world, caplog):
+    """The output mode is per server now (contract v2, 3.3), so the startup line no longer shows one."""
     bot, fake_discord, fake_model = world
-    cfg.OUTPUT_MODE, cfg.TRANSLATIONS_CHANNEL_ID = "dedicated_channel", 123
     with caplog.at_level(logging.INFO, logger="translate_bot"):
         await bot.on_ready()
-    assert "Could not find dedicated translations channel 123" in caplog.messages
-    assert any(m.startswith("Target language: en | batch window: 0.01s | output mode: dedicated_channel") for m in caplog.messages)
+    assert any(m.startswith("Target language: en | batch window: 0.01s | force emoji: 🌐 | API keys:") for m in caplog.messages)
 
 
 async def test_failed_result_for_auto_translation_posts_nothing(world, caplog):
