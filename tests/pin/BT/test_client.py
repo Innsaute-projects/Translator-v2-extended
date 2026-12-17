@@ -241,7 +241,7 @@ async def test_timeout_error_text(model_client):
 async def test_translate_batch_payload_and_parse(model_client, fake_model):
     fake_model.translations("Hello", "Hi", source="de")
     items = [TranslationItem("Hallo", "ctx"), TranslationItem("Servus")]
-    results = await model_client.translate_batch(items, "en", ["Kirito"])
+    results = await model_client.translate_batch(items, "en", ["Kirito"], personality="")
     assert [(r.translation, r.source_language) for r in results] == [("Hello", "de"), ("Hi", "de")]
     [request] = fake_model.requests
     assert request.payload == {"messages": [{"id": 0, "text": "Hallo", "context": "ctx"},
@@ -251,32 +251,32 @@ async def test_translate_batch_payload_and_parse(model_client, fake_model):
 
 async def test_translate_batch_failure_gives_failed_results(model_client, fake_model):
     fake_model.reply(status=500, times=2)
-    results = await model_client.translate_batch([TranslationItem("a"), TranslationItem("b")], "en", None)
+    results = await model_client.translate_batch([TranslationItem("a"), TranslationItem("b")], "en", None, personality="")
     assert [(r.translation, r.failed) for r in results] == [("", True), ("", True)]
 
 
 async def test_translate_single_paths(model_client, fake_model):
     fake_model.reply("SKIP")
-    skipped = await model_client.translate_single("Hello", "en", None)
+    skipped = await model_client.translate_single("Hello", "en", None, personality="")
     assert (skipped.translation, skipped.skipped) == ("Hello", True)
 
     fake_model.reply_json([1, {"translation": "Hi", "source_language": "de", "answer": "A"}])
-    listed = await model_client.translate_single("Hallo", "en", None, context="c", query="q?")
+    listed = await model_client.translate_single("Hallo", "en", None, context="c", query="q?", personality="")
     assert (listed.translation, listed.answer) == ("Hi", "A")
     assert fake_model.requests[-1].payload == {"text": "Hallo", "context": "c", "query": "q?"}
 
     fake_model.reply("garbage")
-    garbage = await model_client.translate_single("Hallo", "en", None)
+    garbage = await model_client.translate_single("Hallo", "en", None, personality="")
     assert (garbage.translation, garbage.failed) == ("", True)
 
     fake_model.reply(status=500, times=2)
-    failed = await model_client.translate_single("Hallo", "en", None)
+    failed = await model_client.translate_single("Hallo", "en", None, personality="")
     assert failed.failed
 
 
 async def test_translate_single_truncates_query(model_client, fake_model):
     fake_model.reply_json({"translation": "Hi", "source_language": "de"})
-    await model_client.translate_single("Hallo", "en", None, query="q" * 600)
+    await model_client.translate_single("Hallo", "en", None, query="q" * 600, personality="")
     assert fake_model.requests[0].payload["query"] == "q" * 497 + "..."
 
 

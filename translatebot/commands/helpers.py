@@ -6,7 +6,7 @@ import discord
 
 from translatebot.bot.core import TranslateBot
 from translatebot.bot.embeds import _followup
-from translatebot.config import OWNER_USER_ID, cfg
+from translatebot.config import OWNER_USER_ID, GuildSettings
 from translatebot.text import _parse_message_link
 
 
@@ -67,9 +67,11 @@ def _guild_id(interaction: discord.Interaction) -> int:
     return interaction.guild_id
 
 
-def _on_demand_note() -> str:
-    """The footnote for replies that switch auto-translation off: on-demand translation still works."""
-    reaction = f", including the {cfg.FORCE_TRANSLATE_EMOJI} reaction (which posts publicly)" if cfg.FORCE_TRANSLATE_EMOJI else ""
+def _on_demand_note(settings: GuildSettings) -> str:
+    """The footnote for replies that switch auto-translation off: on-demand translation still works (`settings`:
+    the server's snapshot, for its FORCE_TRANSLATE_EMOJI)."""
+    emoji = settings.FORCE_TRANSLATE_EMOJI
+    reaction = f", including the {emoji} reaction (which posts publicly)" if emoji else ""
     return f"-# This only affects auto-translation. Anyone can still translate these messages on demand{reaction}."
 
 

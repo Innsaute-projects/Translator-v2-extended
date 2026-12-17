@@ -63,23 +63,23 @@ def test_shorthand_words_content():
     ("bonjour <@123> `code`", None),       # 'bonjour' is 7 characters once noise is removed
 ])
 def test_detect_foreign_language(message, expected):
-    assert detect_foreign_language(message) == expected
+    assert detect_foreign_language(message, cfg) == expected
 
 
 def test_detect_foreign_language_respects_settings(monkeypatch):
     french = "bonjour tout le monde, comment allez-vous aujourd'hui ?"
     monkeypatch.setattr(cfg, "TARGET_LANGUAGE", "fr")
-    assert detect_foreign_language(french) is None
+    assert detect_foreign_language(french, cfg) is None
     monkeypatch.setattr(cfg, "TARGET_LANGUAGE", "fr-ca")  # compared by base language
-    assert detect_foreign_language(french) is None
+    assert detect_foreign_language(french, cfg) is None
     monkeypatch.setattr(cfg, "TARGET_LANGUAGE", "en")
     monkeypatch.setattr(cfg, "LANGDETECT_CONFIDENCE_THRESHOLD", 1.0)
-    assert detect_foreign_language(french) is None  # probability below 1.0
+    assert detect_foreign_language(french, cfg) is None  # probability below 1.0
     monkeypatch.setattr(cfg, "LANGDETECT_CONFIDENCE_THRESHOLD", 0.6)
     monkeypatch.setattr(cfg, "MIN_TEXT_LENGTH", 1000)
-    assert detect_foreign_language(french) is None
+    assert detect_foreign_language(french, cfg) is None
     monkeypatch.setattr(cfg, "MIN_TEXT_LENGTH", 1)
-    assert detect_foreign_language(french) == "fr"
+    assert detect_foreign_language(french, cfg) == "fr"
 
 
 def test_detect_foreign_language_returns_none_when_detector_fails(monkeypatch):
@@ -89,9 +89,9 @@ def test_detect_foreign_language_returns_none_when_detector_fails(monkeypatch):
         raise LangDetectException(0, "no features")
 
     monkeypatch.setattr(text, "detect_langs", boom)
-    assert detect_foreign_language("a perfectly long enough message") is None
+    assert detect_foreign_language("a perfectly long enough message", cfg) is None
     monkeypatch.setattr(text, "detect_langs", lambda _t: [])
-    assert detect_foreign_language("a perfectly long enough message") is None
+    assert detect_foreign_language("a perfectly long enough message", cfg) is None
 
 
 def test_channel_is_watched(monkeypatch):

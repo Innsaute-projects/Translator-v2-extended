@@ -4,6 +4,8 @@ Areas carry the suffix "[pin]" so they never collide with the kickoff probes in 
 Each probe feeds the same inputs to the baseline and to the current checkout; check-scope compares the reprs.
 """
 
+from diff import sigcompat
+
 LANGUAGE_INPUTS = ["", "en", " FR ", "fr-CA", "zh-cn", "zh", "pt-br", "xx", "english", "zh-tw"]
 NUMBER_INPUTS = ["", "0", "1", "-1", "0.5", "1.0", "1.5", "abc", "nan", "inf", " 7 ", "5000", "1e2"]
 EMOJI_INPUTS = ["🌐", " 🌐 ", "❤️", "<:x:123>", "<a:y:1>", "<:x:abc>", "a", "1", "two words", "x" * 17, "off", "NONE", "", "é"]
@@ -113,7 +115,7 @@ def _detection_with_settings(ns):
         for target, threshold, minimum in [("en", 0.6, 8), ("fr", 0.6, 8), ("fr-ca", 0.6, 8), ("en", 1.0, 8),
                                            ("en", 0.0, 1), ("ja", 0.5, 3)]:
             cfg.TARGET_LANGUAGE, cfg.LANGDETECT_CONFIDENCE_THRESHOLD, cfg.MIN_TEXT_LENGTH = target, threshold, minimum
-            rows.append([ns("detect_foreign_language")(t) for t in DETECT_INPUTS])
+            rows.append([sigcompat.detect_foreign_language(ns, t) for t in DETECT_INPUTS])
     finally:
         vars(cfg).clear()
         vars(cfg).update(saved)
@@ -153,7 +155,7 @@ def _prompts(ns):
             cfg.TRANSLATION_NOTE_PERSONALITY = personality
             for template in (ns("BATCH_PROMPT"), ns("SINGLE_PROMPT"), "T {target_language}"):
                 for terms in (None, [], ["Kirito", 'say "hi"', "日本", "{personality}"]):
-                    rows.append(ns("render_prompt")(template, "{glossary_terms}" if terms else "fr", terms))
+                    rows.append(sigcompat.render_prompt(ns, template, "{glossary_terms}" if terms else "fr", terms))
     finally:
         vars(cfg).clear()
         vars(cfg).update(saved)
@@ -169,7 +171,7 @@ def _budgets(ns):
         for tokens in (5000, 1):
             cfg.MAX_CONTEXT_TOKENS = tokens
             rows.append([ns("_prompt_budget")(s) for s in ("", "x" * 100, "x" * 30000)])
-            rows.append([ns("batch_budget")("en", None), ns("batch_budget")("ja", ["a", "b"])])
+            rows.append([sigcompat.batch_budget(ns, "en", None), sigcompat.batch_budget(ns, "ja", ["a", "b"])])
         sets = [[item("hello", "ctx"), item("bye")],
                 [item("x" * 500, "c" * 100), item("y" * 100, "d" * 100)],
                 [item("x" * 100, "c" * 50)], []]

@@ -134,19 +134,19 @@ def test_one_based_ids_do_not_hand_item_0s_translation_to_item_1():
 @pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-TX-11")
 def test_big_glossary_does_not_truncate_every_message():
     terms = ["x" * 1000] * 20
-    assert batch_budget("en", terms) > 200
-    [(text, _)] = fit_to_budget([item("m" * 500)], batch_budget("en", terms))
+    assert batch_budget("en", terms, cfg.TRANSLATION_NOTE_PERSONALITY) > 200
+    [(text, _)] = fit_to_budget([item("m" * 500)], batch_budget("en", terms, cfg.TRANSLATION_NOTE_PERSONALITY))
     assert len(text) == 500
 
 
 def test_budget_without_glossary_is_large_and_floor_is_200():
-    assert batch_budget("en", None) > 10000
+    assert batch_budget("en", None, cfg.TRANSLATION_NOTE_PERSONALITY) > 10000
     cfg.MAX_CONTEXT_TOKENS = 1
-    assert batch_budget("en", None) == 200
+    assert batch_budget("en", None, cfg.TRANSLATION_NOTE_PERSONALITY) == 200
 
 
 # --- BH-TX-15: the `language` option goes into the system prompt as typed ---
 # (no test: whether free text is wanted there is a product decision; see the finding)
 
 def test_language_is_substituted_into_the_system_prompt():
-    assert "into klingon at" in render_prompt(SINGLE_PROMPT, "klingon", None)
+    assert "into klingon at" in render_prompt(SINGLE_PROMPT, "klingon", None, cfg.TRANSLATION_NOTE_PERSONALITY)

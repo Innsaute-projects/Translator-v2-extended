@@ -193,10 +193,11 @@ class TranslationAPIClient:
 
     async def translate_batch(
         self, items: List[TranslationItem], target_language: str, glossary_terms: Optional[List[str]],
-        key: Optional[ApiKey] = None,
+        key: Optional[ApiKey] = None, *, personality: str,
     ) -> List[TranslationResult]:
-        """One result per item, in order. Items already in the target language come back skipped."""
-        system_prompt = render_prompt(BATCH_PROMPT, target_language, glossary_terms)
+        """One result per item, in order. Items already in the target language come back skipped.
+        `personality` is the server's note tone ("" for none)."""
+        system_prompt = render_prompt(BATCH_PROMPT, target_language, glossary_terms, personality)
         payload_items = [
             {"id": index, "text": text, "context": context}
             for index, (text, context) in enumerate(fit_to_budget(items, _prompt_budget(system_prompt)))
@@ -210,10 +211,11 @@ class TranslationAPIClient:
 
     async def translate_single(
         self, text: str, target_language: str, glossary_terms: Optional[List[str]],
-        context: str = "", query: str = "",
+        context: str = "", query: str = "", *, personality: str,
     ) -> TranslationResult:
-        """Forced translation of one text, optionally answering `query` about it."""
-        system_prompt = render_prompt(SINGLE_PROMPT, target_language, glossary_terms)
+        """Forced translation of one text, optionally answering `query` about it. `personality` is the server's note
+        tone ("" for none)."""
+        system_prompt = render_prompt(SINGLE_PROMPT, target_language, glossary_terms, personality)
         [(fitted_text, fitted_context)] = fit_to_budget([TranslationItem(text, context)], _prompt_budget(system_prompt))
         user_payload = {"text": fitted_text, "context": fitted_context, "query": _truncate(query, 500)}
         try:

@@ -7,6 +7,8 @@ An area ending in "/*" returns a dict, expanded into one area per key.
 Probes must be deterministic and offline: no network, no clock-dependent values in the result.
 """
 
+from diff import sigcompat
+
 DETECTION_CORPUS = [
     "hello there, how is everyone doing today?",
     "bonjour tout le monde, comment allez-vous aujourd'hui ?",
@@ -79,7 +81,7 @@ PROBES = {
     "translatebot/commands:/*": _commands,
     "translatebot/config.py:SETTINGS/*": _settings,
     "translatebot/config.py:config_problems": lambda ns: ns("config_problems")(),
-    "translatebot/text.py:detect_foreign_language": lambda ns: [ns("detect_foreign_language")(t) for t in DETECTION_CORPUS],
+    "translatebot/text.py:detect_foreign_language": lambda ns: [sigcompat.detect_foreign_language(ns, t) for t in DETECTION_CORPUS],
     "translatebot/text.py:_clean_for_detection": lambda ns: [ns("_clean_for_detection")(t) for t in DETECTION_CORPUS],
     "translatebot/text.py:_parse_duration": lambda ns: [ns("_parse_duration")(r) for r in
                                                        ["30m", "2h", "7d", "10s", "", "5", "1w", " 3H ", "0m"]],
@@ -92,15 +94,15 @@ PROBES = {
     "translatebot/text.py:_normalize_language_arg": lambda ns: [ns("_normalize_language_arg")(r) for r in
                                                                [None, "  Brazilian   Portuguese ", "x" * 40]],
     "translatebot/prompts.py:render_prompt": lambda ns: [
-        ns("render_prompt")(ns("BATCH_PROMPT"), "en", None),
-        ns("render_prompt")(ns("SINGLE_PROMPT"), "ja", ["Kirito", 'say "hi"'])],
+        sigcompat.render_prompt(ns, ns("BATCH_PROMPT"), "en", None),
+        sigcompat.render_prompt(ns, ns("SINGLE_PROMPT"), "ja", ["Kirito", 'say "hi"'])],
     "translatebot/api/parsing.py:_parse_batch": lambda ns: [
         _results(ns("_parse_batch")(reply, _items(ns, "Bonjour", "Hola"), "en")) for reply in MODEL_REPLIES],
     "translatebot/api/parsing.py:_parse_batch[single]": lambda ns: [
         _results(ns("_parse_batch")(reply, _items(ns, "Bonjour"), "en")) for reply in MODEL_REPLIES],
     "translatebot/api/parsing.py:fit_to_budget": lambda ns: [
         ns("fit_to_budget")(_items(ns, "x" * 500, "y" * 100), budget) for budget in (10000, 400, 100)],
-    "translatebot/api/parsing.py:batch_budget": lambda ns: [ns("batch_budget")("en", None), ns("batch_budget")("ja", ["a", "b"])],
+    "translatebot/api/parsing.py:batch_budget": lambda ns: [sigcompat.batch_budget(ns, "en", None), sigcompat.batch_budget(ns, "ja", ["a", "b"])],
     "translatebot/api/parsing.py:_retry_after": lambda ns: [ns("_retry_after")(h) for h in
                                                           [{}, {"Retry-After": "12"}, {"Retry-After": "-3"}, {"Retry-After": "soon"}]],
     "translatebot/api/keys.py:normalize_endpoint": lambda ns: [ns("normalize_endpoint")(u) for u in

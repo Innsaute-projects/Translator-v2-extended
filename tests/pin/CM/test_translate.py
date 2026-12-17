@@ -81,7 +81,7 @@ async def test_menu_cache_hit_answers_with_flashlight_badge(flow_bot, fake_disco
     ch, frieda, interaction = setup(fake_discord)
     message = fake_discord.message(ch, frieda, GERMAN)
     flow_bot.cache.put(message.id, message.content, cfg.TARGET_LANGUAGE,
-                       TranslationResult("Good morning, how are you all today?", "de", note="greeting"), flow_bot.revision)
+                       TranslationResult("Good morning, how are you all today?", "de", note="greeting"), flow_bot.revision_for(111))
     before = counters(flow_bot)
 
     await fake_discord.context_menu("Translate", interaction, message)
@@ -120,7 +120,7 @@ async def test_menu_cache_miss_is_queued_and_answered_ephemerally(flow_bot, fake
     assert fake_model.requests[0].payload == {"messages": [{"id": 0, "text": GERMAN, "context": ""}]}
     assert ch.sent == []
     assert counters(flow_bot) == (before[0] + 1, before[1] + 1, before[2])
-    cached = flow_bot.cache.get(message, cfg.TARGET_LANGUAGE, flow_bot.revision)
+    cached = flow_bot.cache.get(message, cfg.TARGET_LANGUAGE, flow_bot.revision_for(111))
     assert cached.translation == "Good morning, how are you all today?"
 
 
@@ -235,7 +235,7 @@ async def test_translate_link_only_goes_through_translate_message(flow_bot, fake
         ],
     }
     assert counters(flow_bot) == (before[0] + 1, before[1] + 1, before[2])
-    assert flow_bot.cache.get(message, "en", flow_bot.revision).translation == "Good morning, how are you all today?"
+    assert flow_bot.cache.get(message, "en", flow_bot.revision_for(111)).translation == "Good morning, how are you all today?"
 
     again = await run_translate(fake_discord, fake_discord.interaction(frieda, ch), message=str(message.id))
     assert again.last.embed.description == "Good morning, how are you all today?"  # second time: served from the cache
@@ -260,7 +260,7 @@ async def test_translate_link_and_query_sends_one_request_with_context(flow_bot,
         ("Source", f"[Jump to message]({message.jump_url})")]
     assert embed.author.name == "Frieda  (de → en)"
     assert counters(flow_bot) == (before[0] + 1, before[1] + 1, before[2])
-    assert flow_bot.cache.get(message, "en", flow_bot.revision) is None  # a query answer is not cached
+    assert flow_bot.cache.get(message, "en", flow_bot.revision_for(111)) is None  # a query answer is not cached
 
 
 async def test_translate_text_with_query(flow_bot, fake_discord, fake_model):
@@ -344,8 +344,8 @@ async def test_translate_message_spanish_for_a_message(flow_bot, fake_discord, f
     [reply] = interaction.replies
     assert reply.embed.author.name == "Frieda  (de → spanish)"
     assert reply.embed.description == "Buenos dias a todos"
-    assert flow_bot.cache.get(message, "spanish", flow_bot.revision).translation == "Buenos dias a todos"
-    assert flow_bot.cache.get(message, "en", flow_bot.revision) is None
+    assert flow_bot.cache.get(message, "spanish", flow_bot.revision_for(111)).translation == "Buenos dias a todos"
+    assert flow_bot.cache.get(message, "en", flow_bot.revision_for(111)) is None
 
 
 async def test_translate_message_language_too_long(flow_bot, fake_discord):
@@ -506,7 +506,7 @@ async def test_range_mixed_cached_uncached_and_blank(flow_bot, fake_discord, fak
     fake_model.translations("Two", "Three", source="de")
     ch, frieda, interaction = setup(fake_discord)
     messages = make_range(fake_discord, ["Eins", "  ", "Zwei", "Drei"])
-    flow_bot.cache.put(messages[0].id, "Eins", "en", TranslationResult("One", "de"), flow_bot.revision)
+    flow_bot.cache.put(messages[0].id, "Eins", "en", TranslationResult("One", "de"), flow_bot.revision_for(111))
     before = counters(flow_bot)
 
     await run_range(fake_discord, interaction, messages)
@@ -520,9 +520,9 @@ async def test_range_mixed_cached_uncached_and_blank(flow_bot, fake_discord, fak
         "author": {"name": "Range: 3 messages → en"},
     }
     assert counters(flow_bot) == (before[0], before[1] + 1, before[2] + 1)  # pinned as-is: range output is never counted as translations
-    assert flow_bot.cache.get(messages[2], "en", flow_bot.revision).translation == "Two"
-    assert flow_bot.cache.get(messages[3], "en", flow_bot.revision).translation == "Three"
-    assert flow_bot.cache.get(messages[1], "en", flow_bot.revision) is None
+    assert flow_bot.cache.get(messages[2], "en", flow_bot.revision_for(111)).translation == "Two"
+    assert flow_bot.cache.get(messages[3], "en", flow_bot.revision_for(111)).translation == "Three"
+    assert flow_bot.cache.get(messages[1], "en", flow_bot.revision_for(111)) is None
     assert flow_bot.range_queue_size == 0 and flow_bot.range_cooldowns[206] != float("-inf")
 
 
@@ -530,7 +530,7 @@ async def test_range_all_cached_makes_no_api_call(flow_bot, fake_discord, fake_m
     _, _, interaction = setup(fake_discord)
     messages = make_range(fake_discord, ["Eins", "Zwei"])
     for message, text in zip(messages, ("One", "Two")):
-        flow_bot.cache.put(message.id, message.content, "en", TranslationResult(text, "de"), flow_bot.revision)
+        flow_bot.cache.put(message.id, message.content, "en", TranslationResult(text, "de"), flow_bot.revision_for(111))
     before = counters(flow_bot)
     await run_range(fake_discord, interaction, messages)
     assert interaction.last.embed.description == "**Mod:** One\n**Frieda:** Two"
@@ -559,7 +559,7 @@ async def test_range_nothing_needs_translating_keeps_the_cooldown(flow_bot, fake
     assert [(s.kind, s.content, s.ephemeral) for s in interaction.sent] == [
         ("defer", None, True), ("followup", "Nothing in that range needs translating into `en`.", True)]
     assert flow_bot.range_cooldowns[206] != float("-inf") and flow_bot.range_queue_size == 0
-    assert flow_bot.cache.get(messages[0], "en", flow_bot.revision) is None
+    assert flow_bot.cache.get(messages[0], "en", flow_bot.revision_for(111)) is None
 
 
 async def test_range_only_blank_messages_needs_nothing(flow_bot, fake_discord, fake_model):
@@ -600,7 +600,7 @@ async def test_range_missing_entry_counts_as_skipped_and_other_failure_shows_in_
         "footer": {"text": "1 message(s) couldn't be translated. Try again in a moment."},
     }
     assert flow_bot.range_cooldowns[206] != float("-inf")  # partial success keeps the cooldown
-    assert flow_bot.cache.get(messages[1], "en", flow_bot.revision) is None
+    assert flow_bot.cache.get(messages[1], "en", flow_bot.revision_for(111)) is None
 
 
 async def test_range_long_output_is_split_with_author_first_and_footer_last(flow_bot, fake_discord, fake_model, set_constant):

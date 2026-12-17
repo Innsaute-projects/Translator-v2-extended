@@ -118,7 +118,7 @@ async def test_gather_context_follows_the_reply_chain_oldest_first(world):
     third = world.say(world.ana, "three", reply_to=second)
     world.say(world.frieda, "unrelated")
     current = world.say(world.frieda, "now", reply_to=third)
-    assert names(await context.gather_context(current)) == ["one", "two", "three"]
+    assert names(await context.gather_context(current, cfg.MAX_CONTEXT_MESSAGES)) == ["one", "two", "three"]
 
 
 async def test_gather_context_chain_is_capped(world):
@@ -127,7 +127,7 @@ async def test_gather_context_chain_is_capped(world):
     second = world.say(world.frieda, "two", reply_to=first)
     third = world.say(world.ana, "three", reply_to=second)
     current = world.say(world.frieda, "now", reply_to=third)
-    assert names(await context.gather_context(current)) == ["two", "three"]
+    assert names(await context.gather_context(current, cfg.MAX_CONTEXT_MESSAGES)) == ["two", "three"]
 
 
 async def test_gather_context_without_reply_uses_previous_messages(world):
@@ -135,7 +135,7 @@ async def test_gather_context_without_reply_uses_previous_messages(world):
         world.say(world.ana, text)
     current = world.say(world.frieda, "now")
     world.say(world.ana, "later")  # after the message: not included
-    assert names(await context.gather_context(current)) == ["a", "b", "c"]
+    assert names(await context.gather_context(current, cfg.MAX_CONTEXT_MESSAGES)) == ["a", "b", "c"]
 
 
 async def test_gather_context_history_is_capped_at_max_context_messages(world):
@@ -143,14 +143,14 @@ async def test_gather_context_history_is_capped_at_max_context_messages(world):
     for text in ["a", "b", "c"]:
         world.say(world.ana, text)
     current = world.say(world.frieda, "now")
-    assert names(await context.gather_context(current)) == ["b", "c"]
+    assert names(await context.gather_context(current, cfg.MAX_CONTEXT_MESSAGES)) == ["b", "c"]
 
 
 async def test_gather_context_zero_max_means_no_context(world):
     cfg.MAX_CONTEXT_MESSAGES = 0
     world.say(world.ana, "a")
     current = world.say(world.frieda, "now")
-    assert await context.gather_context(current) == []
+    assert await context.gather_context(current, cfg.MAX_CONTEXT_MESSAGES) == []
 
 
 async def test_gather_context_reply_to_a_missing_message_falls_back_to_history(world):
@@ -159,7 +159,7 @@ async def test_gather_context_reply_to_a_missing_message_falls_back_to_history(w
     world.d.remove_message(first)
     world.say(world.ana, "other")
     current = world.say(world.frieda, "now", reply_to=reply)
-    assert names(await context.gather_context(current)) == ["reply"]  # chain: reply found, its parent is gone
+    assert names(await context.gather_context(current, cfg.MAX_CONTEXT_MESSAGES)) == ["reply"]  # chain: reply found, its parent is gone
 
 
 async def test_gather_context_unfetchable_reference_gives_history(world):
@@ -167,20 +167,20 @@ async def test_gather_context_unfetchable_reference_gives_history(world):
     world.d.remove_message(gone)
     world.say(world.ana, "kept")
     current = world.say(world.frieda, "now", reply_to=gone)
-    assert names(await context.gather_context(current)) == ["kept"]
+    assert names(await context.gather_context(current, cfg.MAX_CONTEXT_MESSAGES)) == ["kept"]
 
 
 async def test_gather_context_history_error_gives_empty(world):
     world.channel.raise_on["history"] = discord.HTTPException(type("R", (), {"status": 500, "reason": "x"})(), "boom")
     current = world.say(world.frieda, "now")
-    assert await context.gather_context(current) == []
+    assert await context.gather_context(current, cfg.MAX_CONTEXT_MESSAGES) == []
 
 
 async def test_gather_context_reply_in_another_channel(world):
     other = world.d.channels[3001]
     elsewhere = world.d.message(other, world.ana, "elsewhere")
     current = world.say(world.frieda, "now", reply_to=elsewhere)
-    assert names(await context.gather_context(current)) == ["elsewhere"]
+    assert names(await context.gather_context(current, cfg.MAX_CONTEXT_MESSAGES)) == ["elsewhere"]
 
 
 async def test_gather_context_reply_to_unknown_channel_breaks_chain(world):
@@ -189,7 +189,7 @@ async def test_gather_context_reply_to_unknown_channel_breaks_chain(world):
     reference.channel_id = 999999
     world.say(world.ana, "before")
     current = world.say(world.frieda, "now", reference=reference)
-    assert names(await context.gather_context(current)) == ["before"]
+    assert names(await context.gather_context(current, cfg.MAX_CONTEXT_MESSAGES)) == ["before"]
 
 
 async def test_gather_context_trims_oldest_to_the_budget(world):
@@ -197,7 +197,7 @@ async def test_gather_context_trims_oldest_to_the_budget(world):
     for text in ["a" * 100, "b" * 100, "c" * 100]:  # 110 each
         world.say(world.ana, text)
     current = world.say(world.frieda, "now")
-    assert [m.content[0] for m in await context.gather_context(current)] == ["c"]
+    assert [m.content[0] for m in await context.gather_context(current, cfg.MAX_CONTEXT_MESSAGES)] == ["c"]
 
 
 # -- gather_channel_history ------------------------------------------------------------------

@@ -121,8 +121,8 @@ def test_take_packed_takes_first_guild_within_budget(make_bot, fake_discord, set
 
     import translatebot.bot.core as core
     budget = a1[1].size + a3[1].size
-    set_constant("batch_budget", lambda language, terms: budget)
-    assert core.batch_budget("en", None) == budget
+    set_constant("batch_budget", lambda language, terms, personality: budget)
+    assert core.batch_budget("en", None, "") == budget
     bot._queue = [a1, b1, a2, a3]
     assert bot._take_packed() == [a1, a3] and bot._queue == [b1, a2]
     big = _queued(fake_discord, 3001, "x" * 100)
@@ -161,7 +161,7 @@ async def test_edits_that_do_not_retranslate(world):
     await fake_discord.edit(message, ENGLISH + " Now it is English text only.")  # same content
     await fake_discord.settle()
     assert len(fake_model.requests) == 1 and len(channel.sent) == 1
-    assert bot.cache.get(message, "en", bot.revision) is None  # the edit still dropped the cached translation
+    assert bot.cache.get(message, "en", bot.revision_for(111)) is None  # the edit still dropped the cached translation
 
 
 async def test_message_edited_while_in_flight_is_requeued_once(world):
@@ -252,7 +252,7 @@ async def test_reaction_is_deduplicated_per_revision(world):
     await fake_discord.react(message, fake_discord.member_of(111, 205))
     await fake_discord.react(message, fake_discord.member_of(111, 201))
     assert len(fake_model.requests) == 1 and len(channel.sent) == 1
-    assert bot._reaction_translated[message.id] == bot.revision
+    assert bot._reaction_translated[message.id] == bot.revision_for(111)
     bot.bump_revision()
     fake_model.reply_json({"translation": "Again", "source_language": "de"})
     await fake_discord.react(message, fake_discord.member_of(111, 201))
@@ -308,7 +308,7 @@ async def test_reaction_failure_is_not_remembered_and_skip_is(world, caplog):
         key.cooldown_until = 0.0
     fake_model.reply("SKIP")
     await fake_discord.react(message, fake_discord.member_of(111, 205))
-    assert channel.sent == [] and bot._reaction_translated[message.id] == bot.revision
+    assert channel.sent == [] and bot._reaction_translated[message.id] == bot.revision_for(111)
 
 
 # --- translate_message ---
@@ -334,7 +334,7 @@ async def test_translate_message_failure_is_not_cached_but_counted(world):
     message = fake_discord.message(fake_discord.channels[3002], fake_discord.member_of(111, 206), GERMAN)
     calls = bot.stats.get(111)["api_calls"]
     assert (await bot.translate_message(message, "en")).failed
-    assert bot.cache.get(message, "en", bot.revision) is None
+    assert bot.cache.get(message, "en", bot.revision_for(111)) is None
     assert bot.stats.get(111)["api_calls"] == calls + 1
 
 
@@ -433,7 +433,7 @@ async def test_dedicated_channel_missing_posts_nothing_and_alerts(world, caplog)
     assert channel.sent == []
     assert [s.embed.description for s in log.sent] == ["⚠️ Dedicated translations channel is missing/unreachable."]
     assert "Dedicated translations channel not found" in caplog.messages
-    assert message.id not in bot._translated and bot._reaction_translated[message.id] == bot.revision
+    assert message.id not in bot._translated and bot._reaction_translated[message.id] == bot.revision_for(222)
 
 
 async def test_no_api_key_drops_the_queue(world, caplog):
@@ -474,7 +474,7 @@ async def test_flush_crash_fails_everyone(world, monkeypatch):
     bot, fake_discord, fake_model = world
     log = _log_channel(fake_discord)
 
-    async def boom(message):
+    async def boom(message, max_messages):
         raise RuntimeError("no history")
     import translatebot.bot.core as core
     monkeypatch.setattr(core, "gather_context", boom)

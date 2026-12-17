@@ -29,9 +29,9 @@ def _prompt_budget(system_prompt: str) -> int:
     return max(200, cfg.MAX_CONTEXT_TOKENS * CHARS_PER_TOKEN - len(system_prompt))
 
 
-def batch_budget(target_language: str, glossary_terms: Optional[List[str]]) -> int:
-    """The character budget for the items of one batch request."""
-    return _prompt_budget(render_prompt(BATCH_PROMPT, target_language, glossary_terms))
+def batch_budget(target_language: str, glossary_terms: Optional[List[str]], personality: str) -> int:
+    """The character budget for the items of one batch request (`personality`: the server's note tone, or "")."""
+    return _prompt_budget(render_prompt(BATCH_PROMPT, target_language, glossary_terms, personality))
 
 
 def fit_to_budget(items: Sequence[TranslationItem], budget: int) -> List[Tuple[str, str]]:

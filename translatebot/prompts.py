@@ -3,8 +3,6 @@
 import json
 from typing import List, Optional
 
-from translatebot.config import cfg
-
 
 # What the model answers in "translation" for a message that needs no translation (see api.parsing._is_skip).
 SKIP_SENTINEL = "SKIP"
@@ -62,12 +60,13 @@ DEFAULT_ASK_SYSTEM_PROMPT = (
 )
 
 
-def render_prompt(template: str, target_language: str, glossary_terms: Optional[List[str]]) -> str:
-    """`template` with the target language filled in, plus a "Server settings" list when a note personality
-    is configured or there are glossary terms. Glossary terms are JSON-quoted so they cannot break out of the line."""
+def render_prompt(template: str, target_language: str, glossary_terms: Optional[List[str]], personality: str) -> str:
+    """`template` with the target language filled in, plus a "Server settings" list when a note `personality`
+    (the server's TRANSLATION_NOTE_PERSONALITY, "" for none) is given or there are glossary terms. Glossary terms
+    are JSON-quoted so they cannot break out of the line."""
     settings = []
-    if cfg.TRANSLATION_NOTE_PERSONALITY:
-        settings.append(PERSONALITY_SETTING.replace("{personality}", cfg.TRANSLATION_NOTE_PERSONALITY))
+    if personality:
+        settings.append(PERSONALITY_SETTING.replace("{personality}", personality))
     if glossary_terms:
         quoted = ", ".join(json.dumps(term, ensure_ascii=False) for term in glossary_terms)
         settings.append(GLOSSARY_SETTING.replace("{glossary_terms}", quoted))
