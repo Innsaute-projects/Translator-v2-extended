@@ -10,12 +10,11 @@ from translatebot.bot.core import TranslateBot
 from translatebot.commands.helpers import (
     _can_read, _require, _require_ask_access, _require_owner, _save_note, is_owner,
 )
-from translatebot.config import ASK_HISTORY_MAX_TURNS, ASK_MAX_CHANNEL_HISTORY, MAX_INPUT_CHARS, cfg
+from translatebot.config import ASK_DAILY_LIMIT_MAX, ASK_HISTORY_MAX_TURNS, ASK_MAX_CHANNEL_HISTORY, MAX_INPUT_CHARS, cfg
 from translatebot.context import format_context, gather_channel_history
 from translatebot.prompts import DEFAULT_ASK_SYSTEM_PROMPT
 from translatebot.text import _truncate
 
-ASK_DAILY_LIMIT_MAX = 1000  # the largest per-user daily limit /askallow accepts
 
 
 def register(bot: TranslateBot) -> None:

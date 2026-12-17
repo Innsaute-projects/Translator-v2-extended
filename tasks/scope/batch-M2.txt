@@ -1,0 +1,19 @@
+# base baseline, 170 areas probed
+CHANGED translatebot/bot/core.py:TranslateBot._output_channel[bt]  diff: tasks/scope/batch-M2/translatebot_bot_core.py_TranslateBot._output_channel_bt_.diff
+CHANGED translatebot/bot/core.py:TranslateBot._post_translations[multi]/missing  diff: tasks/scope/batch-M2/translatebot_bot_core.py_TranslateBot._post_translations_multi__missing.diff
+CHANGED translatebot/bot/core.py:TranslateBot._post_translations[multi]/reachable  diff: tasks/scope/batch-M2/translatebot_bot_core.py_TranslateBot._post_translations_multi__reachable.diff
+CHANGED translatebot/commands/admin.py:config_command[cm]  diff: tasks/scope/batch-M2/translatebot_commands_admin.py_config_command_cm_.diff
+CHANGED translatebot/commands/admin.py:register[pin-cm]  diff: tasks/scope/batch-M2/translatebot_commands_admin.py_register_pin-cm_.diff
+CHANGED translatebot/commands/ask.py:register[ask]  diff: tasks/scope/batch-M2/translatebot_commands_ask.py_register_ask_.diff
+CHANGED translatebot/commands/glossary.py:register[cm]  diff: tasks/scope/batch-M2/translatebot_commands_glossary.py_register_cm_.diff
+CHANGED translatebot/commands/glossary.py:register[pin-cm]  diff: tasks/scope/batch-M2/translatebot_commands_glossary.py_register_pin-cm_.diff
+CHANGED translatebot/commands/translate.py:register[multi]/model  diff: tasks/scope/batch-M2/translatebot_commands_translate.py_register_multi__model.diff
+CHANGED translatebot/commands/translate.py:register[multi]/translate message message  diff: tasks/scope/batch-M2/translatebot_commands_translate.py_register_multi__translate_message_message.diff
+CHANGED translatebot/commands/translate.py:register[multi]/translate text text  diff: tasks/scope/batch-M2/translatebot_commands_translate.py_register_multi__translate_text_text.diff
+CHANGED translatebot/commands:/askallow  diff: tasks/scope/batch-M2/translatebot_commands__askallow.diff
+CHANGED translatebot/commands:/config  diff: tasks/scope/batch-M2/translatebot_commands__config.diff
+CHANGED translatebot/commands:/glossary  diff: tasks/scope/batch-M2/translatebot_commands__glossary.diff
+CHANGED translatebot/stores/AskConfigStore  diff: tasks/scope/batch-M2/translatebot_stores_AskConfigStore.diff
+CHANGED translatebot/stores/guild.py:GlossaryStore.add[hunt-st]  diff: tasks/scope/batch-M2/translatebot_stores_guild.py_GlossaryStore.add_hunt-st_.diff
+CHANGED translatebot/stores/usage.py:*[pin-st]  diff: tasks/scope/batch-M2/translatebot_stores_usage.py___pin-st_.diff
+CHANGED 17 areas

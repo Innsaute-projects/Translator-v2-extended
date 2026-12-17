@@ -13,7 +13,7 @@ from discord.ext import commands
 
 from translatebot.config import (
     logger, IGNORED_USER_IDS, MAX_TRACKED_MESSAGES, STATS_SAVE_INTERVAL, DEFAULT_MODEL, POST_FAILURE_ALERT_INTERVAL,
-    ON_DEMAND_COOLDOWN, WATCHED_CHANNEL_IDS, GuildSettings,
+    ON_DEMAND_COOLDOWN, WATCHED_CHANNEL_IDS, MIGRATION_RETRY_DELAYS, GuildSettings,
 )
 from translatebot.text import detect_foreign_language, _emoji_key, _truncate
 from translatebot.cache import TranslationResult, TranslationCache, BoundedDict
@@ -39,7 +39,7 @@ class TranslateBot(commands.Bot):
     """
 
     # Waits between the .env migration's tries at channels Discord could not resolve (about 30 s in all).
-    _MIGRATION_RETRY_DELAYS: Tuple[float, ...] = (5.0, 10.0, 15.0)
+    _MIGRATION_RETRY_DELAYS: Tuple[float, ...] = MIGRATION_RETRY_DELAYS
 
     def __init__(self):
         intents = discord.Intents.default()

@@ -100,6 +100,8 @@ RANGE_QUEUE_PER_GUILD = 2  # one server may hold at most this many of the RANGE_
 ON_DEMAND_COOLDOWN = 5.0  # seconds, per user: reactions, the Translate menu, /translate text|message, edits (D4)
 GLOSSARY_MAX_TERMS = 100  # per server (D2)
 GLOSSARY_MAX_TERM_CHARS = 50  # (D2)
+ASK_DAILY_LIMIT_MAX = 1000  # the largest per-user daily limit /askallow accepts (D1)
+MIGRATION_RETRY_DELAYS = (5.0, 10.0, 15.0)  # seconds; the one-time .env migration retries unresolved channels (contract v2)
 
 # Fixed limits (not configurable)
 CHARS_PER_TOKEN = 4

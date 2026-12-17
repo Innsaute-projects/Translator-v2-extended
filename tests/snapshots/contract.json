@@ -168,6 +168,14 @@
      "name": "system",
      "required": false,
      "type": 5
+    },
+    {
+     "description": "Their own daily /ask limit (0 = the default ASK_DAILY_LIMIT)",
+     "max_value": 1000,
+     "min_value": 0,
+     "name": "daily_limit",
+     "required": false,
+     "type": 4
     }
    ],
    "type": 1
@@ -355,89 +363,286 @@
   "*|config": {
    "contexts": null,
    "default_member_permissions": null,
-   "description": "View or change bot configuration. Some settings are owner-only.",
+   "description": "View or change the bot's settings for this server.",
    "dm_permission": true,
    "integration_types": null,
    "name": "config",
    "nsfw": false,
    "options": [
     {
-     "choices": [
+     "description": "Show this server's settings and where each value comes from.",
+     "name": "show",
+     "options": [
       {
-       "name": "TARGET_LANGUAGE",
-       "value": "TARGET_LANGUAGE"
-      },
-      {
-       "name": "BATCH_WINDOW_SECONDS",
-       "value": "BATCH_WINDOW_SECONDS"
-      },
-      {
-       "name": "MAX_BATCH_AGE_SECONDS",
-       "value": "MAX_BATCH_AGE_SECONDS"
-      },
-      {
-       "name": "API_CALL_INTERVAL_SECONDS",
-       "value": "API_CALL_INTERVAL_SECONDS"
-      },
-      {
-       "name": "ASK_DAILY_LIMIT",
-       "value": "ASK_DAILY_LIMIT"
-      },
-      {
-       "name": "OUTPUT_MODE",
-       "value": "OUTPUT_MODE"
-      },
-      {
-       "name": "TRANSLATIONS_CHANNEL_ID",
-       "value": "TRANSLATIONS_CHANNEL_ID"
-      },
-      {
-       "name": "MAX_CONTEXT_TOKENS",
-       "value": "MAX_CONTEXT_TOKENS"
-      },
-      {
-       "name": "LANGDETECT_CONFIDENCE_THRESHOLD",
-       "value": "LANGDETECT_CONFIDENCE_THRESHOLD"
-      },
-      {
-       "name": "MIN_TEXT_LENGTH",
-       "value": "MIN_TEXT_LENGTH"
-      },
-      {
-       "name": "MAX_CONTEXT_MESSAGES",
-       "value": "MAX_CONTEXT_MESSAGES"
-      },
-      {
-       "name": "TRANSLATION_NOTE_PERSONALITY",
-       "value": "TRANSLATION_NOTE_PERSONALITY"
-      },
-      {
-       "name": "ENABLE_REASONING",
-       "value": "ENABLE_REASONING"
-      },
-      {
-       "name": "REASONING_EFFORT",
-       "value": "REASONING_EFFORT"
-      },
-      {
-       "name": "LOG_CHANNEL_ID",
-       "value": "LOG_CHANNEL_ID"
-      },
-      {
-       "name": "FORCE_TRANSLATE_EMOJI",
-       "value": "FORCE_TRANSLATE_EMOJI"
+       "choices": [
+        {
+         "name": "TARGET_LANGUAGE",
+         "value": "TARGET_LANGUAGE"
+        },
+        {
+         "name": "BATCH_WINDOW_SECONDS",
+         "value": "BATCH_WINDOW_SECONDS"
+        },
+        {
+         "name": "MAX_BATCH_AGE_SECONDS",
+         "value": "MAX_BATCH_AGE_SECONDS"
+        },
+        {
+         "name": "API_CALL_INTERVAL_SECONDS",
+         "value": "API_CALL_INTERVAL_SECONDS"
+        },
+        {
+         "name": "ASK_DAILY_LIMIT",
+         "value": "ASK_DAILY_LIMIT"
+        },
+        {
+         "name": "OUTPUT_MODE",
+         "value": "OUTPUT_MODE"
+        },
+        {
+         "name": "TRANSLATIONS_CHANNEL_ID",
+         "value": "TRANSLATIONS_CHANNEL_ID"
+        },
+        {
+         "name": "MAX_CONTEXT_TOKENS",
+         "value": "MAX_CONTEXT_TOKENS"
+        },
+        {
+         "name": "LANGDETECT_CONFIDENCE_THRESHOLD",
+         "value": "LANGDETECT_CONFIDENCE_THRESHOLD"
+        },
+        {
+         "name": "MIN_TEXT_LENGTH",
+         "value": "MIN_TEXT_LENGTH"
+        },
+        {
+         "name": "MAX_CONTEXT_MESSAGES",
+         "value": "MAX_CONTEXT_MESSAGES"
+        },
+        {
+         "name": "TRANSLATION_NOTE_PERSONALITY",
+         "value": "TRANSLATION_NOTE_PERSONALITY"
+        },
+        {
+         "name": "ENABLE_REASONING",
+         "value": "ENABLE_REASONING"
+        },
+        {
+         "name": "REASONING_EFFORT",
+         "value": "REASONING_EFFORT"
+        },
+        {
+         "name": "LOG_CHANNEL_ID",
+         "value": "LOG_CHANNEL_ID"
+        },
+        {
+         "name": "FORCE_TRANSLATE_EMOJI",
+         "value": "FORCE_TRANSLATE_EMOJI"
+        }
+       ],
+       "description": "One setting to show (leave empty for all)",
+       "name": "key",
+       "required": false,
+       "type": 3
       }
      ],
-     "description": "Setting to view or change",
-     "name": "key",
-     "required": true,
-     "type": 3
+     "type": 1
     },
     {
-     "description": "New value (leave empty to view current)",
-     "name": "value",
-     "required": false,
-     "type": 3
+     "description": "Change a setting for this server (bot-wide: bot owner only).",
+     "name": "set",
+     "options": [
+      {
+       "choices": [
+        {
+         "name": "TARGET_LANGUAGE",
+         "value": "TARGET_LANGUAGE"
+        },
+        {
+         "name": "BATCH_WINDOW_SECONDS",
+         "value": "BATCH_WINDOW_SECONDS"
+        },
+        {
+         "name": "MAX_BATCH_AGE_SECONDS",
+         "value": "MAX_BATCH_AGE_SECONDS"
+        },
+        {
+         "name": "API_CALL_INTERVAL_SECONDS",
+         "value": "API_CALL_INTERVAL_SECONDS"
+        },
+        {
+         "name": "ASK_DAILY_LIMIT",
+         "value": "ASK_DAILY_LIMIT"
+        },
+        {
+         "name": "OUTPUT_MODE",
+         "value": "OUTPUT_MODE"
+        },
+        {
+         "name": "TRANSLATIONS_CHANNEL_ID",
+         "value": "TRANSLATIONS_CHANNEL_ID"
+        },
+        {
+         "name": "MAX_CONTEXT_TOKENS",
+         "value": "MAX_CONTEXT_TOKENS"
+        },
+        {
+         "name": "LANGDETECT_CONFIDENCE_THRESHOLD",
+         "value": "LANGDETECT_CONFIDENCE_THRESHOLD"
+        },
+        {
+         "name": "MIN_TEXT_LENGTH",
+         "value": "MIN_TEXT_LENGTH"
+        },
+        {
+         "name": "MAX_CONTEXT_MESSAGES",
+         "value": "MAX_CONTEXT_MESSAGES"
+        },
+        {
+         "name": "TRANSLATION_NOTE_PERSONALITY",
+         "value": "TRANSLATION_NOTE_PERSONALITY"
+        },
+        {
+         "name": "ENABLE_REASONING",
+         "value": "ENABLE_REASONING"
+        },
+        {
+         "name": "REASONING_EFFORT",
+         "value": "REASONING_EFFORT"
+        },
+        {
+         "name": "LOG_CHANNEL_ID",
+         "value": "LOG_CHANNEL_ID"
+        },
+        {
+         "name": "FORCE_TRANSLATE_EMOJI",
+         "value": "FORCE_TRANSLATE_EMOJI"
+        }
+       ],
+       "description": "Setting to change",
+       "name": "key",
+       "required": true,
+       "type": 3
+      },
+      {
+       "description": "New value",
+       "name": "value",
+       "required": true,
+       "type": 3
+      },
+      {
+       "choices": [
+        {
+         "name": "server",
+         "value": "server"
+        },
+        {
+         "name": "global",
+         "value": "global"
+        }
+       ],
+       "description": "server (default): this server only; global: every server (bot owner only)",
+       "name": "scope",
+       "required": false,
+       "type": 3
+      }
+     ],
+     "type": 1
+    },
+    {
+     "description": "Go back to the inherited value (bot-wide: to the built-in default).",
+     "name": "reset",
+     "options": [
+      {
+       "choices": [
+        {
+         "name": "TARGET_LANGUAGE",
+         "value": "TARGET_LANGUAGE"
+        },
+        {
+         "name": "BATCH_WINDOW_SECONDS",
+         "value": "BATCH_WINDOW_SECONDS"
+        },
+        {
+         "name": "MAX_BATCH_AGE_SECONDS",
+         "value": "MAX_BATCH_AGE_SECONDS"
+        },
+        {
+         "name": "API_CALL_INTERVAL_SECONDS",
+         "value": "API_CALL_INTERVAL_SECONDS"
+        },
+        {
+         "name": "ASK_DAILY_LIMIT",
+         "value": "ASK_DAILY_LIMIT"
+        },
+        {
+         "name": "OUTPUT_MODE",
+         "value": "OUTPUT_MODE"
+        },
+        {
+         "name": "TRANSLATIONS_CHANNEL_ID",
+         "value": "TRANSLATIONS_CHANNEL_ID"
+        },
+        {
+         "name": "MAX_CONTEXT_TOKENS",
+         "value": "MAX_CONTEXT_TOKENS"
+        },
+        {
+         "name": "LANGDETECT_CONFIDENCE_THRESHOLD",
+         "value": "LANGDETECT_CONFIDENCE_THRESHOLD"
+        },
+        {
+         "name": "MIN_TEXT_LENGTH",
+         "value": "MIN_TEXT_LENGTH"
+        },
+        {
+         "name": "MAX_CONTEXT_MESSAGES",
+         "value": "MAX_CONTEXT_MESSAGES"
+        },
+        {
+         "name": "TRANSLATION_NOTE_PERSONALITY",
+         "value": "TRANSLATION_NOTE_PERSONALITY"
+        },
+        {
+         "name": "ENABLE_REASONING",
+         "value": "ENABLE_REASONING"
+        },
+        {
+         "name": "REASONING_EFFORT",
+         "value": "REASONING_EFFORT"
+        },
+        {
+         "name": "LOG_CHANNEL_ID",
+         "value": "LOG_CHANNEL_ID"
+        },
+        {
+         "name": "FORCE_TRANSLATE_EMOJI",
+         "value": "FORCE_TRANSLATE_EMOJI"
+        }
+       ],
+       "description": "Setting to reset",
+       "name": "key",
+       "required": true,
+       "type": 3
+      },
+      {
+       "choices": [
+        {
+         "name": "server",
+         "value": "server"
+        },
+        {
+         "name": "global",
+         "value": "global"
+        }
+       ],
+       "description": "server (default): drop this server's own value; global: back to the built-in default (bot owner…",
+       "name": "scope",
+       "required": false,
+       "type": 3
+      }
+     ],
+     "type": 1
     }
    ],
    "type": 1
@@ -480,7 +685,14 @@
     {
      "description": "Show the current glossary.",
      "name": "list",
-     "options": [],
+     "options": [
+      {
+       "description": "Page number (default 1)",
+       "name": "page",
+       "required": false,
+       "type": 4
+      }
+     ],
      "type": 1
     }
    ],
@@ -648,9 +860,12 @@
    "allowed_user_ids": [
     201
    ],
+   "daily_limits": {},
    "system_prompt": "",
    "system_user_ids": [],
-   "usage_count": 3,
+   "usage_counts": {
+    "100": 3
+   },
    "usage_day": "2026-12-01",
    "user_system_prompts": {}
   },

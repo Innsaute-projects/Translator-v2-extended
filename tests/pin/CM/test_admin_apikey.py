@@ -226,13 +226,14 @@ async def test_valid_change_applies_to_this_server_only(flow_bot, fake_discord):
 
 
 async def test_invalidating_change_bumps_the_revision(flow_bot, fake_discord):
-    before = flow_bot.revision
+    before, other = flow_bot.revision_for(111), flow_bot.revision_for(222)
     reply = await _config(fake_discord, 205, "TARGET_LANGUAGE", "FR")
     assert reply.content == "✅ `TARGET_LANGUAGE` updated to `fr`." + SERVER_NOTE
     assert flow_bot.settings_for(111).TARGET_LANGUAGE == "fr"
     # the store keeps the raw text ('FR') while the bot holds the parsed value ('fr'), as .env does
     assert flow_bot.guild_config.overrides(111) == {"TARGET_LANGUAGE": "FR"}
-    assert flow_bot.revision == before + 1
+    # a server change makes only that server's translations stale (contract v2, 3.4)
+    assert flow_bot.revision_for(111) != before and flow_bot.revision_for(222) == other
 
 
 async def test_bot_wide_change_of_a_server_setting_updates_cfg_and_env(flow_bot, fake_discord):
