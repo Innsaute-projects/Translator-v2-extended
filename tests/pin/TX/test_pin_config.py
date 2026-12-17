@@ -146,7 +146,8 @@ def test_settings_table_shape():
         "MIN_TEXT_LENGTH": "8", "MAX_CONTEXT_MESSAGES": "5", "TRANSLATION_NOTE_PERSONALITY": "",
         "ENABLE_REASONING": "true", "REASONING_EFFORT": "low", "LOG_CHANNEL_ID": "", "FORCE_TRANSLATE_EMOJI": "🌐",
     }
-    assert {k for k, s in SETTINGS.items() if s.owner_only} == {"ASK_DAILY_LIMIT", "MAX_CONTEXT_TOKENS"}
+    assert {k for k, s in SETTINGS.items() if s.scope == "global"} == {  # owner only (task 28: scope replaces owner_only)
+        "API_CALL_INTERVAL_SECONDS", "ASK_DAILY_LIMIT", "MAX_CONTEXT_TOKENS", "ENABLE_REASONING", "REASONING_EFFORT"}
     assert {k for k, s in SETTINGS.items() if s.invalidates_cache} == {"TARGET_LANGUAGE", "TRANSLATION_NOTE_PERSONALITY"}
     assert {k for k, s in SETTINGS.items() if not s.blank_means_default} == {"FORCE_TRANSLATE_EMOJI"}
     for key, setting in SETTINGS.items():
@@ -160,18 +161,18 @@ def test_setting_is_frozen():
 
 
 def test_config_problems(monkeypatch):
-    assert config_problems() == []
+    assert config_problems(cfg) == []
     monkeypatch.setattr(cfg, "MAX_BATCH_AGE_SECONDS", 1.0)
     monkeypatch.setattr(cfg, "BATCH_WINDOW_SECONDS", 2.0)
     monkeypatch.setattr(cfg, "OUTPUT_MODE", "dedicated_channel")
     monkeypatch.setattr(cfg, "TRANSLATIONS_CHANNEL_ID", None)
-    assert config_problems() == [
+    assert config_problems(cfg) == [
         "MAX_BATCH_AGE_SECONDS must be >= BATCH_WINDOW_SECONDS",
         "TRANSLATIONS_CHANNEL_ID is required when OUTPUT_MODE=dedicated_channel",
     ]
     monkeypatch.setattr(cfg, "MAX_BATCH_AGE_SECONDS", 2.0)  # equal is allowed
     monkeypatch.setattr(cfg, "TRANSLATIONS_CHANNEL_ID", 5)
-    assert config_problems() == []
+    assert config_problems(cfg) == []
 
 
 def test_load_config_fixture_values():
@@ -257,7 +258,7 @@ def test_module_constants():
     assert config.MAX_INPUT_CHARS == 4000 and config.MAX_LANGUAGE_CHARS == 30 and config.MAX_LANGUAGE_LABEL == 16
     assert config.RANGE_MAX_MESSAGES == 50 and config.ASK_HISTORY_MAX_TURNS == 12
     assert config.ASK_MAX_CHANNEL_HISTORY == 50 and config.STATS_SAVE_INTERVAL == 60
-    assert config.CACHE_MAX_ENTRIES == 20000 and config.CACHE_MAX_CHARS == 20000000
+    assert config.CACHE_MAX_ENTRIES == 20000 and config.CACHE_MAX_CHARS == 8000000  # A6
     assert config.RANGE_TRANSLATE_COOLDOWN == 60.0 and config.PASSWORD_ATTEMPT_COOLDOWN == 10.0
     assert config.RANGE_QUEUE_MAX == 3
     assert config.WATCHED_CHANNEL_IDS == set() and config.IGNORED_USER_IDS == set()

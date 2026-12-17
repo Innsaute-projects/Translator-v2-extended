@@ -1,0 +1,5 @@
+--- baseline
++++ current
+@@ -1 +1 @@
+-([('config', [('response', '✅ `TARGET_LANGUAGE` updated to `ja`.\n-# This setting is bot-wide — it affects every server.', [], True)], 'None'), ('config', [('response', '✅ `LOG_CHANNEL_ID` updated to `4000`.\n-# This setting is bot-wide — it affects every server.', [], True)], 'None')], ('ja', 4000))
++([('config set', [('response', '✅ `TARGET_LANGUAGE` updated to `ja`.\n-# This setting applies to this server only.', [], True)], 'None'), ('config set', [('response', '✅ `LOG_CHANNEL_ID` updated to `4000`.\n-# This setting applies to this server only.', [], True)], 'None')], ('en', None))

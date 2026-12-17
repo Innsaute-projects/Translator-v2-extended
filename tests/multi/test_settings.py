@@ -21,13 +21,13 @@ def _write_config(data_dir, guilds, migrated=True):
 
 # --- Setting.scope ---
 
-def test_scopes_follow_the_contract_and_owner_only_is_unchanged():
+def test_scopes_follow_the_contract_and_replace_owner_only():
     by_scope = {scope: [key for key, s in SETTINGS.items() if s.scope == scope] for scope in ("server", "guild", "global")}
     assert by_scope["global"] == ["API_CALL_INTERVAL_SECONDS", "ASK_DAILY_LIMIT", "MAX_CONTEXT_TOKENS",
                                   "ENABLE_REASONING", "REASONING_EFFORT"]
     assert by_scope["server"] == ["OUTPUT_MODE", "TRANSLATIONS_CHANNEL_ID"]
     assert len(by_scope["guild"]) == 9 and sum(map(len, by_scope.values())) == len(SETTINGS)
-    assert [key for key, s in SETTINGS.items() if s.owner_only] == ["ASK_DAILY_LIMIT", "MAX_CONTEXT_TOKENS"]
+    assert not any(hasattr(s, "owner_only") for s in SETTINGS.values())  # task 28: scope decides who may change it
 
 
 def test_parse_raw_uses_the_default_for_missing_or_blank():
@@ -249,8 +249,7 @@ async def test_a_change_during_a_reaction_does_not_split_it(make_bot, fake_disco
 def test_server_and_guild_settings_are_not_read_from_cfg_outside_the_settings_code():
     keys = [key for key, s in SETTINGS.items() if s.scope in ("server", "guild")]
     pattern = re.compile(r"\bcfg\.(" + "|".join(keys) + r")\b")
-    exempt = {"translatebot/config.py", "translatebot/stores/guild_config.py",
-              "translatebot/commands/admin.py"}  # admin.py: /config, until task 28 converts it
+    exempt = {"translatebot/config.py", "translatebot/stores/guild_config.py"}
     hits = []
     for path in sorted(ROOT.glob("translatebot/**/*.py")):
         relative = path.relative_to(ROOT).as_posix()

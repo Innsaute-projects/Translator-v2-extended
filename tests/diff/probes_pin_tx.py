@@ -81,7 +81,7 @@ def _config_state(ns):
                                            (2, 2, "dedicated_channel", None), (2, 2, "dedicated_channel", 7)]:
             cfg.MAX_BATCH_AGE_SECONDS, cfg.BATCH_WINDOW_SECONDS = age, window
             cfg.OUTPUT_MODE, cfg.TRANSLATIONS_CHANNEL_ID = mode, channel
-            rows.append(ns("config_problems")())
+            rows.append(sigcompat.config_problems(ns))
         cfg.TRANSLATIONS_CHANNEL_ID, cfg.ASK_DAILY_LIMIT, cfg.ENABLE_REASONING = None, 0, False
         rows.append([ns("display_setting")(setting) for setting in ns("SETTINGS").values()])
     finally:

@@ -1,12 +1,13 @@
-"""/config ENABLE_REASONING with the strict flag parser (CL-TX-3, approved in decisions.md:20)."""
+"""/config set ENABLE_REASONING with the strict flag parser (CL-TX-3, approved in decisions.md:20). The setting is
+bot-wide (task 28), so the bot owner changes it."""
 from translatebot import config
 from translatebot.config import cfg
 
 
 async def _config(flow_bot, fake_discord, value):
-    admin = fake_discord.member_of(111, 205)
-    interaction = fake_discord.interaction(admin, fake_discord.channels[3000])
-    await fake_discord.command("config", interaction, key="ENABLE_REASONING", value=value)
+    owner = fake_discord.member_of(111, 100)
+    interaction = fake_discord.interaction(owner, fake_discord.channels[3000])
+    await fake_discord.command("config set", interaction, key="ENABLE_REASONING", value=value)
     return interaction.last.text
 
 

@@ -102,6 +102,8 @@ def _moderation(ns):
 
 
 def _admin(ns):
+    probe_bot = ns.build_bot()
+    show, change = sigcompat.config_command(probe_bot, "show"), sigcompat.config_command(probe_bot, "set")
     return _script(ns, [
         ("status", 111, 206, 3000, {}),
         ("status", 333, 206, 5000, {}),
@@ -110,10 +112,10 @@ def _admin(ns):
         ("password", None, 100, None, {"password": "test-password"}),
         ("password", 333, 100, 5000, {"password": "wrong"}),
         ("password", 333, 100, 5000, {"password": "test-password"}),
-        ("config", 333, 205, 5000, {"key": "TARGET_LANGUAGE"}),
-        ("config", 111, 206, 3000, {"key": "TARGET_LANGUAGE"}),
-        ("config", 111, 205, 3000, {"key": "TARGET_LANGUAGE"}),
-        ("config", 111, 205, 3000, {"key": "MIN_TEXT_LENGTH", "value": "abc"}),
+        (show, 333, 205, 5000, {"key": "TARGET_LANGUAGE"}),
+        (show, 111, 206, 3000, {"key": "TARGET_LANGUAGE"}),
+        (show, 111, 205, 3000, {"key": "TARGET_LANGUAGE"}),
+        (change, 111, 205, 3000, {"key": "MIN_TEXT_LENGTH", "value": "abc"}),
     ])
 
 
