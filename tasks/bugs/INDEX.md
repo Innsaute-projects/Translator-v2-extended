@@ -67,8 +67,10 @@ Status 2026-12-15: all fixed and merged (tasks 18-25, last merge e4e154b); check
 - Decided 2026-12-17 (decisions.md), to be placed with the multi-server build: BH-ST-11 (D1), BH-ST-12 / BH-CM-5 /
   BH-TX-11 (D2), BH-BT-13 (D3), BH-BT-9 / BH-CM-17 (D4); BH-CM-16 moot (Q3 option A); BH-TX-14 waits for D8 (wave 3).
 - Wave 2 (wrong-result): TX-7, TX-8, TX-9, TX-10, TX-12, TX-13, ST-13, BT-5, BT-6, BT-7, CM-6, CM-7, CM-9, CM-10;
-  plus MS-1 (task 32: one 5,000-message memory shared by all servers; awaiting the user), a log-channel fallback
+  plus a log-channel fallback
   (task 32 note: a server's own unreachable LOG_CHANNEL_ID drops the alert), and LOG-1 (new, 2026-12-17): every log line is printed twice, because app.py:19 `bot.run(TOKEN)` adds
   discord.py's own handler on top of config.py:39 basicConfig (seen in the host console). Needs a hunt test first.
 - Wave 3 (abuse, ux, perf, cleanup): TX-15, TX-16, TX-17, TX-18, TX-19, ST-14, ST-16, ST-18, BT-10, BT-11, BT-12,
   BT-14, BT-15, BT-16, BT-17, BT-18, BT-19, BT-20, CM-11, CM-12, CM-13, CM-14, CM-15.
+
+- MS-1 (task 32): accepted 2026-12-17; size made an .env value MAX_TRACKED_MESSAGES (orchestrator, task 33).

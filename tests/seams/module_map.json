@@ -5,6 +5,7 @@
   "ENV_FILE",
   "DATA_DIR",
   "_id_set",
+  "_env_count",
   "TOKEN",
   "MASTER_PASSWORD",
   "OWNER_USER_ID",

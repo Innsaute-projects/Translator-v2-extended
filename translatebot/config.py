@@ -67,6 +67,16 @@ def _env_number(env_name: str, kind: type, default: Any) -> Any:
     return value
 
 
+def _env_count(env_name: str, default: int) -> int:
+    """A whole number of at least 1 from an environment variable; `default` when it is unset, blank, malformed or
+    below 1 (the last two are recorded in _ENV_PROBLEMS, so startup stops with a line naming the variable)."""
+    value = _env_number(env_name, int, default)
+    if value < 1:
+        _ENV_PROBLEMS[env_name] = f"{env_name} must be at least 1, got {value}"
+        return default
+    return value
+
+
 def _id_set(env_name: str) -> Set[int]:
     """The comma-separated integers in an environment variable (empty or unset: no IDs). An entry that is not a
     whole number is skipped and recorded in _ENV_PROBLEMS."""
@@ -105,7 +115,7 @@ MIGRATION_RETRY_DELAYS = (5.0, 10.0, 15.0)  # seconds; the one-time .env migrati
 
 # Fixed limits (not configurable)
 CHARS_PER_TOKEN = 4
-MAX_TRACKED_MESSAGES = 5000
+MAX_TRACKED_MESSAGES = _env_count("MAX_TRACKED_MESSAGES", 5000)  # per kind of remembered message, all servers together (MS-1)
 MAX_INPUT_CHARS = 4000
 MAX_LANGUAGE_CHARS = 30
 MAX_LANGUAGE_LABEL = 16

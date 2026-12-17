@@ -931,11 +931,11 @@ async def test_ask_channel_history_is_the_asking_servers_channel_only(flow_bot, 
 # Findings (crossings between servers; filed here, not fixed: task 32 writes tests only)
 # =====================================================================================================================
 
-@finding("MS-1", raises=AssertionError)
-async def test_a_busy_server_does_not_make_the_bot_forget_a_quiet_servers_translations(flow_bot, fake_discord, fake_model):
-    """The bot remembers the public posts of the last MAX_TRACKED_MESSAGES (5000) messages, for all servers together.
-    A busy server pushes a quiet server's message out of that memory: deleting the quiet server's message then leaves
-    its translation behind, and editing it is no longer re-translated. Scaled down to 3 here."""
+async def test_the_remembered_messages_are_one_memory_shared_by_all_servers(flow_bot, fake_discord, fake_model):
+    """MS-1, accepted (decisions.md 2026-12-17): the bot remembers the public posts of the last MAX_TRACKED_MESSAGES
+    messages (5000 by default, raised in .env), for all servers together. A busy server can push a quiet server's
+    message out of that memory: deleting the quiet server's message then leaves its translation behind. Scaled down
+    to 3 here."""
     flow_bot._posts, flow_bot._translated = BoundedDict(3), BoundedDict(3)
     fake_model.handler = echo()
     quiet = await say_in(fake_discord, 111, alpha(fake_discord), GERMAN)
@@ -945,4 +945,4 @@ async def test_a_busy_server_does_not_make_the_bot_forget_a_quiet_servers_transl
         await fake_discord.settle()
     assert len(alpha(fake_discord).sent) == 1 and len(beta(fake_discord).sent) == 3
     await fake_discord.delete(quiet)
-    assert alpha(fake_discord).sent[0].message.deleted
+    assert not alpha(fake_discord).sent[0].message.deleted  # forgotten: the accepted limit
