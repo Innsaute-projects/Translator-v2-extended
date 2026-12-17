@@ -210,3 +210,4 @@
 2026-12-17 21:28:32	26	built	verifier round 1 fixed: snapshot carried flush->dispatch->post and into translate_message; check PASS 967, scope UNCHANGED
 2026-12-17 21:29:18	26	verify	NO CONCERNS
 2026-12-17 21:29:33	26	done	verify round 2 NO CONCERNS; design choices accepted (pack by equal values, glossary read at dispatch, menu miss uses flush snapshot)
+2026-12-17 21:30:23	orch	note	batch M1 merged (61bad02): check 967 PASS + 48 xfail, seams 25 PASS, scope UNCHANGED; M2 base b2d6800

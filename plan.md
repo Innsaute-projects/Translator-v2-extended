@@ -705,12 +705,15 @@ Model:       opus
 Owns:        translatebot/bot/core.py, translatebot/text.py, translatebot/stores/guild_config.py, translatebot/commands/translate.py (**only the
              `Translate` context-menu block**), tests/pin/BT/test_core.py, tests/pin/TX/test_pin_text.py,
              tests/multi/test_pipeline.py, tests/regress/test_bt_*.py (new ones), tasks/approved-changes/task-27.tsv;
+             in tests/multi/test_settings.py only the tests about the server-scope fallback;
              in tests/hunt/BT/** only the tests of BH-BT-3, -4, -8, -13, -9 and BH-ST-15
 Produces:    3.4 per-server revision (BH-BT-8, BH-ST-15), 3.5 log routing (BH-BT-3), A2 (BH-BT-4), 3.8 and A1
              migrations (BH-CM-16 moot), D3 on the auto, edit, reaction and menu paths, D4 on reactions, edits and
              the menu; `server`-scope keys switch to "override, else built-in default" (3.3) with the migration
 Does NOT:    `/translate` slash commands (task 29), `/config` (task 28), member cache (A5), `_take_packed` (A7)
 Shared:      commands/translate.py with task 29: this task edits only the context-menu block, 29 the rest.
+             tests/multi/test_settings.py with task 28 (disjoint tests). stores/guild_config.py: see task 28.
+             The cooldown helper is `bot.claim_on_demand(user_id, ON_DEMAND_COOLDOWN) -> float` (0.0 = go ahead).
              `bot.on_demand_cooldowns` with task 29: both read and set it through the one helper task 26 adds.
 Done-check:  one two-guild test (111, 222) per behaviour; every listed finding's test passes; `check` PASS;
              `check-scope --label task-27` changes only areas inside Owns
@@ -719,11 +722,12 @@ Done-check:  one two-guild test (111, 222) per behaviour; every listed finding's
 Model:       opus
 Owns:        translatebot/commands/admin.py, translatebot/config.py, tests/pin/CM/test_admin_apikey.py,
              tests/pin/TX/test_pin_config.py, tests/pin/TX/test_config_command_flag.py, tests/multi/test_config.py,
+             in tests/multi/test_settings.py only the owner_only/scope test and the static ban's admin.py exemption,
              tasks/approved-changes/task-28.tsv; in tests/hunt/CM/** only BH-CM-1's test
 Produces:    3.1 scope assignments, `config_problems(settings)`, `owner_only` removed; 3.7 `/config show|set|reset`
              (BH-CM-1); A6
 Does NOT:    other commands; the constants the orchestrator adds before M2 (leave them)
-Shared:      stores/guild_config.py with task 27: task 27 owns it (scope fallback); /config uses its set/clear/overrides
+Shared:      tests/multi/test_settings.py with task 27 (disjoint tests). stores/guild_config.py with task 27: task 27 owns it (scope fallback); /config uses its set/clear/overrides
              as task 26 left them. A store method /config needs and lacks is a question.
 Done-check:  as task 27, label task-28
 
