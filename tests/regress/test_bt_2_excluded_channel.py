@@ -5,7 +5,6 @@ from types import SimpleNamespace
 import discord
 import pytest
 
-from translatebot.config import cfg
 from translatebot.stores.guild import AutoTranslateStore
 
 GERMAN = "Guten Morgen, wie geht es euch allen heute? Ich hoffe, ihr habt gut geschlafen."
@@ -13,7 +12,8 @@ GERMAN = "Guten Morgen, wie geht es euch allen heute? Ich hoffe, ihr habt gut ge
 
 @pytest.fixture
 def dedicated(flow_bot, fake_discord, fake_model):
-    cfg.OUTPUT_MODE, cfg.TRANSLATIONS_CHANNEL_ID = "dedicated_channel", 3002
+    flow_bot.guild_config.set(111, "OUTPUT_MODE", "dedicated_channel")  # server keys (contract v2, 3.3)
+    flow_bot.guild_config.set(111, "TRANSLATIONS_CHANNEL_ID", "3002")
     return flow_bot, fake_discord
 
 

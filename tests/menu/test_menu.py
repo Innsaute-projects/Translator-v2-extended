@@ -229,14 +229,14 @@ async def test_autotranslate_list_is_mod_only(flow_bot, fake_discord):
 # --- /glossary add, remove, list (were /glossaryadd, /glossaryremove, /glossarylist) ---
 
 async def test_glossary_add_remove_list(flow_bot, fake_discord, data_dir):
-    revision = flow_bot.revision
+    revision = flow_bot.revision_for(111)
     add = _ia(fake_discord, 205)
     await fake_discord.command("glossary add", add, term=" Excalibur ")
     assert add.last.content == "✅ Added `Excalibur` to the glossary."
     remove = _ia(fake_discord, 205)
     await fake_discord.command("glossary remove", remove, term="gg")
     assert remove.last.content == "✅ Removed `gg` from the glossary."
-    assert flow_bot.revision == revision + 2
+    assert flow_bot.revision_for(111) == (revision[0], revision[1] + 2)  # the server's part only (contract v2, 3.4)
     assert _json(data_dir, "glossary.json")["111"] == ["Kirito", "Excalibur"]
     listing = _ia(fake_discord, 206)
     await fake_discord.command("glossary list", listing)

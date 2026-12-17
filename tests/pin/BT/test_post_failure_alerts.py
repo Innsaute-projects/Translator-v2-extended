@@ -97,15 +97,17 @@ async def test_notify_log_channel_reports_whether_it_sent(flow_bot, fake_discord
 
 async def test_missing_dedicated_channel_alerts_once(flow_bot, fake_discord, fake_model, caplog):
     log = _log_channel(fake_discord)
-    cfg.OUTPUT_MODE, cfg.TRANSLATIONS_CHANNEL_ID = "dedicated_channel", 123
+    flow_bot.guild_config.set(222, "OUTPUT_MODE", "dedicated_channel")  # server keys (contract v2, 3.3)
+    flow_bot.guild_config.set(222, "TRANSLATIONS_CHANNEL_ID", "123")
     _translate_everything(fake_model)
     channel = fake_discord.channels[4001]
     with caplog.at_level(logging.ERROR, logger="translate_bot"):
-        for text in (GERMAN, GERMAN_2):
+        for text, reactor in ((GERMAN, 205), (GERMAN_2, 201)):  # two members: one cooldown each (D4)
             message = fake_discord.message(channel, fake_discord.member_of(222, 206), text)
-            await fake_discord.react(message, fake_discord.member_of(222, 205))
-    assert [s.embed.description for s in log.sent] == ["⚠️ Dedicated translations channel is missing/unreachable."]
-    assert caplog.messages.count("Dedicated translations channel not found") == 2
+            await fake_discord.react(message, fake_discord.member_of(222, reactor))
+    assert [s.embed.description for s in log.sent] == [
+        "⚠️ The translations channel is missing or unreachable: translations post in their own channels until it's fixed."]
+    assert caplog.messages.count("Dedicated translations channel 123 of guild 222 not found") == 2
 
 
 async def test_other_log_channel_alerts_are_not_limited(flow_bot, fake_discord):

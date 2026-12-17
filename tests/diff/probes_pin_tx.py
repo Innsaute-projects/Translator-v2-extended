@@ -122,30 +122,6 @@ def _detection_with_settings(ns):
     return rows
 
 
-def _channel_watch(ns):
-    class Chan:
-        def __init__(self, id=None, parent_id=None):
-            if id is not None:
-                self.id = id
-            if parent_id is not None:
-                self.parent_id = parent_id
-
-    text_module = __import__(ns("_channel_is_watched").__module__, fromlist=["_"])
-    watched = text_module.WATCHED_CHANNEL_IDS
-    saved = set(watched)
-    rows = []
-    try:
-        for ids in (set(), {10, 20}):
-            watched.clear()
-            watched.update(ids)
-            rows.append([ns("_channel_is_watched")(c) for c in
-                         (Chan(10), Chan(99, 20), Chan(99, 98), Chan(99), object(), None)])
-    finally:
-        watched.clear()
-        watched.update(saved)
-    return rows
-
-
 def _prompts(ns):
     cfg = ns("cfg")
     saved = dict(vars(cfg))
@@ -213,7 +189,6 @@ PROBES = {
     "translatebot/config.py:config_problems+display_setting[pin]": _config_state,
     "translatebot/text.py:helpers[pin]/*": _text_helpers,
     "translatebot/text.py:detect_foreign_language[pin]": _detection_with_settings,
-    "translatebot/text.py:_channel_is_watched[pin]": _channel_watch,
     "translatebot/prompts.py:render_prompt[pin]": _prompts,
     "translatebot/api/parsing.py:budgets[pin]": _budgets,
     "translatebot/api/parsing.py:parsing[pin]/*": _parsing,

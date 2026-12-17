@@ -144,7 +144,6 @@ def test_a_result_stored_under_an_old_revision_is_never_served_after_a_bump():
     assert cache.get(types.SimpleNamespace(id=1, content="hola"), "en", 4) is None
 
 
-@finding("BH-ST-15", raises=AssertionError)
 async def test_a_glossary_change_in_one_server_does_not_empty_the_cache_of_every_server(flow_bot, fake_discord, fake_model):
     """bot.bump_revision() is one global counter; TranslationCache.get drops any entry of another revision."""
     message = fake_discord.message(fake_discord.channels[3001], fake_discord.member_of(111, 206), "Guten Morgen, wie geht es euch allen?")

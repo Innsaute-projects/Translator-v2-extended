@@ -13,9 +13,9 @@ from discord.ext import commands
 
 from translatebot.config import (
     logger, IGNORED_USER_IDS, MAX_TRACKED_MESSAGES, STATS_SAVE_INTERVAL, DEFAULT_MODEL, POST_FAILURE_ALERT_INTERVAL,
-    GuildSettings,
+    ON_DEMAND_COOLDOWN, WATCHED_CHANNEL_IDS, GuildSettings,
 )
-from translatebot.text import detect_foreign_language, _channel_is_watched, _emoji_key, _truncate
+from translatebot.text import detect_foreign_language, _emoji_key, _truncate
 from translatebot.cache import TranslationResult, TranslationCache, BoundedDict
 from translatebot.stores.guild import GuildAuthStore, AutoTranslateStore, MuteStore, GlossaryStore
 from translatebot.stores.usage import StatsStore, CommandSyncStore, AskConfigStore
@@ -56,7 +56,8 @@ class TranslateBot(commands.Bot):
         self.command_sync = CommandSyncStore()
         self.guild_config = GuildConfigStore()
         self.cache = TranslationCache()
-        self.revision = 0  # the global part of revision_for(); one count for every server for now
+        self.revision = 0  # the global part of revision_for(), bumped by bot-wide changes
+        self._guild_revisions: Dict[int, int] = {}  # guild id -> the server part of revision_for()
 
         # In-memory state of the commands (user id -> ...), lost on restart.
         self.ask_history: Dict[int, List[Dict[str, str]]] = {}
@@ -80,8 +81,12 @@ class TranslateBot(commands.Bot):
         self._reaction_inflight: Set[int] = set()
         self._deleted = BoundedDict(MAX_TRACKED_MESSAGES)
         self._posts = BoundedDict(MAX_TRACKED_MESSAGES)
-        # channel id -> time.monotonic() of its last post-failure alert (see _alert_post_failure)
+        # channel id (or ("translations channel", guild id)) -> time.monotonic() of its last post-failure alert
+        # (see _alert_post_failure)
         self._post_failure_alerts: Dict[Any, float] = {}
+        # message id -> the latest text of an edit held by its author's on-demand cooldown (see on_message_edit)
+        self._held_edits: Dict[int, discord.Message] = {}
+        self._watched_ignored_logged = False
 
     def _import_env_api_key(self) -> None:
         """On the very first run (no api_keys.json yet), turn the single key from .env into key1."""
@@ -107,15 +112,20 @@ class TranslateBot(commands.Bot):
         return self.guild_config.settings_for(guild_id, self.revision_for(guild_id))
 
     def revision_for(self, guild_id: Optional[int]) -> Tuple[int, int]:
-        """(global revision, the server's revision): cached translations made under another value are stale.
-        There is one global count for now, so the server part is always 0."""
-        return (self.revision, 0)
+        """(global revision, the server's revision): cached translations made under another value are stale."""
+        return (self.revision, self._guild_revisions.get(guild_id, 0) if guild_id is not None else 0)
 
     def bump_revision(self, guild_id: Optional[int] = None) -> None:
         """Mark cached translations stale (called when a setting or glossary that shapes translations changes).
-        `guild_id` names the server whose change it is (None: a bot-wide change); every server's go stale for now."""
-        self.revision += 1
-        logger.info("Config revision bumped to %d (cached translations are now stale)", self.revision)
+        `guild_id` names the server whose change it is: only its translations go stale. None (a bot-wide change)
+        makes every server's stale."""
+        if guild_id is None:
+            self.revision += 1
+            logger.info("Config revision bumped to %d (cached translations are now stale)", self.revision)
+            return
+        self._guild_revisions[guild_id] = self._guild_revisions.get(guild_id, 0) + 1
+        logger.info("Config revision of guild %s bumped to %d (its cached translations are now stale)",
+                    guild_id, self._guild_revisions[guild_id])
 
     def claim_on_demand(self, user_id: int, cooldown: float) -> float:
         """The one per-user cooldown of on-demand translation. Returns 0.0 and charges it now when `user_id` may
@@ -127,11 +137,17 @@ class TranslateBot(commands.Bot):
         self.on_demand_cooldowns[user_id] = now
         return 0.0
 
-    async def notify_log_channel(self, text: str) -> bool:
-        """Post an operator alert in LOG_CHANNEL_ID, if one is set and reachable. True if it was sent; failures are
-        otherwise ignored (most callers don't check)."""
-        log_channel_id = self.settings_for(None).LOG_CHANNEL_ID
-        channel = self.get_channel(log_channel_id) if log_channel_id else None
+    async def notify_log_channel(self, text: str, guild_id: Optional[int] = None) -> bool:
+        """Post an operator alert in a log channel, if one is set and reachable. True if it was sent; failures are
+        otherwise ignored (most callers don't check).
+
+        An alert about one server (`guild_id`) goes to that server's own LOG_CHANNEL_ID when it set one and the
+        channel is one of its own; otherwise, like bot-wide alerts (API keys), to the global LOG_CHANNEL_ID.
+        """
+        channel = self._server_log_channel(guild_id) if guild_id is not None else None
+        if channel is None:
+            log_channel_id = self.settings_for(None).LOG_CHANNEL_ID
+            channel = self.get_channel(log_channel_id) if log_channel_id else None
         if not isinstance(channel, discord.abc.Messageable):
             return False
         embed = discord.Embed(description=_truncate(text, 4000), color=discord.Color.orange(), timestamp=discord.utils.utcnow())
@@ -140,6 +156,18 @@ class TranslateBot(commands.Bot):
         except discord.HTTPException:
             return False
         return True
+
+    def _server_log_channel(self, guild_id: int) -> Optional[Any]:
+        """The server's own log channel (its LOG_CHANNEL_ID override), if it is a reachable channel of that server."""
+        settings = self.settings_for(guild_id)
+        if settings.source("LOG_CHANNEL_ID") != "server" or not settings.LOG_CHANNEL_ID:
+            return None
+        channel = self.get_channel(settings.LOG_CHANNEL_ID)
+        if not isinstance(channel, discord.abc.Messageable) or getattr(getattr(channel, "guild", None), "id", None) != guild_id:
+            logger.warning("Log channel %s of guild %s is missing or not in that server; using the global one.",
+                           settings.LOG_CHANNEL_ID, guild_id)
+            return None
+        return channel
 
     # --- lifecycle ---
 
@@ -185,15 +213,55 @@ class TranslateBot(commands.Bot):
         await super().close()
 
     async def on_ready(self):
-        """Log the active configuration once connected."""
+        """Log the active configuration once connected, and run the one-time .env migration (channels are cached
+        by now; on_ready fires again on every reconnect, so it is guarded by `migrated_env`)."""
         settings = self.settings_for(None)
         logger.info("Logged in as %s (id=%s)", self.user, self.user.id if self.user else "unknown")
-        logger.info("Target language: %s | batch window: %ss | output mode: %s | force emoji: %s | API keys: %d | authorized guilds: %d",
-                    settings.TARGET_LANGUAGE, settings.BATCH_WINDOW_SECONDS, settings.OUTPUT_MODE,
+        logger.info("Target language: %s | batch window: %ss | force emoji: %s | API keys: %d | authorized guilds: %d",
+                    settings.TARGET_LANGUAGE, settings.BATCH_WINDOW_SECONDS,
                     settings.FORCE_TRANSLATE_EMOJI or "(disabled)", len(self.keys.keys), len(self.auth.guild_ids))
+        if not self.guild_config.migrated_env:
+            self._migrate_env()
+        elif WATCHED_CHANNEL_IDS and not self._watched_ignored_logged:
+            self._watched_ignored_logged = True
+            logger.warning("WATCHED_CHANNEL_IDS is set in .env but ignored: use /autotranslate channel instead.")
 
-        if settings.OUTPUT_MODE == "dedicated_channel" and not self.get_channel(settings.TRANSLATIONS_CHANNEL_ID):
-            logger.warning("Could not find dedicated translations channel %s", settings.TRANSLATIONS_CHANNEL_ID)
+    def _migrate_env(self) -> None:
+        """Move what .env said per server into the servers it belongs to, once: the dedicated translations channel
+        (GuildConfigStore.migrate_env, which also marks the migration done) and WATCHED_CHANNEL_IDS."""
+        self._migrate_watched_channels()
+        self.guild_config.migrate_env(
+            lambda channel_id: getattr(getattr(self.get_channel(channel_id), "guild", None), "id", None))
+
+    def _migrate_watched_channels(self) -> None:
+        """WATCHED_CHANNEL_IDS becomes auto-translate state that keeps what was translated. In each server G owning
+        listed channels, G's switch goes off, each listed channel is on iff it was enabled, and any other channel
+        override that was on (not watched, so never translated) goes off. Listed ids that resolve to no channel are
+        logged and skipped; a server with no listed channel keeps its state, which from now on applies."""
+        listed_by_guild: Dict[int, List[Any]] = {}
+        for channel_id in sorted(WATCHED_CHANNEL_IDS):
+            channel = self.get_channel(channel_id)
+            guild = getattr(channel, "guild", None)
+            if guild is None:
+                logger.warning("Migration: watched channel %s not found; skipped.", channel_id)
+                continue
+            listed_by_guild.setdefault(guild.id, []).append(channel)
+        store = self.auto_translate
+        for guild_id, listed in listed_by_guild.items():
+            # Read every current state first: turning the server switch off changes what is_enabled answers.
+            listed_ids = {channel.id for channel in listed}
+            keep = {channel.id: store.is_enabled(guild_id, channel.id, getattr(channel, "parent_id", None))
+                    for channel in listed}
+            _, current = store.settings(guild_id)
+            unwatched_on = [cid for cid, enabled in current if enabled and cid not in listed_ids
+                            and getattr(self.get_channel(cid), "parent_id", None) not in listed_ids]
+            store.set_guild(guild_id, False)
+            for channel_id, enabled in keep.items():
+                store.set_channel(guild_id, channel_id, enabled)
+            for channel_id in unwatched_on:
+                store.set_channel(guild_id, channel_id, False)
+            logger.info("Migration: guild %s auto-translates only its watched channel(s) %s.",
+                        guild_id, ", ".join(str(cid) for cid, on in keep.items() if on) or "(none)")
 
     async def on_guild_join(self, guild: discord.Guild):
         """Tell the owner of a server that is not activated yet how to activate it."""
@@ -215,14 +283,13 @@ class TranslateBot(commands.Bot):
     # --- auto-translation triggers ---
 
     def _auto_translate_applies(self, message: discord.Message) -> bool:
-        """A non-empty message by a human, in a watched channel of an activated server with auto-translation on,
-        from an author who is not muted."""
+        """A non-empty message by a human (not in IGNORED_USER_IDS), in an activated server with auto-translation on
+        in that channel, from an author who is not muted."""
         guild = message.guild
         if guild is None or message.author.bot or message.author.id in IGNORED_USER_IDS:
             return False
         return (
             bool(message.content.strip())
-            and _channel_is_watched(message.channel)
             and self.auth.is_authorized(guild.id)
             and self.auto_translate.is_enabled(guild.id, message.channel.id, getattr(message.channel, "parent_id", None))
             and not self.mute.is_muted(guild.id, message.author.id)
@@ -237,15 +304,55 @@ class TranslateBot(commands.Bot):
             await self._enqueue(PendingMessage(message, language))
 
     async def on_message_edit(self, before: discord.Message, after: discord.Message):
-        """Re-translate an edited message, but only one that was translated before."""
+        """Re-translate an edited message, but only one that was translated before.
+
+        An edit is on-demand work of its author: inside their cooldown (ON_DEMAND_COOLDOWN) it is held and
+        translated when the cooldown ends. A later edit of a held message replaces it, so only the latest text is
+        translated.
+        """
         if before.content == after.content or after.id not in self._translated:
             return
         self.cache.invalidate(after.id)
-        if not self._auto_translate_applies(after):
+        if after.id in self._held_edits:
+            self._held_edits[after.id] = after
             return
-        language = detect_foreign_language(after.content, self.settings_for(after.guild.id))
-        if language:
-            await self._enqueue(PendingMessage(after, language, updated=True))
+        language = self._edit_language(after)
+        if not language:
+            return
+        wait = self.claim_on_demand(after.author.id, ON_DEMAND_COOLDOWN)
+        if wait > 0:
+            self._held_edits[after.id] = after
+            self._spawn(self._release_held_edit(after.id, after.author.id, wait))
+            return
+        await self._enqueue(PendingMessage(after, language, updated=True))
+
+    def _edit_language(self, message: discord.Message) -> Optional[str]:
+        """The language to re-translate an edited message from, or None when it is no longer auto-translated."""
+        if not self._auto_translate_applies(message):
+            return None
+        return detect_foreign_language(message.content, self.settings_for(message.guild.id))
+
+    async def _release_held_edit(self, message_id: int, user_id: int, wait: float) -> None:
+        """Translate a held edit's latest text once its author's cooldown ends (dropped if the message was deleted or
+        no longer needs translating)."""
+        try:
+            while True:
+                await asyncio.sleep(wait)
+                message = self._held_edits.get(message_id)
+                if message is None:
+                    return
+                language = self._edit_language(message)
+                if not language:
+                    del self._held_edits[message_id]
+                    return
+                wait = self.claim_on_demand(user_id, ON_DEMAND_COOLDOWN)
+                if wait <= 0:
+                    del self._held_edits[message_id]
+                    await self._enqueue(PendingMessage(message, language, updated=True))
+                    return
+        except Exception as exc:
+            self._held_edits.pop(message_id, None)
+            logger.exception("Held edit of message %s failed: %s", message_id, exc)
 
     async def on_raw_message_delete(self, payload: discord.RawMessageDeleteEvent):
         await self._forget_messages({payload.message_id})
@@ -258,6 +365,7 @@ class TranslateBot(commands.Bot):
         for message_id in message_ids:
             self._deleted.remember(message_id)
             self.cache.invalidate(message_id)
+            self._held_edits.pop(message_id, None)
         await self._notify_deleted(self._drop_pending(message_ids))
         await self._delete_posts(message_ids)
 
@@ -305,25 +413,28 @@ class TranslateBot(commands.Bot):
         return not (payload.member is None or payload.member.bot or not self.auth.is_authorized(payload.guild_id))
 
     async def _reaction_channel(self, channel_id: int) -> Optional[Any]:
-        """The channel a reaction was added in, if it is watched and can be read; else None."""
+        """The channel a reaction was added in, if it can be read; else None."""
         channel = self.get_channel(channel_id)
         if channel is None:
             try:
                 channel = await self.fetch_channel(channel_id)
             except discord.HTTPException:
                 return None
-        if not isinstance(channel, discord.abc.Messageable) or not _channel_is_watched(channel):
+        if not isinstance(channel, discord.abc.Messageable):
             return None
         return channel
 
     async def _translate_reacted_message(self, channel: Any, message_id: int, member: discord.Member,
                                          settings: GuildSettings) -> None:
-        """Translate and post one reacted message. Remembered for this revision unless the translation failed."""
+        """Translate and post one reacted message. Remembered for this revision unless the translation failed.
+        Nothing happens for a message of a bot or of IGNORED_USER_IDS, or inside the member's on-demand cooldown."""
         try:
             message = await channel.fetch_message(message_id)
         except discord.HTTPException:
             return
-        if message.author.bot or not message.content.strip():
+        if message.author.bot or message.author.id in IGNORED_USER_IDS or not message.content.strip():
+            return
+        if self.claim_on_demand(member.id, ON_DEMAND_COOLDOWN) > 0:
             return
 
         text = message.content
@@ -412,7 +523,8 @@ class TranslateBot(commands.Bot):
                 await self._post_translations(cached_entries, cached_results, settings)
         except Exception as exc:
             logger.exception("Flush failed for channel %s: %s", channel_id, exc)
-            await self._fail_all(batch.messages, f"⚠️ Translation batch failed in <#{channel_id}>: {type(exc).__name__}: {exc}")
+            await self._fail_all(batch.messages, f"⚠️ Translation batch failed in <#{channel_id}>: {type(exc).__name__}: {exc}",
+                                 batch.messages[0].message.guild.id)
 
     async def _sort_batch(
         self, pendings: List[PendingMessage], settings: GuildSettings,
@@ -510,7 +622,8 @@ class TranslateBot(commands.Bot):
             await self._post_translations(entries, results, settings)
         except Exception as exc:
             logger.exception("Translation call failed: %s", exc)
-            await self._fail_all(pendings, f"⚠️ A translation call failed: {type(exc).__name__}: {exc}")
+            await self._fail_all(pendings, f"⚠️ A translation call failed: {type(exc).__name__}: {exc}",
+                                 pendings[0].message.guild.id if pendings else None)
         finally:
             if key.calls == calls_before:
                 await self.api.release(key, used=False)
@@ -518,8 +631,9 @@ class TranslateBot(commands.Bot):
     async def _notify_deleted(self, pendings: Sequence[PendingMessage]) -> None:
         await self._tell_requesters(pendings, "That message was deleted before it could be translated.")
 
-    async def _fail_all(self, pendings: List[PendingMessage], log_text: str) -> None:
-        await self.notify_log_channel(log_text)
+    async def _fail_all(self, pendings: List[PendingMessage], log_text: str, guild_id: Optional[int] = None) -> None:
+        """Alert the log channel (of `guild_id`, the server the work belongs to) and tell the requesters it failed."""
+        await self.notify_log_channel(log_text, guild_id)
         await self._tell_requesters(pendings, "❌ Something went wrong while translating that. Please try again in a moment.")
 
     @staticmethod
@@ -536,16 +650,17 @@ class TranslateBot(commands.Bot):
         """Deliver each result; an entry's item holds the exact text that was translated.
 
         `settings` is the snapshot of the entries' one server; without it (entries of several servers) each entry
-        uses the snapshot it was queued with. Every dedicated channel in use is resolved before anything is delivered.
-        The dedicated translations channel only serves its own server; other servers post in the source channel.
+        uses the snapshot it was queued with. Every server's dedicated channel in use is resolved before anything is
+        delivered.
         """
         entry_settings = [settings or self._queued_settings(pending) for pending, _ in entries]
-        dedicated_by_id: Dict[Any, Optional[Any]] = {}
-        for entry in entry_settings:
-            if entry.OUTPUT_MODE == "dedicated_channel" and entry.TRANSLATIONS_CHANNEL_ID not in dedicated_by_id:
-                dedicated_by_id[entry.TRANSLATIONS_CHANNEL_ID] = await self._dedicated_channel(entry.TRANSLATIONS_CHANNEL_ID)
+        dedicated_by_server: Dict[Tuple[int, Any], Optional[Any]] = {}
+        for (pending, _), entry in zip(entries, entry_settings):
+            key = (pending.message.guild.id, entry.TRANSLATIONS_CHANNEL_ID)
+            if entry.OUTPUT_MODE == "dedicated_channel" and key not in dedicated_by_server:
+                dedicated_by_server[key] = await self._dedicated_channel(*key)
         for (pending, item), result, entry in zip(entries, results, entry_settings):
-            dedicated = dedicated_by_id.get(entry.TRANSLATIONS_CHANNEL_ID) if entry.OUTPUT_MODE == "dedicated_channel" else None
+            dedicated = dedicated_by_server.get((pending.message.guild.id, entry.TRANSLATIONS_CHANNEL_ID))
             channel = self._output_channel(pending, dedicated, entry, self._excluded_from_dedicated(pending))
             await self._deliver(channel, pending, result, item.text, entry)
 
@@ -566,29 +681,29 @@ class TranslateBot(commands.Bot):
             return True
         return self.auto_translate.is_excluded(pending.message.guild.id, channel.id, parent_id)
 
-    async def _dedicated_channel(self, channel_id: Optional[int]) -> Optional[Any]:
-        """The translations channel `channel_id`, or None (logged and reported to the log channel) if unusable."""
-        dedicated = self.get_channel(channel_id)
-        if not isinstance(dedicated, discord.abc.Messageable) or getattr(dedicated, "guild", None) is None:
-            logger.error("Dedicated translations channel not found")
+    async def _dedicated_channel(self, guild_id: int, channel_id: Optional[int]) -> Optional[Any]:
+        """Server `guild_id`'s translations channel `channel_id`, or None if it is missing, unreachable or not a
+        channel of that server (logged, and alerted to that server's log channel)."""
+        dedicated = self.get_channel(channel_id) if channel_id else None
+        if (not isinstance(dedicated, discord.abc.Messageable)
+                or getattr(getattr(dedicated, "guild", None), "id", None) != guild_id):
+            logger.error("Dedicated translations channel %s of guild %s not found", channel_id, guild_id)
             await self._alert_post_failure(
-                channel_id, "⚠️ Dedicated translations channel is missing/unreachable.")
+                ("translations channel", guild_id),
+                "⚠️ The translations channel is missing or unreachable: translations post in their own channels "
+                "until it's fixed.", guild_id)
             return None
         return dedicated
 
     @staticmethod
     def _output_channel(pending: PendingMessage, dedicated: Optional[Any], settings: GuildSettings,
-                        excluded: bool = False) -> Optional[Any]:
+                        excluded: bool = False) -> Any:
         """Where a public translation goes: the source channel or, in dedicated mode (the server's `settings`), the
-        dedicated channel for its own server. A channel excluded by a mod (`excluded`) keeps posting in itself. None
-        (no public post) in dedicated mode without a usable channel."""
-        channel = pending.message.channel
-        if settings.OUTPUT_MODE == "dedicated_channel" and not excluded:
-            if dedicated is None:
-                channel = None
-            elif dedicated.guild.id == pending.message.guild.id:
-                channel = dedicated
-        return channel
+        server's `dedicated` channel. A channel excluded by a mod (`excluded`) keeps posting in itself, and so does
+        every channel while the dedicated one is unusable (`dedicated` None)."""
+        if settings.OUTPUT_MODE == "dedicated_channel" and not excluded and dedicated is not None:
+            return dedicated
+        return pending.message.channel
 
     async def _deliver(self, channel: Any, pending: PendingMessage, result: TranslationResult, text: str,
                        settings: GuildSettings) -> None:
@@ -649,13 +764,15 @@ class TranslateBot(commands.Bot):
             return await channel.send(embed=embed)
         except discord.Forbidden:
             logger.error("Missing permission to send messages in %s", channel_id)
-            await self._alert_post_failure(channel_id, f"⚠️ Missing permission to send messages in <#{channel_id}>.")
+            await self._alert_post_failure(channel_id, f"⚠️ Missing permission to send messages in <#{channel_id}>.",
+                                           getattr(getattr(channel, "guild", None), "id", None))
         except discord.HTTPException as exc:
             logger.error("Failed to send translation in %s: %s", channel_id, exc)
         return None
 
-    async def _alert_post_failure(self, channel_id: Any, text: str) -> None:
-        """Alert the log channel about a channel translations can't be posted to, at most once per channel per
+    async def _alert_post_failure(self, channel_id: Any, text: str, guild_id: Optional[int] = None) -> None:
+        """Alert the log channel of `guild_id` (the server whose translations failed) about a channel translations
+        can't be posted to, at most once per `channel_id` (a channel, or a server's missing translations channel) per
         POST_FAILURE_ALERT_INTERVAL: a busy channel would otherwise raise one alert per message. An alert that could
         not be sent (no log channel yet, send failed) does not use up the window."""
         now = time.monotonic()
@@ -663,5 +780,5 @@ class TranslateBot(commands.Bot):
         if last is not None and now - last < POST_FAILURE_ALERT_INTERVAL:
             return
         self._post_failure_alerts[channel_id] = now  # claimed before the await, so concurrent failures alert once
-        if not await self.notify_log_channel(text) and self._post_failure_alerts.get(channel_id) == now:
+        if not await self.notify_log_channel(text, guild_id) and self._post_failure_alerts.get(channel_id) == now:
             del self._post_failure_alerts[channel_id]

@@ -1,11 +1,11 @@
 """Text helpers: URL and mention patterns, foreign-language detection, durations and truncation."""
 
 import re
-from typing import Any, List, Optional, Sequence, Tuple
+from typing import List, Optional, Sequence, Tuple
 
 from langdetect import LangDetectException, detect_langs
 
-from translatebot.config import MAX_LANGUAGE_CHARS, MAX_MUTE_SECONDS, WATCHED_CHANNEL_IDS, _CUSTOM_EMOJI_RE, GuildSettings, same_language
+from translatebot.config import MAX_LANGUAGE_CHARS, MAX_MUTE_SECONDS, _CUSTOM_EMOJI_RE, GuildSettings, same_language
 
 
 # What language detection ignores: links, user/channel/role mentions, custom emoji and code.
@@ -58,13 +58,6 @@ def detect_foreign_language(text: str, settings: GuildSettings) -> Optional[str]
     if same_language(top.lang, settings.TARGET_LANGUAGE) or top.prob < settings.LANGDETECT_CONFIDENCE_THRESHOLD:
         return None
     return top.lang
-
-
-def _channel_is_watched(channel: Any) -> bool:
-    """True if no WATCHED_CHANNEL_IDS are configured, or the channel (or its parent, for a thread) is listed."""
-    if not WATCHED_CHANNEL_IDS:
-        return True
-    return getattr(channel, "id", None) in WATCHED_CHANNEL_IDS or getattr(channel, "parent_id", None) in WATCHED_CHANNEL_IDS
 
 
 def _emoji_key(emoji: str) -> str:
