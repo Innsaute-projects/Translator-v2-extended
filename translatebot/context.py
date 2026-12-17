@@ -57,11 +57,12 @@ def _referenced_channel(message: discord.Message, reference: discord.MessageRefe
     return channel if isinstance(channel, discord.abc.Messageable) else None
 
 
-async def _reply_chain(message: discord.Message) -> List[discord.Message]:
-    """The messages `message` replies to, nearest first. Stops at the first one that can't be fetched."""
+async def _reply_chain(message: discord.Message, max_messages: int) -> List[discord.Message]:
+    """The messages `message` replies to (at most `max_messages`), nearest first. Stops at the first one that
+    can't be fetched."""
     chain: List[discord.Message] = []
     reference = message.reference
-    while reference and reference.message_id and len(chain) < cfg.MAX_CONTEXT_MESSAGES:
+    while reference and reference.message_id and len(chain) < max_messages:
         channel = _referenced_channel(message, reference)
         if channel is None:
             break
@@ -74,18 +75,19 @@ async def _reply_chain(message: discord.Message) -> List[discord.Message]:
     return chain
 
 
-async def _preceding_messages(message: discord.Message) -> List[discord.Message]:
-    """The messages just before `message` in its channel, oldest first ([] if Discord refuses)."""
+async def _preceding_messages(message: discord.Message, max_messages: int) -> List[discord.Message]:
+    """The `max_messages` messages just before `message` in its channel, oldest first ([] if Discord refuses)."""
     try:
-        return [m async for m in message.channel.history(limit=cfg.MAX_CONTEXT_MESSAGES, before=message)][::-1]
+        return [m async for m in message.channel.history(limit=max_messages, before=message)][::-1]
     except discord.HTTPException:
         return []
 
 
-async def gather_context(message: discord.Message) -> List[discord.Message]:
-    """The reply chain above `message`, or the messages just before it if it isn't a reply."""
-    chain = await _reply_chain(message)
-    context = chain[::-1] if chain else await _preceding_messages(message)
+async def gather_context(message: discord.Message, max_messages: int) -> List[discord.Message]:
+    """The reply chain above `message`, or the messages just before it if it isn't a reply; at most
+    `max_messages` (the server's MAX_CONTEXT_MESSAGES)."""
+    chain = await _reply_chain(message, max_messages)
+    context = chain[::-1] if chain else await _preceding_messages(message, max_messages)
     return _trim_oldest(context, max(200, cfg.MAX_CONTEXT_TOKENS * CHARS_PER_TOKEN))
 
 

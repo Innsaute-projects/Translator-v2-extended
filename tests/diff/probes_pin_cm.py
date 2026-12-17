@@ -9,6 +9,7 @@ import asyncio
 import discord
 
 from fakes import FakeDiscord
+from diff import sigcompat
 
 
 def _world(ns):
@@ -152,7 +153,7 @@ def _helpers(ns):
         "is_owner": [ns("is_owner")(i) for i in interactions],
         "is_admin": [ns("is_admin")(i) for i in interactions],
         "_can_read": [ns("_can_read")(p) for p in perms],
-        "_on_demand_note": ns("_on_demand_note")(),
+        "_on_demand_note": sigcompat.on_demand_note(ns),
         "_readable_channel": asyncio.run(readable()),
     }
 

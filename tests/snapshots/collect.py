@@ -14,8 +14,7 @@ def _plain(value):
 
 def collect(make_bot) -> dict:
     from translatebot import prompts
-    from translatebot.config import cfg
-    from translatebot.stores import guild, usage
+    from translatebot.stores import guild, guild_config, usage
     from translatebot.api.keys import ApiKeyStore
 
     bot = make_bot()
@@ -29,17 +28,14 @@ def collect(make_bot) -> dict:
         ("batch-en-glossary", "BATCH_PROMPT", "en", ["Kirito", "GG"], ""),
         ("single-ja-glossary-personality", "SINGLE_PROMPT", "ja", ["Nakama"], "pirate"),
     ]
-    saved = cfg.TRANSLATION_NOTE_PERSONALITY
-    try:
-        for scenario, template, language, glossary, personality in cases:
-            cfg.TRANSLATION_NOTE_PERSONALITY = personality
-            prompt_values[f"{scenario}|render_prompt"] = prompts.render_prompt(getattr(prompts, template), language, glossary)
-    finally:
-        cfg.TRANSLATION_NOTE_PERSONALITY = saved
+    for scenario, template, language, glossary, personality in cases:
+        prompt_values[f"{scenario}|render_prompt"] = prompts.render_prompt(
+            getattr(prompts, template), language, glossary, personality)
 
     stores = {}
     for cls in (guild.GuildAuthStore, guild.AutoTranslateStore, guild.MuteStore, guild.GlossaryStore,
-                usage.StatsStore, usage.CommandSyncStore, usage.AskConfigStore, ApiKeyStore):
+                usage.StatsStore, usage.CommandSyncStore, usage.AskConfigStore, ApiKeyStore,
+                guild_config.GuildConfigStore):
         stores[cls.filename] = _plain(cls().dump())
 
     return {"command": {f"*|{k}": v for k, v in commands.items()},

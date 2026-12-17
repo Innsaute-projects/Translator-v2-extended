@@ -118,7 +118,7 @@ async def test_translate_range_default_is_the_server_language(flow_bot, fake_dis
     ia = _ia(fake_discord, 206)
     await fake_discord.command("translate range", ia, from_message=str(messages[0].id), to_message=str(messages[1].id))
     assert ia.last.embed.author.name == "Range: 2 messages → de"
-    assert flow_bot.cache.get(messages[0], "de", flow_bot.revision).translation == "Hallo"
+    assert flow_bot.cache.get(messages[0], "de", flow_bot.revision_for(111)).translation == "Hallo"
 
 
 async def test_translate_range_with_language(flow_bot, fake_discord, fake_model):
@@ -130,8 +130,8 @@ async def test_translate_range_with_language(flow_bot, fake_discord, fake_model)
     assert "spanish" in fake_model.requests[0].system
     assert ia.last.embed.author.name == "Range: 2 messages → spanish"
     assert ia.last.embed.description == "**Mod:** Hola\n**Frieda:** Mundo"
-    assert flow_bot.cache.get(messages[0], "spanish", flow_bot.revision).translation == "Hola"
-    assert flow_bot.cache.get(messages[0], "en", flow_bot.revision) is None
+    assert flow_bot.cache.get(messages[0], "spanish", flow_bot.revision_for(111)).translation == "Hola"
+    assert flow_bot.cache.get(messages[0], "en", flow_bot.revision_for(111)) is None
     assert 206 in flow_bot.range_cooldowns
 
 

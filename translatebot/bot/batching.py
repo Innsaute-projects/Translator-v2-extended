@@ -8,6 +8,7 @@ from typing import List, Optional, Tuple
 import discord
 
 from translatebot.api.parsing import TranslationItem
+from translatebot.config import GuildSettings
 
 
 @dataclass
@@ -16,7 +17,8 @@ class PendingMessage:
 
     `forced` requests (context menu, reaction) translate whatever the language; they post publicly only if `public`,
     otherwise the result goes only to `interactions` (the users who asked). `updated` marks an edited message.
-    `requested_by` names who reacted, for the embed footer.
+    `requested_by` names who reacted, for the embed footer. `settings` is the snapshot of the flush that queued it:
+    its translation call, cache entry and post all use it (None until a flush sets it).
     """
 
     message: discord.Message
@@ -26,6 +28,7 @@ class PendingMessage:
     public: bool = False
     requested_by: str = ""
     interactions: List[discord.Interaction] = field(default_factory=list)
+    settings: Optional[GuildSettings] = None
 
     @property
     def posts_publicly(self) -> bool:

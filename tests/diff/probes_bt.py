@@ -4,6 +4,7 @@ Offline and clock-free: Discord objects are plain stand-ins.
 """
 import datetime
 from types import SimpleNamespace
+from diff import sigcompat
 
 CREATED = datetime.datetime(2026, 1, 2, 3, 4, 5, tzinfo=datetime.timezone.utc)
 
@@ -35,7 +36,7 @@ def _output_channel(ns):
         out = {}
         for name, target in (("dedicated-in-111", dedicated), ("dedicated-missing", None)):
             for guild_id, channel_id in ((111, 3001), (222, 4001)):
-                channel = ns("TranslateBot")._output_channel(pending(_message(1, guild_id, channel_id)), target)
+                channel = sigcompat.output_channel(ns, pending(_message(1, guild_id, channel_id)), target)
                 out[f"{name}|guild {guild_id}"] = getattr(channel, "id", None)
         return out
     finally:
@@ -46,8 +47,8 @@ def _take_packed_order(ns):
     """BH-BT-17: which queued items one call takes when an earlier item does not fit."""
     bot = ns.build_bot()
     item = ns("TranslationItem")
-    budget = ns("batch_budget")(ns("cfg").TARGET_LANGUAGE, bot.glossary.terms(111))
-    bot._queue = [(SimpleNamespace(message=_message(i)), item(text)) for i, text in
+    budget = sigcompat.batch_budget(ns, ns("cfg").TARGET_LANGUAGE, bot.glossary.terms(111))
+    bot._queue = [(ns("PendingMessage")(_message(i)), item(text)) for i, text in
                   enumerate(["a" * 10, "b" * budget, "c" * 10])]
     taken = bot._take_packed()
     return [e[0].message.id for e in taken], [e[0].message.id for e in bot._queue]

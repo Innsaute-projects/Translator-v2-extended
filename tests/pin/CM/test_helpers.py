@@ -173,7 +173,7 @@ def test_guild_id_raises_in_a_dm(fake_discord):
 
 def test_on_demand_note_names_the_force_translate_emoji():
     cfg.FORCE_TRANSLATE_EMOJI = "🌐"
-    assert _on_demand_note() == (
+    assert _on_demand_note(cfg) == (
         "-# This only affects auto-translation. Anyone can still translate these messages on demand, "
         "including the 🌐 reaction (which posts publicly)."
     )
@@ -181,7 +181,7 @@ def test_on_demand_note_names_the_force_translate_emoji():
 
 def test_on_demand_note_without_an_emoji_has_no_reaction_clause():
     cfg.FORCE_TRANSLATE_EMOJI = ""
-    assert _on_demand_note() == (
+    assert _on_demand_note(cfg) == (
         "-# This only affects auto-translation. Anyone can still translate these messages on demand."
     )
 

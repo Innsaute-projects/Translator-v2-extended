@@ -21,15 +21,15 @@ from translatebot.prompts import BATCH_PROMPT, SINGLE_PROMPT, SKIP_SENTINEL, ren
 # ---------------------------------------------------------------- prompts
 
 def test_render_prompt_plain():
-    rendered = render_prompt(BATCH_PROMPT, "en", None)
+    rendered = render_prompt(BATCH_PROMPT, "en", None, cfg.TRANSLATION_NOTE_PERSONALITY)
     assert rendered == BATCH_PROMPT.replace("{target_language}", "en")
     assert "{target_language}" not in rendered and "Server settings" not in rendered
-    assert render_prompt(SINGLE_PROMPT, "ja", []) == SINGLE_PROMPT.replace("{target_language}", "ja")
+    assert render_prompt(SINGLE_PROMPT, "ja", [], cfg.TRANSLATION_NOTE_PERSONALITY) == SINGLE_PROMPT.replace("{target_language}", "ja")
 
 
 def test_render_prompt_glossary_and_personality(monkeypatch):
     monkeypatch.setattr(cfg, "TRANSLATION_NOTE_PERSONALITY", "dry")
-    rendered = render_prompt("Translate into {target_language}.", "fr", ["Kirito", 'say "hi"', "日本"])
+    rendered = render_prompt("Translate into {target_language}.", "fr", ["Kirito", 'say "hi"', "日本"], cfg.TRANSLATION_NOTE_PERSONALITY)
     assert rendered == (
         "Translate into fr.\n\nServer settings:\n"
         '- Write the "note" (never the translation) in a dry tone. The tone never changes the meaning, never '
@@ -39,14 +39,14 @@ def test_render_prompt_glossary_and_personality(monkeypatch):
 
 
 def test_render_prompt_glossary_only_and_no_double_substitution():
-    rendered = render_prompt("T {target_language}", "{glossary_terms}", ["{personality}"])
+    rendered = render_prompt("T {target_language}", "{glossary_terms}", ["{personality}"], cfg.TRANSLATION_NOTE_PERSONALITY)
     assert rendered.startswith("T {glossary_terms}\n\nServer settings:\n- ")
     assert rendered.endswith('as they appear: "{personality}".')
 
 
 def test_render_prompt_personality_only(monkeypatch):
     monkeypatch.setattr(cfg, "TRANSLATION_NOTE_PERSONALITY", "a {target_language} {x}")
-    rendered = render_prompt("T {target_language}", "de", None)
+    rendered = render_prompt("T {target_language}", "de", None, cfg.TRANSLATION_NOTE_PERSONALITY)
     assert rendered == (
         "T de\n\nServer settings:\n"
         '- Write the "note" (never the translation) in a a {target_language} {x} tone. The tone never changes the '
@@ -75,10 +75,10 @@ def test_prompt_budget_floor_and_formula(monkeypatch):
 
 
 def test_batch_budget():
-    base = 20000 - len(render_prompt(BATCH_PROMPT, "en", None))
-    assert batch_budget("en", None) == base
-    assert batch_budget("en", ["a"]) == 20000 - len(render_prompt(BATCH_PROMPT, "en", ["a"]))
-    assert batch_budget("en", ["a"]) < base
+    base = 20000 - len(render_prompt(BATCH_PROMPT, "en", None, cfg.TRANSLATION_NOTE_PERSONALITY))
+    assert batch_budget("en", None, cfg.TRANSLATION_NOTE_PERSONALITY) == base
+    assert batch_budget("en", ["a"], cfg.TRANSLATION_NOTE_PERSONALITY) == 20000 - len(render_prompt(BATCH_PROMPT, "en", ["a"], cfg.TRANSLATION_NOTE_PERSONALITY))
+    assert batch_budget("en", ["a"], cfg.TRANSLATION_NOTE_PERSONALITY) < base
 
 
 def test_fit_to_budget_within_budget_is_untouched():

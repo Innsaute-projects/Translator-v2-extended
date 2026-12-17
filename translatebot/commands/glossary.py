@@ -20,7 +20,7 @@ def register(bot: TranslateBot) -> None:
         if not term:
             text = "❌ Empty term."
         elif bot.glossary.add(_guild_id(interaction), term):
-            bot.bump_revision()
+            bot.bump_revision(_guild_id(interaction))
             text = f"✅ Added `{term}` to the glossary." + _save_note(bot.glossary)
         else:
             text = f"`{term}` is already in the glossary."
@@ -33,7 +33,7 @@ def register(bot: TranslateBot) -> None:
             return
         term = term.strip()
         if bot.glossary.remove(_guild_id(interaction), term):
-            bot.bump_revision()
+            bot.bump_revision(_guild_id(interaction))
             text = f"✅ Removed `{term}` from the glossary." + _save_note(bot.glossary)
         else:
             text = f"`{term}` wasn't in the glossary."

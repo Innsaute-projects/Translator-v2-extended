@@ -5,7 +5,7 @@ from typing import Any, List, Optional, Sequence, Tuple
 
 from langdetect import LangDetectException, detect_langs
 
-from translatebot.config import MAX_LANGUAGE_CHARS, MAX_MUTE_SECONDS, WATCHED_CHANNEL_IDS, _CUSTOM_EMOJI_RE, cfg, same_language
+from translatebot.config import MAX_LANGUAGE_CHARS, MAX_MUTE_SECONDS, WATCHED_CHANNEL_IDS, _CUSTOM_EMOJI_RE, GuildSettings, same_language
 
 
 # What language detection ignores: links, user/channel/role mentions, custom emoji and code.
@@ -40,10 +40,11 @@ def _is_shorthand(cleaned: str) -> bool:
     return not words or known >= max(1, len(words) * 0.75)
 
 
-def detect_foreign_language(text: str) -> Optional[str]:
-    """The detected language code if `text` confidently isn't in the target language, else None."""
+def detect_foreign_language(text: str, settings: GuildSettings) -> Optional[str]:
+    """The detected language code if `text` confidently isn't in the server's target language, else None.
+    `settings` (the server's snapshot) gives TARGET_LANGUAGE, MIN_TEXT_LENGTH and LANGDETECT_CONFIDENCE_THRESHOLD."""
     cleaned = _clean_for_detection(text)
-    if len(cleaned) < cfg.MIN_TEXT_LENGTH:
+    if len(cleaned) < settings.MIN_TEXT_LENGTH:
         return None
     if not any(ch.isalpha() for ch in cleaned) or _is_shorthand(cleaned):
         return None
@@ -54,7 +55,7 @@ def detect_foreign_language(text: str) -> Optional[str]:
     if not probabilities:
         return None
     top = max(probabilities, key=lambda p: p.prob)
-    if same_language(top.lang, cfg.TARGET_LANGUAGE) or top.prob < cfg.LANGDETECT_CONFIDENCE_THRESHOLD:
+    if same_language(top.lang, settings.TARGET_LANGUAGE) or top.prob < settings.LANGDETECT_CONFIDENCE_THRESHOLD:
         return None
     return top.lang
 

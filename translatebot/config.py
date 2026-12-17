@@ -228,17 +228,33 @@ def _force_emoji(raw: str) -> str:
     return value
 
 
+# Setting scopes (who may set a value; the fallback of each is decided in stores/guild_config.py):
+#   "server": each server's own value;
+#   "guild":  a global default that a server may override;
+#   "global": one value for the whole bot, read from `cfg` only.
+SETTING_SCOPES = ("server", "guild", "global")
+
+
 @dataclass(frozen=True)
 class Setting:
     """One editable setting. `key` is both the .env variable and the attribute on `cfg`; `parse` turns the raw
     text into the value (raising ValueError with a user-facing reason). `blank_means_default` is False only
-    where a blank value is meaningful (FORCE_TRANSLATE_EMOJI: blank turns it off)."""
+    where a blank value is meaningful (FORCE_TRANSLATE_EMOJI: blank turns it off). `scope` is one of
+    SETTING_SCOPES; `owner_only` still decides who may change the value with today's /config."""
     key: str
     default: str
     parse: Callable[[str], Any]
     owner_only: bool = False
     invalidates_cache: bool = False
     blank_means_default: bool = True
+    scope: str = "guild"
+
+    def parse_raw(self, raw: Optional[str]) -> Any:
+        """The value for raw text as .env or guild_config.json holds it: None, or a blank where blank means the
+        default, gives the parsed default. Raises ValueError (with the user-facing reason) for a bad value."""
+        if raw is None or (self.blank_means_default and not raw.strip()):
+            raw = self.default
+        return self.parse(raw)
 
 
 # Order matters: it is the order /config lists them and load_config reports errors in.
@@ -246,17 +262,17 @@ SETTINGS: Dict[str, Setting] = {setting.key: setting for setting in [
     Setting("TARGET_LANGUAGE", "en", _language_code, invalidates_cache=True),
     Setting("BATCH_WINDOW_SECONDS", "5", _number(float, positive=True)),
     Setting("MAX_BATCH_AGE_SECONDS", "30", _number(float, positive=True)),
-    Setting("API_CALL_INTERVAL_SECONDS", "5.0", _number(float, 0)),
-    Setting("ASK_DAILY_LIMIT", "20", _number(int, 0), owner_only=True),
-    Setting("OUTPUT_MODE", "same_channel", _choice("same_channel", "dedicated_channel")),
-    Setting("TRANSLATIONS_CHANNEL_ID", "", _optional_id),
-    Setting("MAX_CONTEXT_TOKENS", "5000", _number(int, positive=True), owner_only=True),
+    Setting("API_CALL_INTERVAL_SECONDS", "5.0", _number(float, 0), scope="global"),
+    Setting("ASK_DAILY_LIMIT", "20", _number(int, 0), owner_only=True, scope="global"),
+    Setting("OUTPUT_MODE", "same_channel", _choice("same_channel", "dedicated_channel"), scope="server"),
+    Setting("TRANSLATIONS_CHANNEL_ID", "", _optional_id, scope="server"),
+    Setting("MAX_CONTEXT_TOKENS", "5000", _number(int, positive=True), owner_only=True, scope="global"),
     Setting("LANGDETECT_CONFIDENCE_THRESHOLD", "0.6", _number(float, 0.0, 1.0)),
     Setting("MIN_TEXT_LENGTH", "8", _number(int, 1)),
     Setting("MAX_CONTEXT_MESSAGES", "5", _number(int, 0)),
     Setting("TRANSLATION_NOTE_PERSONALITY", "", _personality, invalidates_cache=True),
-    Setting("ENABLE_REASONING", "true", _flag),
-    Setting("REASONING_EFFORT", "low", _choice("low", "medium", "high")),
+    Setting("ENABLE_REASONING", "true", _flag, scope="global"),
+    Setting("REASONING_EFFORT", "low", _choice("low", "medium", "high"), scope="global"),
     Setting("LOG_CHANNEL_ID", "", _optional_id),
     Setting("FORCE_TRANSLATE_EMOJI", "\U0001F310", _force_emoji, blank_means_default=False),
 ]}
@@ -264,6 +280,46 @@ SETTINGS: Dict[str, Setting] = {setting.key: setting for setting in [
 # The loaded values of SETTINGS, one attribute per key. Empty until load_config() runs; always read it
 # through this one object (never copy a value out of it into a module constant).
 cfg = SimpleNamespace()
+
+
+class GuildSettings:
+    """A read-only snapshot of one server's effective settings (or the global ones, for no server).
+
+    Attributes have the names of SETTINGS (`settings.TARGET_LANGUAGE`). It only holds values already resolved;
+    which source each key falls back to is decided by `GuildConfigStore.settings_for` (stores/guild_config.py).
+    Take one snapshot per operation (event, command, batch flush) and pass it down, so a /config change in the
+    middle of an operation never splits it. Build one with `TranslateBot.settings_for(guild_id)`, which also records
+    `revision`: the config revision the values were read under (cached translations are looked up and stored under
+    it), or None for a snapshot made without a bot.
+    """
+    __slots__ = ("_values", "_sources", "revision")
+
+    def __init__(self, values: Dict[str, Any], sources: Dict[str, str], revision: Optional[Any] = None):
+        """`values`: every key of SETTINGS; `sources`: per key, "server", "global" or "default" (see source())."""
+        object.__setattr__(self, "_values", dict(values))
+        object.__setattr__(self, "_sources", dict(sources))
+        object.__setattr__(self, "revision", revision)
+
+    def __getattr__(self, name: str) -> Any:
+        try:
+            return self._values[name]
+        except KeyError:
+            raise AttributeError(name) from None
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        raise AttributeError("GuildSettings is read-only")
+
+    def same_values(self, other: "GuildSettings") -> bool:
+        """True when both snapshots hold the same value for every setting (their revisions may differ)."""
+        return self._values == other._values
+
+    def source(self, key: str) -> str:
+        """Where the value comes from: "server" (this server's override), "global" (a global value that differs
+        from the built-in default) or "default"."""
+        return self._sources[key]
+
+    def __repr__(self) -> str:
+        return f"GuildSettings({self._values!r}, revision={self.revision!r})"
 
 
 def config_problems() -> List[str]:
@@ -283,11 +339,8 @@ def load_config() -> List[str]:
     every individual setting and the required secrets are valid."""
     errors = []
     for setting in SETTINGS.values():
-        raw = os.getenv(setting.key)
-        if raw is None or (setting.blank_means_default and not raw.strip()):
-            raw = setting.default
         try:
-            setattr(cfg, setting.key, setting.parse(raw))
+            setattr(cfg, setting.key, setting.parse_raw(os.getenv(setting.key)))
         except ValueError as exc:
             errors.append(f"{setting.key} {exc}")
     errors.extend(_ENV_PROBLEMS.values())

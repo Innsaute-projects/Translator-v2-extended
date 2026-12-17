@@ -149,12 +149,12 @@ async def test_a_glossary_change_in_one_server_does_not_empty_the_cache_of_every
     """bot.bump_revision() is one global counter; TranslationCache.get drops any entry of another revision."""
     message = fake_discord.message(fake_discord.channels[3001], fake_discord.member_of(111, 206), "Guten Morgen, wie geht es euch allen?")
     fake_model.reply_json({"translation": "Good morning, how are you all?", "source_language": "de"})
-    result = await flow_bot.translate_message(message, "English")  # a guild-111 message, now cached
+    result = await flow_bot.translate_message(message, "English", flow_bot.settings_for(111))  # a guild-111 message, now cached
     assert not (result.failed or result.skipped), result
-    assert flow_bot.cache.get(message, "English", flow_bot.revision) is not None
+    assert flow_bot.cache.get(message, "English", flow_bot.revision_for(111)) is not None
     mod = fake_discord.member_of(222, 205)
     await fake_discord.command("glossary add", fake_discord.interaction(mod, fake_discord.channels[4000]), term="Foo")  # guild 222
-    assert flow_bot.cache.get(message, "English", flow_bot.revision) is not None
+    assert flow_bot.cache.get(message, "English", flow_bot.revision_for(111)) is not None
 
 
 # -- context -------------------------------------------------------------------------------------------------------------
@@ -171,7 +171,7 @@ async def test_context_trimming_counts_what_the_prompt_will_contain(fake_discord
     messages, channel = _long_messages(fake_discord, 3, 2000)
     cfg.MAX_CONTEXT_TOKENS = 600  # 2400 characters of budget; the three formatted lines need about 1550
     asker = fake_discord.message(channel, fake_discord.member_of(111, 206), "and this?")  # not a reply: context = preceding messages
-    kept = await context.gather_context(asker)
+    kept = await context.gather_context(asker, cfg.MAX_CONTEXT_MESSAGES)
     assert len(context.format_context(kept)) <= 2400 and len(kept) >= 3
 
 
@@ -188,7 +188,7 @@ async def test_gather_context_falls_back_to_preceding_messages_when_the_reply_ta
     second = fake_discord.message(channel, frieda, "second", reply_to=first)
     third = fake_discord.message(channel, frieda, "third", reply_to=second)
     channel.raise_on["fetch_message"] = not_found()
-    assert await context.gather_context(third) == [first, second]
+    assert await context.gather_context(third, cfg.MAX_CONTEXT_MESSAGES) == [first, second]
 
 
 async def test_ask_channel_history_needs_the_askers_read_permission(flow_bot, fake_discord, fake_model):

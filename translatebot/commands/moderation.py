@@ -7,7 +7,6 @@ from discord import app_commands
 
 from translatebot.bot.core import TranslateBot
 from translatebot.commands.helpers import _guild_id, _on_demand_note, _require_guild_admin, _save_note
-from translatebot.config import cfg
 from translatebot.text import _is_duration_shape, _parse_duration
 
 
@@ -93,7 +92,7 @@ def register(bot: TranslateBot) -> None:
                 changed = True
         else:
             text = f"ℹ️ {target.mention} isn't excluded from the translations channel."
-        if changed and cfg.OUTPUT_MODE != "dedicated_channel":
+        if changed and bot.settings_for(guild_id).OUTPUT_MODE != "dedicated_channel":
             text += "\n-# No translations channel is in use right now, so this takes effect once one is set."
         if changed:
             text += _save_note(bot.auto_translate)
@@ -112,10 +111,12 @@ def register(bot: TranslateBot) -> None:
                 text = "❌ Invalid duration format. Use e.g. `30m`, `2h`, `7d`."
             await interaction.response.send_message(text, ephemeral=True)
             return
-        bot.mute.mute(_guild_id(interaction), user.id, seconds)
+        guild_id = _guild_id(interaction)
+        bot.mute.mute(guild_id, user.id, seconds)
         length = f"for {duration}" if duration else "indefinitely"
+        note = _on_demand_note(bot.settings_for(guild_id))
         await interaction.response.send_message(
-            f"✅ {user.mention}'s auto-translation is muted {length}.\n{_on_demand_note()}" + _save_note(bot.mute),
+            f"✅ {user.mention}'s auto-translation is muted {length}.\n{note}" + _save_note(bot.mute),
             ephemeral=True,
         )
 

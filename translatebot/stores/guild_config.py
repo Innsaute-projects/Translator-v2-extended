@@ -1,0 +1,105 @@
+"""GuildConfigStore: each server's setting overrides (data/guild_config.json) and how a server's settings resolve."""
+
+from typing import Any, Dict, Optional
+
+from translatebot.config import SETTINGS, GuildSettings, cfg, logger
+from translatebot.stores.base import JsonStore, _checked, _snowflake
+
+# The built-in default of each setting, parsed; filled on first use (the defaults never change).
+_parsed_defaults: Dict[str, Any] = {}
+
+
+def _default_value(key: str) -> Any:
+    if key not in _parsed_defaults:
+        _parsed_defaults[key] = SETTINGS[key].parse_raw(None)
+    return _parsed_defaults[key]
+
+
+class GuildConfigStore(JsonStore):
+    """Per-server overrides of the `server` and `guild` scope SETTINGS, plus the `.env` migration flag.
+
+    File: {"migrated_env": bool, "guilds": {"<guild>": {"<SETTING>": "<raw text as typed>"}}}. Values are kept as
+    typed (stripped), as .env keeps them, and parsed with the setting's own parser. A key that is unknown, of
+    `global` scope or fails to parse is logged and left out, so that server inherits the global value. A missing
+    key or guild means "inherit". The file is absent until something is written to it.
+    """
+    filename = "guild_config.json"
+
+    def load(self, raw: Any) -> None:
+        self.migrated_env: bool = self._field(raw, "migrated_env", False, bool)
+        self._raw: Dict[int, Dict[str, str]] = {}
+        self._parsed: Dict[int, Dict[str, Any]] = {}
+        for gid, entry in self._field(raw, "guilds", {}, dict).items():
+            guild_id = None
+            with self._skip_if_bad(f"guild {gid!r}"):
+                _checked(entry, dict)
+                guild_id = _snowflake(gid)
+            if guild_id is None:
+                continue
+            for key, value in entry.items():
+                with self._skip_if_bad(f"guild {gid!r} {key!r}"):
+                    self._put(guild_id, key, _checked(value, str))
+
+    def dump(self) -> Any:
+        guilds = {
+            str(guild_id): {key: values[key] for key in SETTINGS if key in values}
+            for guild_id, values in self._raw.items()
+        }
+        return {"migrated_env": self.migrated_env, "guilds": guilds}
+
+    def _put(self, guild_id: int, key: str, raw: str) -> None:
+        """Validate and keep one override in memory; ValueError (with the user-facing reason) if it can't be one."""
+        setting = SETTINGS.get(key)
+        if setting is None:
+            raise ValueError(f"`{key}` is not a setting")
+        if setting.scope == "global":
+            raise ValueError(f"`{key}` is bot-wide and can't be set per server")
+        raw = raw.strip()
+        value = setting.parse_raw(raw)
+        self._raw.setdefault(guild_id, {})[key] = raw
+        self._parsed.setdefault(guild_id, {})[key] = value
+
+    def settings_for(self, guild_id: Optional[int], revision: Optional[Any] = None) -> GuildSettings:
+        """A snapshot of the server's effective settings; the global values for None (DMs, bot-wide work).
+        `revision` is recorded on the snapshot (see GuildSettings).
+
+        Resolution, per key: a `global`-scope key is always `cfg`'s value. A `server` or `guild` key is the
+        server's override, else `cfg`'s value (which already holds the built-in default when .env sets nothing).
+        `server` keys inherit `cfg` only until the one-time .env migration exists (task 27 switches them to
+        override, else the built-in default).
+        """
+        overrides = self._parsed.get(guild_id, {}) if guild_id is not None else {}
+        values: Dict[str, Any] = {}
+        sources: Dict[str, str] = {}
+        for key, setting in SETTINGS.items():
+            if setting.scope != "global" and key in overrides:
+                values[key], sources[key] = overrides[key], "server"
+            else:
+                value = getattr(cfg, key)
+                values[key], sources[key] = value, "default" if value == _default_value(key) else "global"
+        return GuildSettings(values, sources, revision)
+
+    def set(self, guild_id: int, key: str, raw: str) -> None:
+        """Override `key` for one server and save. Raises ValueError, changing nothing, if the value is refused."""
+        self._put(guild_id, key, raw)
+        if self.save():
+            logger.info("Guild %s now overrides %s.", guild_id, key)
+
+    def clear(self, guild_id: int, key: str) -> bool:
+        """Remove one server override (back to inheriting) and save. False if there was none."""
+        values = self._raw.get(guild_id)
+        if not values or key not in values:
+            return False
+        del values[key]
+        del self._parsed[guild_id][key]
+        if not values:
+            del self._raw[guild_id]
+            del self._parsed[guild_id]
+        if self.save():
+            logger.info("Guild %s no longer overrides %s.", guild_id, key)
+        return True
+
+    def overrides(self, guild_id: int) -> Dict[str, str]:
+        """The server's overrides as typed, in SETTINGS order."""
+        values = self._raw.get(guild_id, {})
+        return {key: values[key] for key in SETTINGS if key in values}

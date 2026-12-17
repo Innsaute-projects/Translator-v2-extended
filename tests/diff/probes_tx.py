@@ -3,6 +3,8 @@
 Areas carry the suffix "[tx]". A later fix shows up in check-scope as a CHANGED area for exactly the inputs it touches.
 """
 
+from diff import sigcompat
+
 NUMBER_INPUTS = ["nan", "NaN", "inf", "-inf", "1e999", "1e300", "0", "-0.0"]
 RETRY_AFTER = [{"Retry-After": v} for v in ("inf", "nan", "1e9", "-inf", "0", "1_0", " 5 ")]
 LABELS = ["English", "english", "en_US", "en-US", "eng", "EN", "fr", "zh-tw", "", "English (heavily misspelled)"]
@@ -51,7 +53,7 @@ def _parsing(ns):
         for label in LABELS]
     out["_parse_batch[2]"] = [_try(lambda r=r: _results(ns("_parse_batch")(r, [item("a"), item("b")], "en")))
                               for r in REPLIES]
-    out["batch_budget[glossary]"] = [ns("batch_budget")("en", terms) for terms in (None, ["x" * 1000] * 20)]
+    out["batch_budget[glossary]"] = [sigcompat.batch_budget(ns, "en", terms) for terms in (None, ["x" * 1000] * 20)]
     return out
 
 
@@ -70,7 +72,7 @@ def _detection(ns):
     try:
         for target, threshold, minimum in [("en", 0.6, 8), ("en", 0.6, 1), ("fr", 0.6, 8)]:
             cfg.TARGET_LANGUAGE, cfg.LANGDETECT_CONFIDENCE_THRESHOLD, cfg.MIN_TEXT_LENGTH = target, threshold, minimum
-            rows.append([ns("detect_foreign_language")(t) for t in DETECT + [
+            rows.append([sigcompat.detect_foreign_language(ns, t) for t in DETECT + [
                 "wkwk iya bang nanti malam kita main bareng ya"]])
     finally:
         vars(cfg).clear()

@@ -121,7 +121,7 @@ async def test_flush_failure_does_not_fail_requests_already_queued(world):
     fake_model.translations(ENGLISH, source="de")
     channel = fake_discord.channels[3002]
     cached = fake_discord.message(channel, fake_discord.member_of(111, 206), GERMAN_2)
-    bot.cache.put(cached.id, cached.content, cfg.TARGET_LANGUAGE, TranslationResult("Cached", "de"), bot.revision)
+    bot.cache.put(cached.id, cached.content, cfg.TARGET_LANGUAGE, TranslationResult("Cached", "de"), bot.revision_for(111))
     asked = fake_discord.message(channel, fake_discord.member_of(111, 205), GERMAN)
     channel.raise_on["send"] = aiohttp.ServerDisconnectedError()  # the cached post fails (not an HTTPException)
     await bot._enqueue(PendingMessage(cached, "de"))  # a public request served from the cache
@@ -210,7 +210,7 @@ async def test_delete_during_the_send_still_removes_the_post(world, monkeypatch)
 def test_take_packed_keeps_the_order_of_one_server(make_bot, fake_discord):
     bot = make_bot()
     channel = fake_discord.channels[3001]
-    budget = batch_budget(cfg.TARGET_LANGUAGE, bot.glossary.terms(111))
+    budget = batch_budget(cfg.TARGET_LANGUAGE, bot.glossary.terms(111), cfg.TRANSLATION_NOTE_PERSONALITY)
 
     def queued(text):
         message = fake_discord.message(channel, fake_discord.member_of(111, 206), text)

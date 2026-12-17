@@ -73,34 +73,34 @@ def test_link_and_bare_id():
 @pytest.mark.finding("BH-TX-12")
 @pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-TX-12")
 def test_short_english_chat_is_not_called_foreign():
-    wrong = {m: detect_foreign_language(m) for m in
+    wrong = {m: detect_foreign_language(m, cfg) for m in
              ("just a moment please", "see you later guys", "nice play man", "oh my god no way")}
     assert {m: lang for m, lang in wrong.items() if lang} == {}
 
 
 def test_english_sentence_is_not_foreign():
-    assert detect_foreign_language("hello there, how is everyone doing today?") is None
+    assert detect_foreign_language("hello there, how is everyone doing today?", cfg) is None
 
 
 @pytest.mark.finding("BH-TX-14")
 @pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-TX-14")
 def test_indonesian_chat_is_detected_as_indonesian():
-    assert detect_foreign_language("wkwk iya bang nanti malam kita main bareng ya") == "id"
+    assert detect_foreign_language("wkwk iya bang nanti malam kita main bareng ya", cfg) == "id"
 
 
 def test_other_indonesian_is_detected_correctly():
-    assert detect_foreign_language("terima kasih banyak ya sudah membantu saya kemarin") == "id"
+    assert detect_foreign_language("terima kasih banyak ya sudah membantu saya kemarin", cfg) == "id"
 
 
 @pytest.mark.finding("BH-TX-16")
 @pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-TX-16")
 def test_short_chinese_sentence_is_detected():
-    assert detect_foreign_language("你吃饭了吗朋友") == "zh-cn"
+    assert detect_foreign_language("你吃饭了吗朋友", cfg) == "zh-cn"
 
 
 def test_short_chinese_is_detected_when_the_minimum_is_one():
     cfg.MIN_TEXT_LENGTH = 1
-    assert detect_foreign_language("你吃饭了吗朋友") == "zh-cn"
+    assert detect_foreign_language("你吃饭了吗朋友", cfg) == "zh-cn"
 
 
 @pytest.mark.finding("BH-TX-19")
@@ -108,7 +108,7 @@ def test_short_chinese_is_detected_when_the_minimum_is_one():
 def test_timestamps_and_command_mentions_are_ignored_by_detection():
     for text in ("</ask:123456789>", "<t:1700000000:F> <t:1700000000:R>"):
         assert _clean_for_detection(text) == "", text
-        assert detect_foreign_language(text) is None, text
+        assert detect_foreign_language(text, cfg) is None, text
 
 
 def test_links_mentions_and_code_are_ignored():
