@@ -239,7 +239,8 @@ async def test_in_flight_message_edited_to_english_is_not_sent_again(world):
 async def test_dedicated_channel_of_another_server_leaves_this_server_in_its_source_channel(world):
     bot, fake_discord, fake_model = world
     dedicated = fake_discord.text_channel(fake_discord.guilds[111], 3950, "translations")
-    cfg.OUTPUT_MODE, cfg.TRANSLATIONS_CHANNEL_ID = "dedicated_channel", 3950
+    bot.guild_config.set(222, "OUTPUT_MODE", "dedicated_channel")  # guild 222 names guild 111's channel
+    bot.guild_config.set(222, "TRANSLATIONS_CHANNEL_ID", "3950")
     fake_model.handler = echo_translator("EN: ")
     beta = fake_discord.channels[4001]
     await fake_discord.say(beta, fake_discord.member_of(222, 206), GERMAN)

@@ -43,16 +43,16 @@ def register(bot: TranslateBot) -> None:
         if message.author.id in IGNORED_USER_IDS:
             await interaction.response.send_message("❌ I don't translate messages from this user.", ephemeral=True)
             return
-        wait = bot.claim_on_demand(interaction.user.id, ON_DEMAND_COOLDOWN)
-        if wait > 0:
-            await interaction.response.send_message(
-                f"⏱️ Please wait {max(1, math.ceil(wait))}s before using this command again.", ephemeral=True)
-            return
-        await interaction.response.defer(ephemeral=True)
-
         guild_id = _guild_id(interaction)
         settings = bot.settings_for(guild_id)
         cached = bot.cache.get(message, settings.TARGET_LANGUAGE, settings.revision)
+        if cached is None:  # the on-demand cooldown is charged only when a model call follows
+            wait = bot.claim_on_demand(interaction.user.id, ON_DEMAND_COOLDOWN)
+            if wait > 0:
+                await interaction.response.send_message(
+                    f"⏱️ Please wait {max(1, math.ceil(wait))}s before using this command again.", ephemeral=True)
+                return
+        await interaction.response.defer(ephemeral=True)
         if cached:
             bot.stats.record_cache_hit(guild_id)
             await _followup(interaction, embed=translation_embed(cached, message.content, settings.TARGET_LANGUAGE, message, "🔦 "))

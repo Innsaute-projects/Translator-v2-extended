@@ -1,6 +1,6 @@
 """GuildConfigStore: each server's setting overrides (data/guild_config.json) and how a server's settings resolve."""
 
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Dict, Optional
 
 from translatebot.config import SETTINGS, GuildSettings, cfg, logger
 from translatebot.stores.base import JsonStore, _checked, _snowflake
@@ -81,14 +81,18 @@ class GuildConfigStore(JsonStore):
                 values[key], sources[key] = value, "default" if value == _default_value(key) else "global"
         return GuildSettings(values, sources, revision)
 
-    def migrate_env(self, guild_of: Callable[[int], Optional[int]]) -> None:
-        """The one-time .env migration of the `server` keys, which servers no longer inherit: .env's
-        OUTPUT_MODE=dedicated_channel with a TRANSLATIONS_CHANNEL_ID of server G (`guild_of(channel id)`, None when
-        the channel can't be resolved) becomes G's override of both; an unresolvable channel migrates nothing.
-        Then `migrated_env` is set and the file saved. The .env lines stay, ignored."""
-        channel_id = cfg.TRANSLATIONS_CHANNEL_ID
-        if cfg.OUTPUT_MODE == "dedicated_channel":
-            guild_id = guild_of(channel_id) if channel_id else None
+    @staticmethod
+    def env_translations_channel() -> Optional[int]:
+        """The .env TRANSLATIONS_CHANNEL_ID the one-time migration hands to its server: set only when .env has
+        OUTPUT_MODE=dedicated_channel (`server` keys are otherwise never read from .env)."""
+        return cfg.TRANSLATIONS_CHANNEL_ID if cfg.OUTPUT_MODE == "dedicated_channel" else None
+
+    def migrate_env(self, guild_id: Optional[int]) -> None:
+        """Finish the one-time .env migration of the `server` keys: server `guild_id`, which owns
+        env_translations_channel(), gets OUTPUT_MODE=dedicated_channel and that channel as its overrides (None: the
+        channel is gone, nothing migrates). Then `migrated_env` is set and the file saved. The .env lines stay, ignored."""
+        channel_id = self.env_translations_channel()
+        if channel_id is not None:
             if guild_id is None:
                 logger.warning("Migration: translations channel %s not found; no server gets a dedicated channel.",
                                channel_id)

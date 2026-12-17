@@ -3,5 +3,4 @@ CHANGED translatebot/bot/core.py:TranslateBot._output_channel[bt]  diff: tasks/s
 CHANGED translatebot/bot/core.py:TranslateBot._post_translations[multi]/missing  diff: tasks/scope/task-27/translatebot_bot_core.py_TranslateBot._post_translations_multi__missing.diff
 CHANGED translatebot/bot/core.py:TranslateBot._post_translations[multi]/reachable  diff: tasks/scope/task-27/translatebot_bot_core.py_TranslateBot._post_translations_multi__reachable.diff
 CHANGED translatebot/commands/glossary.py:register[pin-cm]  diff: tasks/scope/task-27/translatebot_commands_glossary.py_register_pin-cm_.diff
-CHANGED translatebot/commands/translate.py:register[multi]/menu  diff: tasks/scope/task-27/translatebot_commands_translate.py_register_multi__menu.diff
-CHANGED 5 areas
+CHANGED 4 areas

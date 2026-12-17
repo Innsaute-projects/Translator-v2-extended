@@ -63,3 +63,18 @@ async def test_a_held_edit_of_a_deleted_message_is_dropped(flow_bot, fake_discor
     await fake_discord.delete(b)
     await fake_discord.settle()
     assert b.id not in flow_bot._held_edits and len(beta.sent) == 1 and len(fake_model.requests) == 3
+
+
+async def test_a_cached_translation_charges_no_cooldown(flow_bot, fake_discord, fake_model):
+    """D4 charges only when a model call follows: a reaction or the menu served from the cache leaves it free."""
+    fake_model.handler = echo_translator("EN: ")
+    off, beta = fake_discord.channels[3002], fake_discord.channels[4001]
+    cached = [fake_discord.message(off, fake_discord.member_of(111, 206), GERMAN),
+              fake_discord.message(beta, fake_discord.member_of(222, 206), GERMAN_2)]
+    for message, guild_id in zip(cached, (111, 222)):
+        await flow_bot.translate_message(message, "en", flow_bot.settings_for(guild_id))
+    await fake_discord.react(cached[0], fake_discord.member_of(111, 201))  # reaction, cache hit
+    menu = fake_discord.interaction(fake_discord.member_of(222, 202), beta)
+    await fake_discord.context_menu("Translate", menu, cached[1])  # menu, cache hit
+    assert len(fake_model.requests) == 2 and len(off.sent) == 1 and menu.last.embed.description == "EN: " + GERMAN_2
+    assert flow_bot.on_demand_cooldowns == {}

@@ -30,6 +30,10 @@ from translatebot.bot.embeds import translation_embed, _followup
 _THREAD_TYPES = (discord.ChannelType.public_thread, discord.ChannelType.private_thread, discord.ChannelType.news_thread)
 
 
+class _MigrationPostponed(Exception):
+    """Discord could not resolve a channel the .env migration needs; it is retried on the next on_ready."""
+
+
 class TranslateBot(commands.Bot):
     """The Discord client, its stores, and the translation flow.
 
@@ -213,48 +217,88 @@ class TranslateBot(commands.Bot):
         await super().close()
 
     async def on_ready(self):
-        """Log the active configuration once connected, and run the one-time .env migration (channels are cached
-        by now; on_ready fires again on every reconnect, so it is guarded by `migrated_env`)."""
+        """Log the active configuration once connected, and run the one-time .env migration. on_ready fires again on
+        every reconnect: the migration is guarded by `migrated_env`, and one postponed by a Discord failure is
+        retried then."""
         settings = self.settings_for(None)
         logger.info("Logged in as %s (id=%s)", self.user, self.user.id if self.user else "unknown")
         logger.info("Target language: %s | batch window: %ss | force emoji: %s | API keys: %d | authorized guilds: %d",
                     settings.TARGET_LANGUAGE, settings.BATCH_WINDOW_SECONDS,
                     settings.FORCE_TRANSLATE_EMOJI or "(disabled)", len(self.keys.keys), len(self.auth.guild_ids))
         if not self.guild_config.migrated_env:
-            self._migrate_env()
+            await self._migrate_env()
         elif WATCHED_CHANNEL_IDS and not self._watched_ignored_logged:
             self._watched_ignored_logged = True
             logger.warning("WATCHED_CHANNEL_IDS is set in .env but ignored: use /autotranslate channel instead.")
 
-    def _migrate_env(self) -> None:
-        """Move what .env said per server into the servers it belongs to, once: the dedicated translations channel
-        (GuildConfigStore.migrate_env, which also marks the migration done) and WATCHED_CHANNEL_IDS."""
-        self._migrate_watched_channels()
-        self.guild_config.migrate_env(
-            lambda channel_id: getattr(getattr(self.get_channel(channel_id), "guild", None), "id", None))
+    def _migrated(self) -> bool:
+        """True once the one-time .env migration is done. Until then auto-translation and reactions do nothing, so no
+        server translates under settings that are not migrated yet."""
+        return self.guild_config.migrated_env
 
-    def _migrate_watched_channels(self) -> None:
-        """WATCHED_CHANNEL_IDS becomes auto-translate state that keeps what was translated. In each server G owning
-        listed channels, G's switch goes off, each listed channel is on iff it was enabled, and any other channel
-        override that was on (not watched, so never translated) goes off. Listed ids that resolve to no channel are
-        logged and skipped; a server with no listed channel keeps its state, which from now on applies."""
-        listed_by_guild: Dict[int, List[Any]] = {}
-        for channel_id in sorted(WATCHED_CHANNEL_IDS):
-            channel = self.get_channel(channel_id)
-            guild = getattr(channel, "guild", None)
-            if guild is None:
-                logger.warning("Migration: watched channel %s not found; skipped.", channel_id)
-                continue
-            listed_by_guild.setdefault(guild.id, []).append(channel)
+    async def _migrate_env(self) -> None:
+        """Move what .env said per server into the servers it belongs to, once: WATCHED_CHANNEL_IDS
+        (_migrate_watched_channels) and the dedicated translations channel (GuildConfigStore.migrate_env, which also
+        marks the migration done).
+
+        Every channel is resolved before anything is written: from the cache, else from Discord. A channel Discord
+        says is gone (not found, or no access) is logged and skipped for good. Any other failure postpones the whole
+        migration to the next on_ready, so nothing is lost while a server is unavailable.
+        """
+        try:
+            listed = [channel for channel in [await self._migration_channel(cid, "watched channel")
+                                              for cid in sorted(WATCHED_CHANNEL_IDS)] if channel is not None]
+            dedicated_id = self.guild_config.env_translations_channel()
+            dedicated = await self._migration_channel(dedicated_id, "translations channel") if dedicated_id else None
+            plan = await self._watched_channels_plan(listed)
+        except _MigrationPostponed as exc:
+            logger.warning("Migration of .env settings postponed to the next reconnect: %s", exc)
+            return
+        self._apply_watched_channels_plan(plan)
+        self.guild_config.migrate_env(dedicated.guild.id if dedicated is not None else None)
+
+    async def _migration_channel(self, channel_id: int, what: str) -> Optional[Any]:
+        """A channel for the migration (cache, else Discord); None when it is gone for good (logged). Raises
+        _MigrationPostponed when Discord could not answer, or its server is unavailable."""
+        channel = self.get_channel(channel_id)
+        if channel is None:
+            try:
+                channel = await self.fetch_channel(channel_id)
+            except (discord.NotFound, discord.Forbidden):
+                logger.warning("Migration: %s %s not found; skipped.", what, channel_id)
+                return None
+            except (discord.HTTPException, discord.InvalidData) as exc:
+                raise _MigrationPostponed(f"{what} {channel_id}: {type(exc).__name__}: {exc}") from exc
+        guild = getattr(channel, "guild", None)
+        if guild is None or getattr(guild, "unavailable", False):
+            raise _MigrationPostponed(f"the server of {what} {channel_id} is unavailable")
+        return channel
+
+    async def _watched_channels_plan(self, listed: List[Any]) -> Dict[int, Tuple[Dict[int, bool], List[int]]]:
+        """What WATCHED_CHANNEL_IDS becomes, per server G owning `listed` channels: (each listed channel's current
+        on/off, the other channel overrides that are on but were never watched). Read before anything is changed:
+        turning G's switch off changes what is_enabled answers."""
+        plan: Dict[int, Tuple[Dict[int, bool], List[int]]] = {}
         store = self.auto_translate
-        for guild_id, listed in listed_by_guild.items():
-            # Read every current state first: turning the server switch off changes what is_enabled answers.
-            listed_ids = {channel.id for channel in listed}
-            keep = {channel.id: store.is_enabled(guild_id, channel.id, getattr(channel, "parent_id", None))
-                    for channel in listed}
-            _, current = store.settings(guild_id)
-            unwatched_on = [cid for cid, enabled in current if enabled and cid not in listed_ids
-                            and getattr(self.get_channel(cid), "parent_id", None) not in listed_ids]
+        for channel in listed:
+            keep, _ = plan.setdefault(channel.guild.id, ({}, []))
+            keep[channel.id] = store.is_enabled(channel.guild.id, channel.id, getattr(channel, "parent_id", None))
+        for guild_id, (keep, unwatched_on) in plan.items():
+            _, overrides = store.settings(guild_id)
+            for channel_id, enabled in overrides:
+                if not enabled or channel_id in keep:
+                    continue
+                channel = await self._migration_channel(channel_id, "auto-translate channel")
+                if getattr(channel, "parent_id", None) not in keep:  # a channel, or a thread of an unwatched one
+                    unwatched_on.append(channel_id)
+        return plan
+
+    def _apply_watched_channels_plan(self, plan: Dict[int, Tuple[Dict[int, bool], List[int]]]) -> None:
+        """In each server of the plan the switch goes off, each listed channel keeps its on/off and the overrides
+        that were on but never watched go off. A server with no listed channel keeps its state, which from now on
+        applies."""
+        store = self.auto_translate
+        for guild_id, (keep, unwatched_on) in plan.items():
             store.set_guild(guild_id, False)
             for channel_id, enabled in keep.items():
                 store.set_channel(guild_id, channel_id, enabled)
@@ -284,9 +328,9 @@ class TranslateBot(commands.Bot):
 
     def _auto_translate_applies(self, message: discord.Message) -> bool:
         """A non-empty message by a human (not in IGNORED_USER_IDS), in an activated server with auto-translation on
-        in that channel, from an author who is not muted."""
+        in that channel, from an author who is not muted; nothing before the .env migration is done."""
         guild = message.guild
-        if guild is None or message.author.bot or message.author.id in IGNORED_USER_IDS:
+        if guild is None or message.author.bot or message.author.id in IGNORED_USER_IDS or not self._migrated():
             return False
         return (
             bool(message.content.strip())
@@ -406,9 +450,10 @@ class TranslateBot(commands.Bot):
             self._reaction_inflight.discard(message_id)
 
     def _is_force_translate_reaction(self, payload: discord.RawReactionActionEvent, settings: GuildSettings) -> bool:
-        """The server's FORCE_TRANSLATE_EMOJI, added by a human member of an activated server."""
+        """The server's FORCE_TRANSLATE_EMOJI, added by a human member of an activated server (once the .env
+        migration is done)."""
         emoji = settings.FORCE_TRANSLATE_EMOJI
-        if not emoji or payload.guild_id is None or _emoji_key(str(payload.emoji)) != _emoji_key(emoji):
+        if not emoji or payload.guild_id is None or not self._migrated() or _emoji_key(str(payload.emoji)) != _emoji_key(emoji):
             return False
         return not (payload.member is None or payload.member.bot or not self.auth.is_authorized(payload.guild_id))
 
@@ -427,14 +472,17 @@ class TranslateBot(commands.Bot):
     async def _translate_reacted_message(self, channel: Any, message_id: int, member: discord.Member,
                                          settings: GuildSettings) -> None:
         """Translate and post one reacted message. Remembered for this revision unless the translation failed.
-        Nothing happens for a message of a bot or of IGNORED_USER_IDS, or inside the member's on-demand cooldown."""
+        Nothing happens for a message of a bot or of IGNORED_USER_IDS, or, when it needs a model call, inside the
+        member's on-demand cooldown."""
         try:
             message = await channel.fetch_message(message_id)
         except discord.HTTPException:
             return
         if message.author.bot or message.author.id in IGNORED_USER_IDS or not message.content.strip():
             return
-        if self.claim_on_demand(member.id, ON_DEMAND_COOLDOWN) > 0:
+        # The cooldown is charged only when a model call follows; a cached translation is posted without it.
+        cached = self.cache.get(message, settings.TARGET_LANGUAGE, settings.revision) is not None
+        if not cached and self.claim_on_demand(member.id, ON_DEMAND_COOLDOWN) > 0:
             return
 
         text = message.content

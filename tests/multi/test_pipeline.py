@@ -6,6 +6,7 @@ import logging
 
 import pytest
 
+from fakes import http_error
 from fakes.model import echo_translator
 from translatebot.config import cfg
 
@@ -136,6 +137,58 @@ async def test_watched_channels_become_auto_translate_state(unmigrated, flow_bot
         await flow_bot.on_ready()
     ignored = "WATCHED_CHANNEL_IDS is set in .env but ignored: use /autotranslate channel instead."
     assert caplog.messages.count(ignored) == 1
+
+
+async def test_an_uncached_thread_under_a_watched_channel_stays_on(unmigrated, flow_bot, fake_discord, set_constant):
+    set_constant("WATCHED_CHANNEL_IDS", {3001, 4001})
+    fake_discord.thread(fake_discord.channels[3001], 3150, archived=True)  # not cached: only fetch_channel finds it
+    fake_discord.thread(fake_discord.channels[3000], 3160, archived=True)  # under an unwatched channel
+    flow_bot.auto_translate.set_channel(111, 3150, True)
+    flow_bot.auto_translate.set_channel(111, 3160, True)
+    await flow_bot.on_ready()
+    assert flow_bot.auto_translate.settings(111) == (False, [(3001, True), (3002, False), (3150, True), (3160, False)])
+    assert flow_bot.auto_translate.settings(222) == (False, [(4001, True)])
+
+
+async def test_a_discord_failure_postpones_the_migration_to_the_next_reconnect(unmigrated, flow_bot, fake_discord,
+                                                                                set_constant, monkeypatch, caplog):
+    set_constant("WATCHED_CHANNEL_IDS", {3001, 3150})
+    cfg.OUTPUT_MODE, cfg.TRANSLATIONS_CHANNEL_ID = "dedicated_channel", 4001
+    fake_discord.thread(fake_discord.channels[3001], 3150, archived=True)
+    real_fetch = flow_bot.fetch_channel
+
+    async def failing_fetch(channel_id):
+        raise http_error(503)
+    monkeypatch.setattr(flow_bot, "fetch_channel", failing_fetch)
+    with caplog.at_level(logging.WARNING, logger="translate_bot"):
+        await flow_bot.on_ready()
+    assert not flow_bot.guild_config.migrated_env and flow_bot.guild_config.overrides(222) == {}
+    assert flow_bot.auto_translate.settings(111) == (True, [(3001, True), (3002, False)])  # nothing written yet
+    assert any(m.startswith("Migration of .env settings postponed to the next reconnect: watched channel 3150")
+               for m in caplog.messages)
+    fake_discord.guilds[222].unavailable = True  # the next reconnect: Discord answers, but guild 222 is unavailable
+    monkeypatch.setattr(flow_bot, "fetch_channel", real_fetch)
+    await flow_bot.on_ready()
+    assert not flow_bot.guild_config.migrated_env
+    fake_discord.guilds[222].unavailable = False
+    await flow_bot.on_ready()
+    assert flow_bot.guild_config.migrated_env
+    assert flow_bot.auto_translate.settings(111) == (False, [(3001, True), (3002, False), (3150, True)])
+    assert flow_bot.guild_config.overrides(222) == {"OUTPUT_MODE": "dedicated_channel", "TRANSLATIONS_CHANNEL_ID": "4001"}
+
+
+async def test_nothing_is_translated_before_the_migration(unmigrated, flow_bot, fake_discord, fake_model):
+    fake_model.handler = echo_translator("EN: ")
+    alpha, beta = fake_discord.channels[3001], fake_discord.channels[4001]
+    await fake_discord.say(alpha, fake_discord.member_of(111, 206), GERMAN)
+    await fake_discord.react(fake_discord.message(beta, fake_discord.member_of(222, 206), GERMAN_2),
+                             fake_discord.member_of(222, 205))
+    await fake_discord.settle()
+    assert fake_model.requests == [] and alpha.sent == [] and beta.sent == []
+    await flow_bot.on_ready()
+    await fake_discord.say(alpha, fake_discord.member_of(111, 206), GERMAN)
+    await fake_discord.settle()
+    assert _texts(alpha) == ["EN: " + GERMAN]
 
 
 async def test_nothing_is_watched_any_more(flow_bot, fake_discord, fake_model, set_constant):
