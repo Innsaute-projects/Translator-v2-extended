@@ -1,0 +1,11 @@
+CONCERNS 2
+Reviewed c94d323..HEAD (task 31 branch head)
+Concerns:
+1. commands/glossary.py add/remove: _require_activated now gates /glossary remove too. A server that is deactivated (or not yet activated) can no longer remove terms, including over-cap legacy ones; only /glossary list still works there. Check this is wanted (decision 58 names add and remove, so per plan).
+2. glossary_add: the duplicate/too_long/full checks are done in the command via refusal(), then store.add() runs refusal() again; the guild_id lookups are consistent, but any other add caller (none found) would silently get False with no reason. Also a term over 50 chars that is a case-duplicate reports "already in glossary" first (ordering is the owner's choice).
+Design choices:
+- Cap 100 terms x 50 chars, counted after strip (plan/D2, decision 56); duplicate checked before length and count (owner).
+- Existing over-cap glossaries are kept as loaded; only new adds refused (owner); legacy long terms are truncated with an ellipsis in /glossary list (owner).
+- /glossary list pages at under 2000 chars with an 80-char footer reserve; out-of-range page numbers clamp to first/last instead of erroring (owner).
+- /glossary add and remove need activation, after the mod check, so non-mods still see the mod denial (decision 58).
+- Test edits: hunt tests for ST-12, CM-5, TX-11 changed to the cap (TX-11 now uses 100x50 glossary); tests/menu and tests/diff probe edited outside Owns with main's approval; approval tsv present (command * glossary).

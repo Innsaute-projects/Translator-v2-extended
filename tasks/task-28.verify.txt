@@ -1,0 +1,45 @@
+CONCERNS 3
+Reviewed c94d323..c3b893e
+Concerns:
+1. commands/admin.py config_set/config_reset, bot-wide path: config_problems runs on cfg only, so the bot owner can make a server's effective values inconsistent. Example: server 111 overrides BATCH_WINDOW_SECONDS=20 and the owner then sets the bot-wide MAX_BATCH_AGE_SECONDS=10. The same happens in the other direction. Plan 3.7 says the check runs "on the server's effective values", and a bot-wide change alters every inheriting server's values. The owner lists this as an assumption.
+2. LOG_CHANNEL_ID (guild scope) with a bot-wide value: servers that have no override inherit the owner's log channel, and the bot-wide set skips the channel-of-this-server check. Server-specific alerts (A2 "translations channel missing" and others) could reach a channel in another server. This depends on how task 27's routing reads it (core.py notify_log_channel still reads settings_for(None) at base).
+3. commands/admin.py _check_channel: it accepts any discord.abc.Messageable (voice, stage and forum-adjacent channels are Messageable in discord.py 2.x), but the refusal text says "text channel". Separately, a stored channel id is checked only when it is set: a channel deleted later keeps its override. This last part is outside this task.
+Design choices:
+- /config show is open to server admins, the server owner and the bot owner, and lists global keys read-only as "bot owner only". The owner chose this, following plan 3.7.
+- Source labels are "this server" / "bot-wide" / "default". Plan 3.7 says "this server / global / default". The owner chose "bot-wide".
+- The bot owner sees "(bot-wide: x)" only next to overridden guild keys. Owner's reading of "the owner also sees the global value".
+- scope defaults to server. Global keys are always bot-wide even when scope:server is passed explicitly, and no message says so. Plan, with the owner on the silent part.
+- scope:global on OUTPUT_MODE or TRANSLATIONS_CHANNEL_ID is refused with "❌ `KEY` is set per server; it has no bot-wide value." Plan with the owner's text.
+- A server reset with no override replies with the inherited value and source, not an error. The owner chose this.
+- A server reset inherits bot.settings_for(None), following task 27's fallback rule. The owner chose this.
+- A bot-wide reset removes the .env line and sets cfg to the built-in default. Per plan. A variable set in the host's environment panel (wispbyte) instead of .env would come back on restart. This is per plan, but doubtful for this host.
+- A reset that would break config_problems is refused ("❌ Can't reset `KEY`: …"), so dependent keys must be reset in order (e.g. OUTPUT_MODE before TRANSLATIONS_CHANNEL_ID). The owner chose this.
+- A failed .env write now appends the W3 save note to the reply (before, it was only logged). The owner chose this.
+- A server override is stored as typed, so a blank value for a blank_means_default key pins the built-in default as "this server" instead of inheriting the bot-wide value. This comes from the store's behaviour and is unlisted.
+- Denial texts: "Only the server owner, an administrator or the bot owner can view or change this server's settings." and "Only the bot owner can change the bot-wide KEY." The owner wrote these.
+- CACHE_MAX_CHARS default is 8,000,000 (A6, plan). /stats now shows "0/8000000 chars" (Q-28B).
+- display_setting is kept and now read only by tests and probes. The owner chose this.
+Approvals: the `command * config` row cites the Contract v2 decision line. The test edits outside Owns are covered by Q-28A/Q-28B (log.tsv 222, 240). No uncommitted changes.
+--- Round 2 (re-check) ---
+CONCERNS 1
+Reviewed c3b893e..4340274
+Earlier concerns:
+1. Resolved: bot-wide set and reset now check every server that has its own values (_broken_servers).
+2. Open by the orchestrator's decision (3.5 design); not counted.
+3. Resolved: _check_channel now takes only discord.TextChannel (text and announcement channels). Deleted channels keeping their override stays out of scope.
+New concerns:
+4. commands/admin.py _broken_servers: it walks every guild in guild_config.json, including servers the bot has left, unactivated ones (e.g. the fixture's 333) and migrated entries, and nothing removes those overrides (on_guild_remove does not touch guild_config). A server like that can block a bot-wide set or reset permanently. Its admins cannot run /config there, and the owner cannot reset its values from another server. The refusal also names other servers' ids to whoever sees it, which is only the bot owner, so that is acceptable.
+New design choices:
+- A bot-wide change that would break any server with its own values is refused outright, listing "server <id> (problem)". It is not applied with those servers skipped or warned. The owner chose this.
+- Channel settings accept text and announcement channels only. Threads, voice, stage and forum channels are refused. The owner chose this.
+--- Round 3 (re-check) ---
+NO CONCERNS
+Reviewed 4340274..c9e457c
+Earlier concerns:
+1. Resolved (round 2).
+2. Open by the orchestrator's decision (3.5 design); not counted.
+3. Resolved (round 2).
+4. Resolved: _broken_servers now skips servers that are not activated or that bot.get_guild does not return.
+Looked at beyond its own case: a skipped server that is later re-activated or rejoined. It can come back with values that break a cross-setting rule, which /config never checked. At runtime, A2 already makes a missing dedicated channel post in place, so I do not count this as a concern.
+New design choices:
+- Servers the bot has left and unactivated servers keep their stored values but never block a bot-wide change, and they are not checked when they come back. The owner chose this.

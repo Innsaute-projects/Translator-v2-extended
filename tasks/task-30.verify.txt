@@ -1,0 +1,14 @@
+CONCERNS 2
+Reviewed c94d323..HEAD (worktree agent-aa71a04a4be0220f0; working tree clean)
+Concerns:
+1. stores/usage.py AskConfigStore load: an old file's `usage_count` is silently dropped, so on the first start after deploy everyone's count for the current day resets to 0 (up to a second full day's quota that day). Small, but it is a data-migration choice nobody listed.
+2. commands/ask.py /askallow daily_limit: it is applied for any user (not only listed ones) and is not removed by /askaccess off or anything but remove:true; a limit set for an unlisted user sits dormant and silently applies if they are allowed later. Also, once a user has an entry, changing ASK_DAILY_LIMIT in config no longer affects them (an own limit can be higher or lower than the default).
+Design choices:
+- Quota is per user, default ASK_DAILY_LIMIT (20) (decisions.md D1, user).
+- daily_limit 0 means "back to default", so a single user cannot be made unlimited, and when the default is 0 (unlimited) the owner can still cap individuals (per plan).
+- Owner's own /ask use counts against the quota like everyone's (decisions.md, user).
+- Range cap of 1000 for daily_limit (ASK_DAILY_LIMIT_MAX): owner's own choice, not in the plan.
+- Refusal text reports the user's effective limit (own or default): owner's choice within the contract text.
+- daily_limit is ignored with remove:true; removal deletes the limit (owner).
+- Fixture keeps the old count 3 as the owner's count (owner).
+- Counts for all users reset together when the UTC day changes; the quota is spent before defer, so a failed model call still costs a use (pre-existing behaviour).

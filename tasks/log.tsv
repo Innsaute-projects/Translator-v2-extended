@@ -211,3 +211,56 @@
 2026-12-17 21:29:18	26	verify	NO CONCERNS
 2026-12-17 21:29:33	26	done	verify round 2 NO CONCERNS; design choices accepted (pack by equal values, glossary read at dispatch, menu miss uses flush snapshot)
 2026-12-17 21:30:23	orch	note	batch M1 merged (61bad02): check 967 PASS + 48 xfail, seams 25 PASS, scope UNCHANGED; M2 base b2d6800
+2026-12-17 21:30:56	30	launched	worktree /home/innsaute/translator/.claude/worktrees/agent-aa71a04a4be0220f0, branch worktree-agent-aa71a04a4be0220f0
+2026-12-17 21:30:59	29	launched	worktree /home/innsaute/translator/.claude/worktrees/agent-af02c58155e0579ee, branch worktree-agent-af02c58155e0579ee
+2026-12-17 21:31:01	27	launched	worktree /home/innsaute/translator/.claude/worktrees/agent-ade63abbf09a5bb31, branch worktree-agent-ade63abbf09a5bb31
+2026-12-17 21:31:02	31	launched	worktree /home/innsaute/translator/.claude/worktrees/agent-aa6bda5b7c27f77f0, branch worktree-agent-aa6bda5b7c27f77f0
+2026-12-17 21:31:05	28	launched	worktree /home/innsaute/translator/.claude/worktrees/agent-a5061eba8685b7ce8, branch worktree-agent-a5061eba8685b7ce8
+2026-12-17 21:32:39	30	note	Owns extended: shape-only edits in tests/pin/CM/test_ask.py, tests/hunt/CM/test_hunt_ask_admin.py (BH-CM-7 test), tests/hunt/ST/test_hunt_st.py (two quota tests), tests/regress/test_st_6_bad_entries.py, tests/regress/test_st_8_*.py
+2026-12-17 21:33:38	31	question	needs minimal edits outside Owns: tests/menu/test_menu.py (glossary list page option), tests/diff/probes_cm.py (50-char probe terms); asked main
+2026-12-17 21:33:42	28	question	Q-28A: Owns extension for call-site edits (hunt CM/TX config tests, regress tx_2, probes_cm/pin_cm/core/pin_tx via sigcompat) needed by /config group + config_problems(settings)
+2026-12-17 21:33:44	28	note	Q-28A yes: call-site edits in test_hunt_ask_admin.py (one test), test_tx_2 regress, test_hunt_config.py (2 tests), probes_cm/_pin_cm/_core/_pin_tx + 2 shims appended to sigcompat.py
+2026-12-17 21:33:50	30	built	per-user /ask quota + /askallow daily_limit; check PASS, scope within Owns
+2026-12-17 21:33:50	31	note	Owns extended: test_menu.py glossary-list option entry; probes_cm.py _glossary term length (<=50)
+2026-12-17 21:34:14	30	verify	CONCERNS 2
+2026-12-17 21:34:19	31	built	glossary cap D2 done; check PASS; scope inside Owns
+2026-12-17 21:34:23	30	done	verify CONCERNS 2, both not defects: usage_count drop on load is contract v2 D1 text (one-time reset, at most one extra day's quota); daily_limit on unlisted users is intended (owner's own limit), a personal limit is meant to override the default
+2026-12-17 21:34:38	31	verify	CONCERNS 2
+2026-12-17 21:34:47	31	done	verify CONCERNS 2, not defects: remove needing activation is the user's decision (glossary unused until activation anyway); double refusal() check is harmless, store.add still guards
+2026-12-17 21:34:53	29	built	task 29 committed; check PASS; scope 3 areas in translate.py (D4 cooldown)
+2026-12-17 21:35:06	orch	note	seam to check at M2 merge: task 29 gives the cooldown charge back when no model call is made; the Translate menu (task 27) must follow the same rule
+2026-12-17 21:35:17	29	verify	CONCERNS 3
+2026-12-17 21:35:32	29	note	verify concern 1 defect: refund only if the stamp is still the one this claim wrote; concerns 2, 3 not defects
+2026-12-17 21:36:05	29	built	round 1: guarded refunds; check PASS
+2026-12-17 21:36:17	29	verify	NO CONCERNS
+2026-12-17 21:36:19	29	done	verify round 2 NO CONCERNS (refunds guarded by own stamp)
+2026-12-17 21:37:00	28	question	Q-28B: A6 changes /stats cache line in 2 stats pin tests in tests/pin/CM/test_glossary_moderation.py (task 31's file, glossary tests only); asked to edit 2 literals
+2026-12-17 21:37:02	27	question	contract changes (A1, 3.3 server keys, 3.4, A2, D4) break 10 tests outside Owns; propose Owns extension for minimal edits (sent to main)
+2026-12-17 21:37:02	27	assumption	BH-ST-15's test lives in tests/hunt/ST/test_hunt_st.py; my Owns names it under hunt/BT, so I edit only that test there
+2026-12-17 21:37:03	28	note	Q-28B yes: 2 /stats literal lines in tests/pin/CM/test_glossary_moderation.py (A6 cache default)
+2026-12-17 21:37:22	27	note	Owns extended (10 test/probe edits forced by A1, 3.4, 3.3, D4): test_translate.py menu-unwatched test deleted, probes_pin_tx _channel_watch dropped, revision_for asserts, guild_config.set instead of cfg server keys, distinct users for cooldown
+2026-12-17 21:37:33	27	assumption	main approved Owns extension: the 4 groups of out-of-Owns test edits, nothing else in those files
+2026-12-17 21:38:42	28	assumption	/config show is open to admins and the bot owner and lists every setting, global ones included (read-only; marked 'bot owner only')
+2026-12-17 21:38:42	28	assumption	a bot-wide /config set checks config_problems on the global values only, not on each server's overrides
+2026-12-17 21:38:42	28	assumption	a failed .env write on a bot-wide change adds the W3 save note (was log-only)
+2026-12-17 21:39:14	28	built	commit c3b893e; check PASS; report tasks/task-28.report.md
+2026-12-17 21:40:18	28	verify	CONCERNS 3
+2026-12-17 21:40:44	28	note	verify concerns: 1 defect (bot-wide set/reset must check every overriding server's effective values), 2 not a defect (3.5 design), 3 defect (accept text/news channels only)
+2026-12-17 21:41:53	27	built	check PASS (986/44 xfailed); scope 5 CHANGED explained; report tasks/task-27.report.md
+2026-12-17 21:41:57	28	built	verifier round 1 fixed (concerns 1, 3); commit 4340274; check PASS
+2026-12-17 21:42:09	orch	note	at M2 merge: hunt test test_dedicated_channel_of_another_server_leaves_this_server_in_its_source_channel still sets cfg server keys (now vacuous); convert to guild_config.set
+2026-12-17 21:42:18	28	verify	CONCERNS 1
+2026-12-17 21:42:30	28	note	verify round 2 concern 4 defect: _broken_servers checks only activated servers the bot is in
+2026-12-17 21:43:04	28	built	verifier round 2 fixed (concern 4); commit c9e457c; check PASS
+2026-12-17 21:43:18	28	verify	NO CONCERNS
+2026-12-17 21:43:25	28	done	verify round 3 NO CONCERNS; a returning server with MAX_BATCH_AGE < BATCH_WINDOW is harmless at runtime (_enqueue flushes at the age limit)
+2026-12-17 21:43:33	27	verify	CONCERNS 4
+2026-12-17 21:44:04	27	note	verify round 1: 1 defect (migration: fetch uncached, retry on transient failure, gate paths until migrated), 2 covered/approved, 3 defect (refund like task 29), 4 owner converts the hunt test; seam to check at merge: admin.py /config bump_revision per server
+2026-12-17 21:44:47	27	launched	verifier round 1 fixes (migration fetch/retry + gate, D4 charge only on a call, hunt pin)
+2026-12-17 21:46:46	27	built	round 1 fixed: check PASS (990/44 xfailed); scope 4 CHANGED explained
+2026-12-17 21:47:22	27	verify	CONCERNS 2
+2026-12-17 21:47:48	27	note	verify round 2: 5 defect (gate bounded: retry ~30 s in one on_ready, then complete with what resolved, alert listing skipped ids), 6 defect (single migration at a time)
+2026-12-17 21:49:36	27	assumption	migration retry delays kept as TranslateBot._MIGRATION_RETRY_DELAYS (config.py not in Owns)
+2026-12-17 21:49:36	27	built	round 2 fixed: check PASS (992/44 xfailed); scope 4 CHANGED explained
+2026-12-17 21:49:57	27	verify	CONCERNS 1
+2026-12-17 21:50:13	27	done	verify round 3 CONCERNS 1 accepted: a channel unresolved after ~30 s has no known server, so its server can't be planned; the owner's alert lists the ids. Known limitation, told the user

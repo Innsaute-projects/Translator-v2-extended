@@ -1,0 +1,47 @@
+CONCERNS 4
+Reviewed c94d323..3849efc
+Concerns:
+1. core.py on_ready / _migrate_env and GuildConfigStore.migrate_env: the migration is one-shot and sets `migrated_env` even when channels don't resolve. If a guild is unavailable at the first on_ready (Discord outage, guild not cached yet), or a listed id is a thread that isn't cached, its watched channels and its dedicated TRANSLATIONS_CHANNEL_ID are skipped and lost for good. Until on_ready runs, server keys already resolve to built-in defaults with no watch filter, so early messages can post in the source channel or in servers that were never watched.
+2. core.py _migrate_watched_channels (the owner's extra "unwatched_on" step): a channel override counts as watched only through `get_channel(cid).parent_id`. A thread override under a watched parent that isn't in the cache at on_ready looks unwatched and gets turned off. Also, a server that owns no listed channel keeps its auto_translate.json state (per plan A1). If WATCHED_CHANNEL_IDS was set, servers that were effectively off start auto-translating whatever their switches say as soon as this merges (live .env has it set, decisions line 36).
+3. core.py _translate_reacted_message, D4 on reactions: the cooldown is claimed before the cache lookup and before checking whether the message is foreign. Reacting to an already-cached or same-language message still charges 5 s. A reaction made inside the cooldown is silently dropped and the emoji stays on the message without a translation. Re-reacting needs remove + add, and nobody is told why nothing happened.
+4. tests/hunt/BT `test_dedicated_channel_of_another_server_leaves_this_server_in_its_source_channel` (named in the owner's report): it still sets cfg.OUTPUT_MODE, which servers no longer inherit. So it passes without testing anything. A suite that always passes like this can hide a regression in the cross-server dedicated case if test_pipeline's coverage ever changes.
+Design choices:
+- Server keys (OUTPUT_MODE, TRANSLATIONS_CHANNEL_ID) no longer inherit .env: override, else built-in default; the .env lines stay but are ignored (plan 3.3).
+- The migration gives the dedicated channel to whichever server owns that channel id. If the channel can't be resolved, nobody gets dedicated mode, only a log warning is written, and the migration is still marked done (plan 3.8; marking it done on failure is the owner's choice).
+- WATCHED_CHANNEL_IDS migration: each owning server's switch goes off and its listed channels keep their effective on/off (plan A1). Other channel overrides that were on but unwatched are switched off (owner's assumption, beyond plan).
+- After migration, startup logs once that WATCHED_CHANNEL_IDS is ignored. The startup line no longer shows an output mode (owner).
+- Revision per server lives in memory only. A per-guild bump stales only that guild; a None bump stales all (plan 3.4). Note: admin.py /config still calls bump_revision() with no guild, so /config set stales every server (task 28's area).
+- Log routing: a server's alerts go to its own LOG_CHANNEL_ID override only if that channel is in that server. Otherwise they go to the bot owner's global log channel, which then receives other servers' channel mentions and errors (plan 3.5; the "must be in that server" rule is the owner's). API-key alerts are always global.
+- Unusable dedicated channel: that server's entries post in their source channel. The alert "⚠️ The translations channel is missing or unreachable: ..." is sent at most once per 10 min per server (plan A2).
+- Ignored users: the menu replies "❌ I don't translate messages from this user."; reactions on their messages are silently ignored (decisions line 56/58; the reply text was chosen by the owner).
+- Menu cooldown reply: "⏱️ Please wait {ceil, min 1}s before using this command again.". It is checked before defer, after the bot/empty and ignored-user checks (owner, D4).
+- Edits are on-demand work of the author: an edit charges the author's 5 s cooldown. Inside it the edit is held and the latest text wins; deleting the message drops it (decisions line 58). Doubtful: a user who just reacted or used the menu has their own edit delayed.
+- Menu "not watched" reply removed (plan A1).
+--- Round 2 (re-check) ---
+CONCERNS 2
+Reviewed 3849efc..3156c2a
+Earlier concerns:
+1. Resolved. Every channel is resolved before anything is written, a transient failure postpones the migration instead of marking it done, and auto/edit/reaction paths are gated until it is done.
+2. Resolved for uncached threads (now fetched). The other half, servers with no listed channel applying their stored state, is plan A1 and stays a design choice.
+3. Resolved on both paths. The reaction path checks the cache, then claims, then translate_message re-reads the cache with no await in between. The menu claims only when `cached is None` and reuses that same value afterwards. A cache hit is never charged; a miss is charged before the call. Left as known: the owner's queued-and-merged menu edge.
+4. Resolved. The hunt test now sets guild 222's override.
+New concerns:
+5. core.py _migrated gate with on_ready/_migrate_env: until the migration succeeds, auto-translation, edits and reactions are off in every server, not just the affected one. One listed channel whose server stays unavailable, or a repeating non-404 HTTP error, keeps the whole bot silent across reconnects. The only signal is a log warning.
+6. core.py on_ready/_migrate_env: on_ready can fire again (a reconnect) while an earlier migration is still awaiting fetch_channel. `migrated_env` is set only at the end, so two migrations can run at once. Each builds its plan from auto_translate state the other may already have rewritten, and the second applies its plan and saves again.
+New design choices:
+- Nothing auto-translates or reacts before the .env migration completes; on-demand commands (/translate, the menu) are not gated (owner, accepted by main).
+- A channel that returns NotFound or Forbidden during migration counts as gone for good and is skipped. Any other failure postpones the whole migration (owner).
+- D4 charges the cooldown only on a cache miss, on the reaction and menu paths. A reaction made inside the cooldown is still dropped silently, with the emoji left in place (owner; main accepted the cache-miss rule).
+--- Round 3 (re-check) ---
+CONCERNS 1
+Reviewed 3156c2a..e074961
+Earlier concerns:
+1-4. Still resolved. Concern 1's "lost for good" now returns in a bounded form: channels still unresolved after about 30 s are skipped, but the global log channel is alerted with their ids.
+5. Resolved. The retries are bounded (5+10+15 s in one on_ready) and the migration always completes, so the gate lifts.
+6. Resolved. `_migrating` is checked and set with no await in between, and cleared in `finally`.
+New concerns:
+7. core.py _migrate_env / _watched_channels_plan: if every listed channel of a server S is skipped after the retries, S gets no plan entry. S then keeps its stored auto_translate state, and if S's server switch is on, all of S's channels start auto-translating where only the watched ones did before. The same applies to a skipped override under a watched parent: it is left as-is. The alert names the channels but not that S is now translating more.
+New design choices:
+- Retry budget of about 30 s (5, 10, 15 s), shared by the whole migration. After that the migration completes without the unresolved channels (owner, accepted by main).
+- Alert text "⚠️ The settings migration skipped these channels: <#…>. Discord couldn't find them in time. Set them again with `/autotranslate` or `/config`." goes to the global log channel only (owner).
+- NotFound/Forbidden counts as gone at once, with no retry and no alert; other errors and unavailable servers are retried (owner).

@@ -1,0 +1,20 @@
+CONCERNS 3
+Reviewed c94d323..HEAD (worktree agent-af02c58155e0579ee, clean status)
+Concerns:
+1. translate.py _run_translate cooldown refund: refund restores the user's previous stamp. A cooldown charged by another path (menu/reaction, task 27) while the slow link fetch awaits could be overwritten on refund. Also any exception after the claim but before `refund = False` (e.g. defer failing) refunds, while a model-call exception keeps the charge; the sequence "two quick calls with a bad link" is the one to think through.
+2. translate.py range: ignored-user filter runs after _fetch_range, so a range made only of ignored users replies "nothing to translate" but keeps the 60 s cooldown and the server queue slot is spent; the cooldown refund only happens on False return. User may expect a refund.
+3. tests/pin/CM/test_translate.py: an existing pin test was edited (cooldown cleared before second call); no approved-changes row or decision named for it, only the report's explanation (D4 arguably covers it). The same cooldown now affects any other pin or probe that repeats a /translate call by one user (scope shows `model` area changed).
+Design choices:
+- Cooldown wording "Please wait {n}s", n = ceil, min 1 (plan D4).
+- Cooldown charged before link fetch, refunded when no model call is made; an API failure keeps it charged (owner's choice; range refunds on failure, so the two differ).
+- Ignored-author reply "❌ I don't translate messages from this user." on /translate message (plan D3).
+- Range silently drops ignored users; bots are not skipped despite the plan saying "like bot messages" (owner's note: range does not skip bots today; the plan's wording is not met).
+- Per-server range cap 2, check after the global queue check, charges nothing (plan A4).
+- Ignored check on /translate message happens before the empty-text check.
+
+--- Round 2 (re-check) ---
+NO CONCERNS
+Reviewed 5cab66c..24d3f57
+Concern 1: resolved (refund now only when the stamp is still the one this call wrote; same guard on the range refund). Concern 2: unchanged, still a design choice (range of only ignored users keeps its cooldown). Concern 3: unchanged, the pin edit still has no approval row; the owner's report explains it under D4.
+Looked at: both refund guards. A same-instant stamp equal to ours is the only gap and is negligible.
+New design choices: none.
