@@ -132,6 +132,7 @@ def test_bot_accessors_and_new_state(make_bot):
     assert bot.settings_for(333).TARGET_LANGUAGE == "ja" and bot.settings_for(111).TARGET_LANGUAGE == "en"
     assert bot.range_queue_by_guild == {} and bot.on_demand_cooldowns == {}
     assert bot.revision_for(111) == bot.revision_for(222) == bot.revision_for(None) == (0, 0)
+    assert bot.settings_for(111).revision == (0, 0) and GuildConfigStore().settings_for(111).revision is None
     bot.bump_revision(222)  # still one global count in M1
     bot.bump_revision()
     assert bot.revision == 2 and bot.revision_for(111) == (2, 0)
@@ -182,6 +183,65 @@ async def test_personality_override_reaches_the_prompt_of_its_server_only(pirate
         await fake_discord.react(message, fake_discord.member_of(guild, 205))
     systems = [r.system for r in fake_model.requests]
     assert len(systems) == 2 and "in a pirate tone" in systems[0] and "pirate" not in systems[1]
+
+
+# --- one snapshot per operation: a server change mid-operation never splits it ---
+
+def _stubbed_world(make_bot, fake_discord):
+    """The bot on the fake world (no dispatcher running); the model is a stub that records each system prompt."""
+    bot = fake_discord.attach(make_bot())
+    systems = []
+
+    async def complete(messages, temperature, key=None):
+        systems.append(messages[0]["content"])
+        payload = json.loads(messages[-1]["content"])
+        if "messages" in payload:
+            return json.dumps({"translations": [{"id": i["id"], "translation": "Good morning", "source_language": "de"}
+                                                for i in payload["messages"]]})
+        return json.dumps({"translation": "Good morning", "source_language": "de"})
+    bot.api.complete = complete
+    return bot, systems
+
+
+def _change_111(bot):
+    """What /config set does for a server: store the override, then mark its cache stale."""
+    bot.guild_config.set(111, "TARGET_LANGUAGE", "ja")
+    bot.guild_config.set(111, "TRANSLATION_NOTE_PERSONALITY", "pirate")
+    bot.bump_revision(111)
+
+
+async def test_a_change_between_flush_and_dispatch_does_not_split_the_batch(make_bot, fake_discord):
+    bot, systems = _stubbed_world(make_bot, fake_discord)
+    channel = fake_discord.channels[3000]
+    message = await fake_discord.say(channel, fake_discord.member_of(111, 206), GERMAN)
+    window = bot._batches[channel.id].task
+    await bot._flush(channel.id)
+    window.cancel()
+    flushed = bot._queue[0][0].settings.revision
+    _change_111(bot)
+    await bot._translate_queued(bot.keys.keys[0], bot._take_packed())
+    assert len(systems) == 1 and "messages into en." in systems[0] and "pirate" not in systems[0]
+    assert bot.cache.get(message, "en", flushed) is not None and bot.cache.get(message, "ja", bot.revision_for(111)) is None
+    assert channel.sent[-1].embed.author.name.endswith("(de → en)")
+
+
+async def test_a_change_during_a_reaction_does_not_split_it(make_bot, fake_discord):
+    bot, systems = _stubbed_world(make_bot, fake_discord)
+    channel = fake_discord.channels[3002]
+    message = fake_discord.message(channel, fake_discord.member_of(111, 206), GERMAN)
+    started = bot.settings_for(111).revision
+    fetch = channel.fetch_message
+
+    async def fetch_then_change(message_id):  # the change lands while the reaction awaits Discord
+        found = await fetch(message_id)
+        _change_111(bot)
+        return found
+    channel.fetch_message = fetch_then_change
+    await fake_discord.react(message, fake_discord.member_of(111, 205))
+    assert len(systems) == 1 and "message into en at" in systems[0] and "pirate" not in systems[0]
+    assert bot._reaction_translated[message.id] == started != bot.revision_for(111)
+    assert bot.cache.get(message, "en", started) is not None
+    assert channel.sent[-1].embed.author.name.endswith("(de → en)")
 
 
 # --- static ban ---

@@ -320,8 +320,8 @@ async def test_translate_message_caches_and_counts(world):
     fake_discord.message(channel, fake_discord.member_of(111, 205), "Hallo Frieda!")
     message = fake_discord.message(channel, fake_discord.member_of(111, 206), GERMAN)
     before = dict(bot.stats.get(111))
-    first = await bot.translate_message(message, "fr")
-    second = await bot.translate_message(message, "fr")
+    first = await bot.translate_message(message, "fr", bot.settings_for(111))
+    second = await bot.translate_message(message, "fr", bot.settings_for(111))
     assert first.translation == second.translation == "Bonjour"
     assert fake_model.requests[0].payload == {"text": GERMAN, "context": "Mod: Hallo Frieda!", "query": ""}
     after = bot.stats.get(111)
@@ -333,7 +333,7 @@ async def test_translate_message_failure_is_not_cached_but_counted(world):
     fake_model.reply(status=500, times=2)
     message = fake_discord.message(fake_discord.channels[3002], fake_discord.member_of(111, 206), GERMAN)
     calls = bot.stats.get(111)["api_calls"]
-    assert (await bot.translate_message(message, "en")).failed
+    assert (await bot.translate_message(message, "en", bot.settings_for(111))).failed
     assert bot.cache.get(message, "en", bot.revision_for(111)) is None
     assert bot.stats.get(111)["api_calls"] == calls + 1
 

@@ -102,9 +102,9 @@ class TranslateBot(commands.Bot):
         task.add_done_callback(self._background.discard)
 
     def settings_for(self, guild_id: Optional[int]) -> GuildSettings:
-        """A snapshot of a server's effective settings (the global ones for None). Take one per operation and pass
-        it down."""
-        return self.guild_config.settings_for(guild_id)
+        """A snapshot of a server's effective settings (the global ones for None) and of its config revision. Take
+        one per operation and pass it down: language, prompt, context size, cache revision and post all come from it."""
+        return self.guild_config.settings_for(guild_id, self.revision_for(guild_id))
 
     def revision_for(self, guild_id: Optional[int]) -> Tuple[int, int]:
         """(global revision, the server's revision): cached translations made under another value are stale.
@@ -289,7 +289,7 @@ class TranslateBot(commands.Bot):
             return
 
         message_id = payload.message_id
-        if self._reaction_translated.get(message_id) == self.revision_for(payload.guild_id) or message_id in self._reaction_inflight:
+        if self._reaction_translated.get(message_id) == settings.revision or message_id in self._reaction_inflight:
             return
         self._reaction_inflight.add(message_id)
         try:
@@ -326,21 +326,22 @@ class TranslateBot(commands.Bot):
         if message.author.bot or not message.content.strip():
             return
 
-        revision, text = self.revision_for(message.guild.id), message.content
-        result = await self.translate_message(message, settings.TARGET_LANGUAGE)
+        text = message.content
+        result = await self.translate_message(message, settings.TARGET_LANGUAGE, settings)
         if result.failed:
             logger.warning("Reaction translation failed for message %s", message_id)
             return
         if not result.skipped:
             pending = PendingMessage(message, forced=True, public=True, requested_by=member.display_name)
             await self._post_translations([(pending, TranslationItem(text))], [result], settings)
-        self._reaction_translated.remember(message_id, revision)
+        self._reaction_translated.remember(message_id, settings.revision)
 
-    async def translate_message(self, message: discord.Message, target_language: str) -> TranslationResult:
-        """Forced, cached translation of one message (used by reactions and /translate), with its server's settings."""
+    async def translate_message(self, message: discord.Message, target_language: str,
+                                settings: GuildSettings) -> TranslationResult:
+        """Forced, cached translation of one message (used by reactions and /translate) into `target_language`, with
+        the caller's snapshot of its server's `settings` (personality, context size, cache revision)."""
         guild_id = message.guild.id
-        settings = self.settings_for(guild_id)
-        revision = self.revision_for(guild_id)
+        revision = settings.revision
         cached = self.cache.get(message, target_language, revision)
         if cached:
             self.stats.record_cache_hit(guild_id)
@@ -399,7 +400,8 @@ class TranslateBot(commands.Bot):
         if not batch or not batch.messages:
             return
         try:
-            settings = self.settings_for(batch.messages[0].message.guild.id)  # a batch is one channel, so one server
+            # The flush's snapshot (a batch is one channel, so one server) goes with every request it queues.
+            settings = self.settings_for(batch.messages[0].message.guild.id)
             cached_entries, cached_results, new_entries = await self._sort_batch(batch.messages, settings)
             live = [entry for entry in new_entries if entry[0].message.id not in self._deleted]
             if live:
@@ -415,10 +417,10 @@ class TranslateBot(commands.Bot):
     async def _sort_batch(
         self, pendings: List[PendingMessage], settings: GuildSettings,
     ) -> Tuple[List[QueuedItem], List[TranslationResult], List[QueuedItem]]:
-        """Sort a batch of one server (whose snapshot is `settings`), oldest message first, into cached translations
-        (entries and their results) and new entries (with context) still to translate. A message already queued
-        absorbs its duplicate unless that was edited."""
-        revision = self.revision_for(pendings[0].message.guild.id) if pendings else self.revision_for(None)
+        """Sort a batch of one server, oldest message first, into cached translations (entries and their results) and
+        new entries (with context) still to translate. A message already queued absorbs its duplicate unless that
+        was edited. Each new entry carries `settings`, the flush's snapshot, to its call and post."""
+        revision = settings.revision
         cached_entries: List[QueuedItem] = []
         cached_results = []
         new_entries: List[QueuedItem] = []
@@ -434,6 +436,7 @@ class TranslateBot(commands.Bot):
                 queued.absorb(pending)
                 continue
             context = format_context(await gather_context(pending.message, settings.MAX_CONTEXT_MESSAGES))
+            pending.settings = settings
             new_entries.append((pending, TranslationItem(pending.message.content, context)))
         return cached_entries, cached_results, new_entries
 
@@ -461,17 +464,25 @@ class TranslateBot(commands.Bot):
             if not self._queue:
                 self._queue_ready.clear()
 
+    def _queued_settings(self, pending: PendingMessage) -> GuildSettings:
+        """The snapshot a queued request carries; one taken now for a request queued without one (only tests and
+        callers outside the flush build those)."""
+        return pending.settings or self.settings_for(pending.message.guild.id)
+
     def _take_packed(self) -> List[QueuedItem]:
-        """Take queued items from the first item's guild (one glossary per call) until the budget is full."""
-        guild_id = self._queue[0][0].message.guild.id
-        settings = self.settings_for(guild_id)
+        """Take queued items from the first item's guild (one glossary per call) and with the same setting values
+        (one prompt per call) until the budget is full."""
+        first = self._queue[0][0]
+        guild_id = first.message.guild.id
+        settings = self._queued_settings(first)
         budget = batch_budget(settings.TARGET_LANGUAGE, self.glossary.terms(guild_id), settings.TRANSLATION_NOTE_PERSONALITY)
         taken: List[QueuedItem] = []
         rest: List[QueuedItem] = []
         used = 0
         for entry in self._queue:
             fits = not taken or used + entry[1].size <= budget
-            if entry[0].message.guild.id == guild_id and fits:
+            same = entry[0].message.guild.id == guild_id and self._queued_settings(entry[0]).same_values(settings)
+            if same and fits:
                 taken.append(entry)
                 used += entry[1].size
             else:
@@ -484,9 +495,8 @@ class TranslateBot(commands.Bot):
         calls_before = key.calls
         pendings = [pending for pending, _ in entries]
         try:
-            guild_id = pendings[0].message.guild.id  # a pack is one server (_take_packed)
-            settings = self.settings_for(guild_id)
-            revision = self.revision_for(guild_id)
+            guild_id = pendings[0].message.guild.id  # a pack is one server with one set of values (_take_packed)
+            settings = self._queued_settings(pendings[0])
             logger.info("Sending %d message(s) to %s", len(entries), key.name)
             results = await self.api.translate_batch(
                 [item for _, item in entries], settings.TARGET_LANGUAGE, self.glossary.terms(guild_id), key=key,
@@ -495,7 +505,8 @@ class TranslateBot(commands.Bot):
             self.stats.record_api_call(guild_id)
             for (pending, item), result in zip(entries, results):
                 if not (result.failed or result.skipped):
-                    self.cache.put(pending.message.id, item.text, settings.TARGET_LANGUAGE, result, revision)
+                    self.cache.put(pending.message.id, item.text, settings.TARGET_LANGUAGE, result,
+                                   self._queued_settings(pending).revision)
             await self._post_translations(entries, results, settings)
         except Exception as exc:
             logger.exception("Translation call failed: %s", exc)
@@ -524,20 +535,11 @@ class TranslateBot(commands.Bot):
                                  settings: Optional[GuildSettings] = None) -> None:
         """Deliver each result; an entry's item holds the exact text that was translated.
 
-        `settings` is the snapshot of the entries' one server; without it (entries of several servers) each
-        entry's server is looked up here. Every dedicated channel in use is resolved before anything is delivered.
+        `settings` is the snapshot of the entries' one server; without it (entries of several servers) each entry
+        uses the snapshot it was queued with. Every dedicated channel in use is resolved before anything is delivered.
         The dedicated translations channel only serves its own server; other servers post in the source channel.
         """
-        snapshots: Dict[int, GuildSettings] = {}
-        entry_settings = []
-        for pending, _ in entries:
-            if settings is None:
-                guild_id = pending.message.guild.id
-                if guild_id not in snapshots:
-                    snapshots[guild_id] = self.settings_for(guild_id)
-                entry_settings.append(snapshots[guild_id])
-            else:
-                entry_settings.append(settings)
+        entry_settings = [settings or self._queued_settings(pending) for pending, _ in entries]
         dedicated_by_id: Dict[Any, Optional[Any]] = {}
         for entry in entry_settings:
             if entry.OUTPUT_MODE == "dedicated_channel" and entry.TRANSLATIONS_CHANNEL_ID not in dedicated_by_id:

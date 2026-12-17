@@ -18,3 +18,11 @@ Assumptions and notes:
 - `source()` says "global" when the cfg value differs from the built-in default, else "default". /config set does not touch os.environ, so cfg is what counts.
 - Edge differences, unreachable today: `_post_translations([])` no longer resolves the dedicated channel, and `_enqueue` now reads `message.guild.id`. Every caller passes guild messages and at least one entry.
 - Module map additions for main: config `GuildSettings`, `SETTING_SCOPES`; stores.guild_config `GuildConfigStore`, `_parsed_defaults`, `_default_value`. Seams `test_bot_store_attributes` may add `guild_config`.
+## Review round 1 (verifier concern 1: one snapshot per operation)
+- `GuildSettings.revision`: `bot.settings_for` records the revision the values were read under. Cache get/put and the reaction dedupe use the snapshot's revision. Added `same_values()`.
+- `translate_message(message, target_language, settings)` uses the caller's snapshot. The reaction path and `/translate message` pass the one they hold; the menu and range use their command snapshot's revision.
+- Auto pipeline: `_flush`'s snapshot goes onto each queued request (`PendingMessage.settings`, in bot/batching.py as main suggested; logged as an assumption). `_take_packed`, `_translate_queued` (call, cache put, post) and the no-key drop use it. `_take_packed` packs one server's entries with **equal values**, not the same object, so two channels of one server still share a call as today. A request queued without a snapshot (tests only) takes the current one. `_enqueue` keeps its own snapshot for the batch window and age.
+- Cache revision now comes from the flush, not the dispatch. After a bump between the two, the entry is stored under the older revision, so a later lookup misses: one extra call, never a stale hit.
+- Probe inputs: probes_bt and probes_pin_bt queue `PendingMessage` instead of `SimpleNamespace` (same values on both sides). Signature-only: pin BT test_core and hunt ST pass `bot.settings_for(111)` to translate_message.
+- New tests in test_settings.py: a server change between flush and dispatch, and during a reaction's fetch. Both fail on the old shape (checked by mutation).
+- check PASS (967 passed, 48 xfailed); seams PASS; check-scope UNCHANGED.

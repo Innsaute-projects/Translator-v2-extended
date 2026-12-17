@@ -48,7 +48,7 @@ def _take_packed_order(ns):
     bot = ns.build_bot()
     item = ns("TranslationItem")
     budget = sigcompat.batch_budget(ns, ns("cfg").TARGET_LANGUAGE, bot.glossary.terms(111))
-    bot._queue = [(SimpleNamespace(message=_message(i)), item(text)) for i, text in
+    bot._queue = [(ns("PendingMessage")(_message(i)), item(text)) for i, text in
                   enumerate(["a" * 10, "b" * budget, "c" * 10])]
     taken = bot._take_packed()
     return [e[0].message.id for e in taken], [e[0].message.id for e in bot._queue]

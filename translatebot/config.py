@@ -288,14 +288,17 @@ class GuildSettings:
     Attributes have the names of SETTINGS (`settings.TARGET_LANGUAGE`). It only holds values already resolved;
     which source each key falls back to is decided by `GuildConfigStore.settings_for` (stores/guild_config.py).
     Take one snapshot per operation (event, command, batch flush) and pass it down, so a /config change in the
-    middle of an operation never splits it. Build one with `TranslateBot.settings_for(guild_id)`.
+    middle of an operation never splits it. Build one with `TranslateBot.settings_for(guild_id)`, which also records
+    `revision`: the config revision the values were read under (cached translations are looked up and stored under
+    it), or None for a snapshot made without a bot.
     """
-    __slots__ = ("_values", "_sources")
+    __slots__ = ("_values", "_sources", "revision")
 
-    def __init__(self, values: Dict[str, Any], sources: Dict[str, str]):
+    def __init__(self, values: Dict[str, Any], sources: Dict[str, str], revision: Optional[Any] = None):
         """`values`: every key of SETTINGS; `sources`: per key, "server", "global" or "default" (see source())."""
         object.__setattr__(self, "_values", dict(values))
         object.__setattr__(self, "_sources", dict(sources))
+        object.__setattr__(self, "revision", revision)
 
     def __getattr__(self, name: str) -> Any:
         try:
@@ -306,13 +309,17 @@ class GuildSettings:
     def __setattr__(self, name: str, value: Any) -> None:
         raise AttributeError("GuildSettings is read-only")
 
+    def same_values(self, other: "GuildSettings") -> bool:
+        """True when both snapshots hold the same value for every setting (their revisions may differ)."""
+        return self._values == other._values
+
     def source(self, key: str) -> str:
         """Where the value comes from: "server" (this server's override), "global" (a global value that differs
         from the built-in default) or "default"."""
         return self._sources[key]
 
     def __repr__(self) -> str:
-        return f"GuildSettings({self._values!r})"
+        return f"GuildSettings({self._values!r}, revision={self.revision!r})"
 
 
 def config_problems() -> List[str]:

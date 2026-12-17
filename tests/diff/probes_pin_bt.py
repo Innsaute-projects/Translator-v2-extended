@@ -184,7 +184,7 @@ def _acquire(ns):
 def _take_packed(ns):
     bot = ns.build_bot()
     item = ns("TranslationItem")
-    entries = [(SimpleNamespace(message=_message(i, guild_id=g)), item(text, ctx)) for i, (g, text, ctx) in enumerate([
+    entries = [(ns("PendingMessage")(_message(i, guild_id=g)), item(text, ctx)) for i, (g, text, ctx) in enumerate([
         (111, "a" * 10, ""), (222, "b", ""), (111, "c" * 18000, "x"), (111, "d" * 50, "ctx"), (222, "e", ""),
         (111, "f", "")])]
     out = []

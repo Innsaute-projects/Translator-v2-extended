@@ -149,7 +149,7 @@ async def test_a_glossary_change_in_one_server_does_not_empty_the_cache_of_every
     """bot.bump_revision() is one global counter; TranslationCache.get drops any entry of another revision."""
     message = fake_discord.message(fake_discord.channels[3001], fake_discord.member_of(111, 206), "Guten Morgen, wie geht es euch allen?")
     fake_model.reply_json({"translation": "Good morning, how are you all?", "source_language": "de"})
-    result = await flow_bot.translate_message(message, "English")  # a guild-111 message, now cached
+    result = await flow_bot.translate_message(message, "English", flow_bot.settings_for(111))  # a guild-111 message, now cached
     assert not (result.failed or result.skipped), result
     assert flow_bot.cache.get(message, "English", flow_bot.revision_for(111)) is not None
     mod = fake_discord.member_of(222, 205)

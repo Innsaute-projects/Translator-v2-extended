@@ -59,8 +59,9 @@ class GuildConfigStore(JsonStore):
         self._raw.setdefault(guild_id, {})[key] = raw
         self._parsed.setdefault(guild_id, {})[key] = value
 
-    def settings_for(self, guild_id: Optional[int]) -> GuildSettings:
+    def settings_for(self, guild_id: Optional[int], revision: Optional[Any] = None) -> GuildSettings:
         """A snapshot of the server's effective settings; the global values for None (DMs, bot-wide work).
+        `revision` is recorded on the snapshot (see GuildSettings).
 
         Resolution, per key: a `global`-scope key is always `cfg`'s value. A `server` or `guild` key is the
         server's override, else `cfg`'s value (which already holds the built-in default when .env sets nothing).
@@ -76,7 +77,7 @@ class GuildConfigStore(JsonStore):
             else:
                 value = getattr(cfg, key)
                 values[key], sources[key] = value, "default" if value == _default_value(key) else "global"
-        return GuildSettings(values, sources)
+        return GuildSettings(values, sources, revision)
 
     def set(self, guild_id: int, key: str, raw: str) -> None:
         """Override `key` for one server and save. Raises ValueError, changing nothing, if the value is refused."""

@@ -46,7 +46,7 @@ def register(bot: TranslateBot) -> None:
 
         guild_id = _guild_id(interaction)
         settings = bot.settings_for(guild_id)
-        cached = bot.cache.get(message, settings.TARGET_LANGUAGE, bot.revision_for(guild_id))
+        cached = bot.cache.get(message, settings.TARGET_LANGUAGE, settings.revision)
         if cached:
             bot.stats.record_cache_hit(guild_id)
             await _followup(interaction, embed=translation_embed(cached, message.content, settings.TARGET_LANGUAGE, message, "🔦 "))
@@ -175,7 +175,7 @@ async def _translate_text_or_message(bot: TranslateBot, source: Optional[discord
     """A plain linked message goes through the bot's cached path; typed text, or any query, is one direct API call
     (with the server's `settings`)."""
     if source and not query:
-        return await bot.translate_message(source, target)
+        return await bot.translate_message(source, target, settings)
     context = format_context(await gather_context(source, settings.MAX_CONTEXT_MESSAGES)) if source else ""
     result = await bot.api.translate_single(
         text, target, bot.glossary.terms(guild_id), context=context, query=query,
@@ -201,7 +201,7 @@ async def _translate_range(bot: TranslateBot, interaction: discord.Interaction, 
     if not await _range_fits_budget(interaction, messages, target, glossary_terms, personality):
         return False
 
-    translated, failed = await _translate_range_messages(bot, messages, target, glossary_terms, guild_id, personality)
+    translated, failed = await _translate_range_messages(bot, messages, target, glossary_terms, guild_id, settings)
     lines = _range_lines(messages, translated)
     if not lines and failed:
         await _followup(interaction, content="❌ Translation failed, try again in a moment.")
@@ -266,9 +266,10 @@ async def _range_fits_budget(interaction: discord.Interaction, messages: List[di
 
 async def _translate_range_messages(bot: TranslateBot, messages: List[discord.Message], target: str,
                                     glossary_terms: List[str], guild_id: int,
-                                    personality: str) -> Tuple[Dict[int, TranslationResult], int]:
-    """Translations by message id (cache first, then one batch call for the rest) and the number that failed."""
-    revision = bot.revision_for(guild_id)
+                                    settings: GuildSettings) -> Tuple[Dict[int, TranslationResult], int]:
+    """Translations by message id (cache first, then one batch call for the rest) and the number that failed, with
+    the command's snapshot of the server's `settings` (personality, cache revision)."""
+    revision = settings.revision
     translated: Dict[int, TranslationResult] = {}
     uncached = []
     for msg in messages:
@@ -284,7 +285,8 @@ async def _translate_range_messages(bot: TranslateBot, messages: List[discord.Me
     failed = 0
     if uncached:
         results = await bot.api.translate_batch(
-            [TranslationItem(m.content) for m in uncached], target, glossary_terms, personality=personality,
+            [TranslationItem(m.content) for m in uncached], target, glossary_terms,
+            personality=settings.TRANSLATION_NOTE_PERSONALITY,
         )
         bot.stats.record_api_call(guild_id)
         for msg, result in zip(uncached, results):
