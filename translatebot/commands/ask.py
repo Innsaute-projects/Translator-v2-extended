@@ -15,6 +15,8 @@ from translatebot.context import format_context, gather_channel_history
 from translatebot.prompts import DEFAULT_ASK_SYSTEM_PROMPT
 from translatebot.text import _truncate
 
+ASK_DAILY_LIMIT_MAX = 1000  # the largest per-user daily limit /askallow accepts
+
 
 def register(bot: TranslateBot) -> None:
     """Add /ask, /asksystem, /askreset and the owner utilities (/askallow, /askaccess) to bot.tree."""
@@ -48,9 +50,10 @@ def register(bot: TranslateBot) -> None:
         if channel_history and interaction.guild_id is not None and not _can_read(interaction.permissions):
             await interaction.response.send_message(_NO_HISTORY_ACCESS, ephemeral=True)
             return
-        if not bot.ask_config.use_daily_quota(cfg.ASK_DAILY_LIMIT):
+        if not bot.ask_config.use_daily_quota(interaction.user.id, cfg.ASK_DAILY_LIMIT):
+            limit = bot.ask_config.daily_limit_for(interaction.user.id, cfg.ASK_DAILY_LIMIT)
             await interaction.response.send_message(
-                f"📵 `/ask` has used all {cfg.ASK_DAILY_LIMIT} of today's calls. It resets at midnight UTC.", ephemeral=True
+                f"📵 You've used all {limit} of your `/ask` calls for today. They reset at midnight UTC.", ephemeral=True
             )
             return
         await interaction.response.defer(ephemeral=not public)
@@ -119,10 +122,15 @@ def register(bot: TranslateBot) -> None:
         user="The user to allow or remove",
         remove="Remove them (and their system-prompt permission and prompt) instead of adding them (default: off)",
         system="Let them set their own /ask system prompt (true), or take that away and delete their prompt (false)",
+        daily_limit="Their own daily /ask limit (0 = the default ASK_DAILY_LIMIT)",
     )
     @app_commands.default_permissions(administrator=True)
     async def askallow_command(
-        interaction: discord.Interaction, user: discord.User, remove: bool = False, system: Optional[bool] = None
+        interaction: discord.Interaction,
+        user: discord.User,
+        remove: bool = False,
+        system: Optional[bool] = None,
+        daily_limit: Optional[app_commands.Range[int, 0, ASK_DAILY_LIMIT_MAX]] = None,
     ):
         if not await _require_owner(interaction, "manage /ask access"):
             return
@@ -157,6 +165,13 @@ def register(bot: TranslateBot) -> None:
                     text += f"\n✅ {user.mention} may now set their own `/ask` system prompt with `/asksystem`."
                 else:
                     text += f"\n{user.mention} already may set their own `/ask` system prompt."
+        if daily_limit is not None and not remove:  # a removal drops the limit together with the user
+            if config.set_daily_limit(user.id, daily_limit):
+                changed = True
+            if daily_limit:
+                text += f"\n✅ {user.mention} may now make {daily_limit} `/ask` calls a day."
+            else:
+                text += f"\n✅ {user.mention} is back to the default daily limit ({cfg.ASK_DAILY_LIMIT})."
         if not remove and user.id in config.allowed_user_ids and not config.access_enabled:
             text += "\n-# Access is currently **disabled** — turn it on with `/askaccess enabled:true`."
         if changed:

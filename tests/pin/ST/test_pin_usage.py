@@ -141,17 +141,19 @@ def test_command_sync_coerces_and_saves(data_dir):
 
 def test_ask_load_dump(data_dir):
     store = AskConfigStore()
-    assert (store.system_prompt, store.allowed_user_ids, store.access_enabled, store.usage_day, store.usage_count) == (
-        "", {201}, True, "2026-12-01", 3)
+    assert (store.system_prompt, store.allowed_user_ids, store.access_enabled, store.usage_day, store.usage_counts) == (
+        "", {201}, True, "2026-12-01", {100: 3})
     assert store.dump() == {"system_prompt": "", "allowed_user_ids": [201], "access_enabled": True,
-                            "usage_day": "2026-12-01", "usage_count": 3, "user_system_prompts": {}, "system_user_ids": []}
+                            "usage_day": "2026-12-01", "usage_counts": {"100": 3}, "daily_limits": {},
+                            "user_system_prompts": {}, "system_user_ids": []}
 
 
 def test_ask_load_defaults(data_dir):
     (data_dir / "ask_config.json").write_text("{}", encoding="utf-8")
     store = AskConfigStore()
     assert store.dump() == {"system_prompt": "", "allowed_user_ids": [], "access_enabled": False,
-                            "usage_day": "", "usage_count": 0, "user_system_prompts": {}, "system_user_ids": []}
+                            "usage_day": "", "usage_counts": {}, "daily_limits": {},
+                            "user_system_prompts": {}, "system_user_ids": []}
 
 
 def test_ask_can_use(data_dir):
@@ -171,34 +173,34 @@ def test_ask_can_use_reads_the_owner_id_of_its_module(data_dir, set_constant):
 
 def test_ask_use_daily_quota_new_day_resets(data_dir, utc_now):
     store = AskConfigStore()
-    assert store.use_daily_quota(10) is True
-    assert (store.usage_day, store.usage_count) == ("2026-12-05", 1)
-    assert saved(data_dir, "ask_config.json")["usage_count"] == 1
+    assert store.use_daily_quota(100, 10) is True
+    assert (store.usage_day, store.usage_counts) == ("2026-12-05", {100: 1})
+    assert saved(data_dir, "ask_config.json")["usage_counts"] == {"100": 1}
 
 
 def test_ask_use_daily_quota_limit(data_dir, utc_now):
     store = AskConfigStore()
-    store.usage_day, store.usage_count = "2026-12-05", 2
-    assert store.use_daily_quota(3) is True
-    assert store.use_daily_quota(3) is False
-    assert store.usage_count == 3
+    store.usage_day, store.usage_counts = "2026-12-05", {100: 2}
+    assert store.use_daily_quota(100, 3) is True
+    assert store.use_daily_quota(100, 3) is False
+    assert store.usage_counts == {100: 3}
 
 
 def test_ask_use_daily_quota_unlimited_and_rejected_does_not_save(data_dir, utc_now):
     store = AskConfigStore()
-    store.usage_day, store.usage_count = "2026-12-05", 50
-    assert store.use_daily_quota(0) is True and store.usage_count == 51
+    store.usage_day, store.usage_counts = "2026-12-05", {100: 50}
+    assert store.use_daily_quota(100, 0) is True and store.usage_counts == {100: 51}
     path = data_dir / "ask_config.json"
     path.unlink()
-    assert store.use_daily_quota(1) is False
+    assert store.use_daily_quota(100, 1) is False  # 51 used
     assert not path.exists()
 
 
 def test_ask_use_daily_quota_rejected_on_a_new_day_does_not_save_the_reset(data_dir, utc_now):
     # A negative limit is truthy and 0 >= -1, so the call is rejected after the in-memory day reset.
     store = AskConfigStore()
-    assert store.use_daily_quota(-1) is False
-    assert (store.usage_day, store.usage_count) == ("2026-12-05", 0)
+    assert store.use_daily_quota(100, -1) is False
+    assert (store.usage_day, store.usage_counts) == ("2026-12-05", {})
     assert saved(data_dir, "ask_config.json")["usage_day"] == "2026-12-01"
 
 

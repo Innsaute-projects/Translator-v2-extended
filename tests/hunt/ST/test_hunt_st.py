@@ -303,20 +303,19 @@ def test_removing_a_user_deletes_their_permission_and_prompt_from_the_file(data_
 
 def test_the_daily_quota_resets_on_a_new_utc_day(data_dir):
     store = AskConfigStore()
-    store.usage_day, store.usage_count = "2000-01-01", 99
-    assert store.use_daily_quota(1) is True and store.usage_count == 1
+    store.usage_day, store.usage_counts = "2000-01-01", {100: 99}
+    assert store.use_daily_quota(100, 1) is True and store.usage_counts == {100: 1}
 
 
 def test_a_limit_of_zero_means_unlimited(data_dir):
     store = AskConfigStore()
-    assert all(store.use_daily_quota(0) for _ in range(5))
+    assert all(store.use_daily_quota(100, 0) for _ in range(5))
 
 
-@finding("BH-ST-11", raises=AssertionError)
 def test_one_user_cannot_use_up_the_daily_quota_of_everyone_else(data_dir):
-    """use_daily_quota(limit) has no user or guild argument: a single counter for the whole bot."""
+    """The daily quota is counted per user."""
     store = AskConfigStore()
-    store.usage_day, store.usage_count = "", 0
+    store.usage_day, store.usage_counts = "", {}
     for _ in range(3):
-        store.use_daily_quota(3)  # a greedy user's three calls
-    assert store.use_daily_quota(3) is True  # another user's first call
+        store.use_daily_quota(201, 3)  # a greedy user's three calls
+    assert store.use_daily_quota(202, 3) is True  # another user's first call

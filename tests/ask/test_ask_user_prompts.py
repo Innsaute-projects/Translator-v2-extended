@@ -42,7 +42,10 @@ def test_an_old_file_without_the_new_keys_loads_unchanged(data_dir):
     store = AskConfigStore()
     assert (store.system_prompt, store.allowed_user_ids, store.access_enabled) == ("Be brief.", {201, 202}, True)
     assert (store.user_system_prompts, store.system_user_ids) == ({}, set())
-    assert store.dump() == {**old, "user_system_prompts": {}, "system_user_ids": []}
+    # the old single `usage_count` is dropped; the per-user counters and limits start empty (decisions.md D1)
+    assert store.dump() == {"system_prompt": "Be brief.", "allowed_user_ids": [201, 202], "access_enabled": True,
+                            "usage_day": "2026-12-01", "usage_counts": {}, "daily_limits": {},
+                            "user_system_prompts": {}, "system_user_ids": []}
 
 
 def test_the_new_keys_round_trip(data_dir):
@@ -209,7 +212,7 @@ async def test_system_override_is_refused_for_an_allowed_user_without_the_permis
     assert [s.kind for s in interaction.sent] == ["response"]
     assert (interaction.last.content, interaction.last.ephemeral) == (DENIED_OVERRIDE, True)
     assert fake_model.requests == []
-    assert saved(data_dir)["usage_count"] == 3  # the refused call used no quota
+    assert saved(data_dir)["usage_counts"] == {"100": 3}  # the refused call used no quota
 
     fake_model.reply("fine")  # without the override the same user is answered as before
     plain = await run(fake_discord, "ask", ANA, prompt="hi")
@@ -234,7 +237,7 @@ async def test_system_override_is_refused_for_a_permitted_user_once_access_is_of
 
 STALE_FILE = {
     "system_prompt": "Owner default.", "allowed_user_ids": [201, 203], "access_enabled": True,
-    "usage_day": "2026-12-01", "usage_count": 3,
+    "usage_day": "2026-12-01", "usage_counts": {"100": 3},
     "user_system_prompts": {"100": "Owner entry.", "201": "Ana's own.", "203": "No permission.", "206": "Not allowed."},
     "system_user_ids": [201],
 }

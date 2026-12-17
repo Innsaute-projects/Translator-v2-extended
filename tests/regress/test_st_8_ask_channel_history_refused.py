@@ -8,11 +8,11 @@ async def test_refusal_is_ephemeral_calls_no_model_and_costs_no_quota(flow_bot, 
     ana = fake_discord.member_of(111, 201)
     flow_bot.ask_config.allow(201)
     flow_bot.ask_config.set_access_enabled(True)
-    used = flow_bot.ask_config.usage_count
+    used = dict(flow_bot.ask_config.usage_counts)
     blind = discord.Permissions(view_channel=True, send_messages=True, read_message_history=False)
     interaction = await fake_discord.command("ask", fake_discord.interaction(ana, channel, permissions=blind), prompt="x", channel_history=3)
     assert interaction.last.content == "❌ You need Read Message History in this channel to use `channel_history`."
-    assert interaction.last.ephemeral and not fake_model.requests and flow_bot.ask_config.usage_count == used
+    assert interaction.last.ephemeral and not fake_model.requests and flow_bot.ask_config.usage_counts == used
 
 
 async def test_a_dm_is_not_refused(flow_bot, fake_discord, fake_model):

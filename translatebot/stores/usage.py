@@ -91,8 +91,23 @@ class CommandSyncStore(JsonStore):
         return {"fingerprint": self.fingerprint}
 
 
+def _positive_or_zero(value: int) -> int:
+    if value < 0:
+        raise ValueError("expected 0 or more")
+    return value
+
+
+def _positive(value: int) -> int:
+    if value < 1:
+        raise ValueError("expected 1 or more")
+    return value
+
+
 class AskConfigStore(JsonStore):
     """/ask settings: the owner's system prompt ('' = default), per-user prompts, who may use /ask, today's usage.
+
+    The daily quota is per user: `usage_counts` holds each user's calls today (all reset when `usage_day` changes) and
+    `daily_limits` the owner's own limit for single users (a user without an entry has the default limit).
 
     `system_prompt` is the owner's own prompt (it applies to the owner only). `system_user_ids` are the allowed users
     who may set a prompt of their own; their prompts live in `user_system_prompts`.
@@ -105,7 +120,15 @@ class AskConfigStore(JsonStore):
         self.allowed_user_ids: Set[int] = self._id_set(raw, "allowed_user_ids")
         self.access_enabled: bool = self._field(raw, "access_enabled", False, bool)
         self.usage_day: str = self._field(raw, "usage_day", "", str)
-        self.usage_count: int = self._field(raw, "usage_count", 0, int)
+        # An old file's single `usage_count` is not read: the counters now live per user and start empty.
+        self.usage_counts: Dict[int, int] = {}
+        for uid, count in self._field(raw, "usage_counts", {}, dict).items():
+            with self._skip_if_bad(f"usage_counts {uid!r}"):
+                self.usage_counts[_snowflake(uid)] = _positive_or_zero(_checked(count, int))
+        self.daily_limits: Dict[int, int] = {}
+        for uid, limit in self._field(raw, "daily_limits", {}, dict).items():
+            with self._skip_if_bad(f"daily_limits {uid!r}"):
+                self.daily_limits[_snowflake(uid)] = _positive(_checked(limit, int))
         self.user_system_prompts: Dict[int, str] = {}
         for uid, prompt in self._field(raw, "user_system_prompts", {}, dict).items():
             with self._skip_if_bad(f"user_system_prompts {uid!r}"):
@@ -119,7 +142,8 @@ class AskConfigStore(JsonStore):
             "allowed_user_ids": sorted(self.allowed_user_ids),
             "access_enabled": self.access_enabled,
             "usage_day": self.usage_day,
-            "usage_count": self.usage_count,
+            "usage_counts": {str(uid): self.usage_counts[uid] for uid in sorted(self.usage_counts)},
+            "daily_limits": {str(uid): self.daily_limits[uid] for uid in sorted(self.daily_limits)},
             "user_system_prompts": {str(uid): self.user_system_prompts[uid] for uid in sorted(self.user_system_prompts)},
             "system_user_ids": sorted(self.system_user_ids),
         }
@@ -144,14 +168,33 @@ class AskConfigStore(JsonStore):
             return self.user_system_prompts[user_id], "own"
         return "", "default"
 
-    def use_daily_quota(self, limit: int) -> bool:
-        """Count one /ask call against today's (UTC) limit. 0 = unlimited. False if the limit is reached."""
+    def daily_limit_for(self, user_id: int, default_limit: int) -> int:
+        """The user's own daily limit if the owner set one, else the default (0 = unlimited, default only)."""
+        return self.daily_limits.get(user_id) or default_limit
+
+    def use_daily_quota(self, user_id: int, default_limit: int) -> bool:
+        """Count one /ask call of this user against today's (UTC) limit. False if their limit is reached."""
         today = discord.utils.utcnow().date().isoformat()
         if self.usage_day != today:
-            self.usage_day, self.usage_count = today, 0
-        if limit and self.usage_count >= limit:
+            self.usage_day, self.usage_counts = today, {}
+        limit = self.daily_limit_for(user_id, default_limit)
+        used = self.usage_counts.get(user_id, 0)
+        if limit and used >= limit:
             return False
-        self.usage_count += 1
+        self.usage_counts[user_id] = used + 1
+        self.save()
+        return True
+
+    def set_daily_limit(self, user_id: int, limit: int) -> bool:
+        """Give the user their own daily limit (0 removes it, so the default applies). False if nothing changed."""
+        if limit <= 0:
+            if user_id not in self.daily_limits:
+                return False
+            del self.daily_limits[user_id]
+        elif self.daily_limits.get(user_id) == limit:
+            return False
+        else:
+            self.daily_limits[user_id] = limit
         self.save()
         return True
 
@@ -202,10 +245,12 @@ class AskConfigStore(JsonStore):
         return True
 
     def disallow(self, user_id: int) -> bool:
-        """Remove the user from the list, together with their permission and prompt. False if they weren't on it."""
+        """Remove the user from the list, with their permission, prompt and daily limit. False if they weren't on it."""
         was_listed = user_id in self.allowed_user_ids
-        changed = was_listed or user_id in self.system_user_ids or user_id in self.user_system_prompts
+        changed = (was_listed or user_id in self.system_user_ids or user_id in self.user_system_prompts
+                   or user_id in self.daily_limits)
         self.allowed_user_ids.discard(user_id)
+        self.daily_limits.pop(user_id, None)
         self.system_user_ids.discard(user_id)
         self.user_system_prompts.pop(user_id, None)
         if changed:
