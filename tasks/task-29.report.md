@@ -19,3 +19,6 @@ Assumptions
 - "skipped, like bot messages" (D3, range): range does not skip bot authors today, and I added no such rule; only ignored users are skipped.
 - A range of only ignored users replies "Nothing in that range needs translating into `x`." and keeps its cooldown.
 Open: no BH-CM-17 hunt test existed (finding was "suspicion"), so the proof is the regress file above. The decorative cooldown wording for `/translate range` (floor, BH-CM-12) is wave 2 and untouched.
+
+## Review round 1 (concern 1)
+Refunds are now guarded: `/translate text|message` remembers the stamp its claim wrote and gives the cooldown back only if `bot.on_demand_cooldowns[user]` is still that stamp; range's failure refund does the same on `range_cooldowns` (it restores only if the value is still its own charge). New test `test_a_refund_leaves_a_newer_stamp_from_another_path` in the CM-17 regress file. check PASS (975 passed).

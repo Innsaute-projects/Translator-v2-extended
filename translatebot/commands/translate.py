@@ -135,7 +135,7 @@ def register(bot: TranslateBot) -> None:
                 del bot.range_queue_by_guild[guild_id]
             else:
                 bot.range_queue_by_guild[guild_id] -= 1
-            if refund:
+            if refund and bot.range_cooldowns.get(user_id) == now:  # not if a later range has charged it since
                 bot.range_cooldowns[user_id] = last_used
 
     bot.tree.add_command(translate_group)
@@ -168,6 +168,7 @@ async def _run_translate(bot: TranslateBot, interaction: discord.Interaction, li
     user_id = interaction.user.id
     previous = bot.on_demand_cooldowns.get(user_id)
     wait = bot.claim_on_demand(user_id, ON_DEMAND_COOLDOWN)
+    stamp = bot.on_demand_cooldowns.get(user_id)  # what our claim wrote
     if wait:
         await interaction.response.send_message(
             f"⏱️ Please wait {max(1, math.ceil(wait))}s before using this command again.", ephemeral=True
@@ -194,7 +195,7 @@ async def _run_translate(bot: TranslateBot, interaction: discord.Interaction, li
 
         result = await _translate_text_or_message(bot, source, text, target, query, guild_id, settings)
     finally:
-        if refund:
+        if refund and bot.on_demand_cooldowns.get(user_id) == stamp:  # not if another path has stamped it since
             if previous is None:
                 bot.on_demand_cooldowns.pop(user_id, None)
             else:

@@ -3,6 +3,7 @@ message refuses messages of IGNORED_USER_IDS."""
 import types
 
 from fakes.model import echo_translator
+from translatebot.commands import translate
 
 GERMAN = "Guten Morgen, wie geht es euch allen heute?"
 
@@ -62,3 +63,16 @@ async def test_translate_message_refuses_a_message_of_an_ignored_user(flow_bot, 
     await fake_discord.command("translate message", interaction, message=str(message.id))
     assert interaction.last.content == "❌ I don't translate messages from this user."
     assert fake_model.requests == [] and 206 not in flow_bot.on_demand_cooldowns
+
+
+async def test_a_refund_leaves_a_newer_stamp_from_another_path(flow_bot, fake_discord, fake_model, monkeypatch):
+    interaction = ask(fake_discord)
+    real_fetch = translate._fetch_linked_message
+
+    async def fetch_while_another_path_stamps(*args, **kwargs):
+        flow_bot.on_demand_cooldowns[206] = 5000.0  # e.g. the Translate menu claimed it meanwhile
+        return await real_fetch(*args, **kwargs)
+    monkeypatch.setattr("translatebot.commands.translate._fetch_linked_message", fetch_while_another_path_stamps)
+    await fake_discord.command("translate message", interaction, message="https://discord.com/channels/111/3000/1")
+    assert interaction.last.content.startswith("❌")  # no model call, so the claim is refunded...
+    assert flow_bot.on_demand_cooldowns[206] == 5000.0  # ...but the newer stamp stays
