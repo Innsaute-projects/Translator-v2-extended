@@ -265,3 +265,9 @@
 2026-12-17 21:49:57	27	verify	CONCERNS 1
 2026-12-17 21:50:13	27	done	verify round 3 CONCERNS 1 accepted: a channel unresolved after ~30 s has no known server, so its server can't be planned; the owner's alert lists the ids. Known limitation, told the user
 2026-12-17 21:51:36	orch	note	batch M2 merged (2672dce): check 1048 PASS + 37 xfail, seams PASS, scope 17 areas all explained; seam fix in test_admin_apikey (per-server revision); awaiting user yes to move baseline
+2026-12-17 21:52:49	orch	note	baseline moved 451d9c6 -> ad36f30 (old: baseline-v4), scope UNCHANGED; batch M3 base 0343e97
+2026-12-17 21:53:00	32	launched	worktree /home/innsaute/translator/.claude/worktrees/agent-a113c649a204291cd, branch worktree-agent-a113c649a204291cd
+2026-12-17 21:53:03	32	launched	worktree /home/innsaute/translator/.claude/worktrees/agent-a113c649a204291cd, branch worktree-agent-a113c649a204291cd
+2026-12-17 22:06:00	32	built	tests/multi/test_isolation.py: 78 tests, 1 finding MS-1 (xfail); check PASS, scope UNCHANGED
+2026-12-17 22:06:20	32	verify	CONCERNS 2
+2026-12-17 22:06:30	32	done	verify CONCERNS 2 accepted: MS-1 test covers 2 of 4 bounded maps (the fix task, if any, extends it); the two untested notes are with the user

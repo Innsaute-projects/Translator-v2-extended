@@ -1,0 +1,9 @@
+CONCERNS 2
+Reviewed 0343e97..HEAD (tests-only diff: tests/multi/test_isolation.py, report, progress, scope; worktree clean)
+Concerns:
+1. MS-1 xfail uses raises=AssertionError with capacity scaled to 3 via replacing flow_bot._posts/_translated only; if _deleted/_reaction_translated or the real bound change, the xfail could pass for a different reason or flip to XPASS (strict) when someone fixes per-server bounds. Low risk; the shared-capacity crossing only has one test for 4 shared dicts.
+2. Report notes two behaviours with no test or finding: /config show displays the global LOG_CHANNEL_ID (owner's channel id) to every server as "bot-wide" (information leak across servers), and a server's own unreachable log channel drops the alert with no fallback. The first is arguably a crossing not filed as an MS finding.
+Design choices:
+- Owner: pinned as intentionally shared across servers (per contract v2): 5 s on-demand and 60 s range cooldown per user, /ask quota and history per user, IGNORED_USER_IDS in every server, API key pool. If the user wanted per-server cooldowns/quotas, these tests would lock the opposite in (D1 allows per-user overrides, so per-user is plausible).
+- Owner: MS-1 filed as low-severity finding, "accept or per-server bound" left undecided.
+- Owner assumption: cross-server link tests use a user in both servers; stats tests use differences.
