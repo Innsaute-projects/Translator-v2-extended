@@ -130,10 +130,9 @@ def test_one_based_ids_do_not_hand_item_0s_translation_to_item_1():
 
 # --- BH-TX-11: a big glossary squeezes the message budget to its floor ---
 
-@pytest.mark.finding("BH-TX-11")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-TX-11")
 def test_big_glossary_does_not_truncate_every_message():
-    terms = ["x" * 1000] * 20
+    from translatebot.config import GLOSSARY_MAX_TERM_CHARS, GLOSSARY_MAX_TERMS
+    terms = ["x" * GLOSSARY_MAX_TERM_CHARS] * GLOSSARY_MAX_TERMS  # the largest glossary the cap allows (D2)
     assert batch_budget("en", terms, cfg.TRANSLATION_NOTE_PERSONALITY) > 200
     [(text, _)] = fit_to_budget([item("m" * 500)], batch_budget("en", terms, cfg.TRANSLATION_NOTE_PERSONALITY))
     assert len(text) == 500

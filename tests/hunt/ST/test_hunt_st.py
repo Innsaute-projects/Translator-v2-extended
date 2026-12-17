@@ -235,11 +235,12 @@ async def test_a_huge_mute_duration_is_handled(flow_bot, fake_discord):
     assert not flow_bot.mute.is_muted(111, 206)
 
 
-@finding("BH-ST-12", raises=AssertionError)
 def test_the_glossary_cannot_grow_without_bound(data_dir):
     """Every term goes into the system prompt of every translation call of that server."""
     store = GlossaryStore()
     assert not all(store.add(111, f"{n}-" + "x" * 1000) for n in range(500))
+    assert not all(store.add(111, f"t{n}") for n in range(500))
+    assert len(store.terms(111)) <= 100
 
 
 def test_glossary_terms_are_per_guild_and_case_insensitive(data_dir):

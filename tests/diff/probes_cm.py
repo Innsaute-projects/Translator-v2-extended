@@ -56,7 +56,7 @@ def _glossary(ns):
     bot, world, saved = _world(ns)
 
     async def run():
-        out = [await _run(world, "glossary add", 111, 205, 3000, term=f"term{n:02d}-" + "x" * 74) for n in range(30)]
+        out = [await _run(world, "glossary add", 111, 205, 3000, term=f"term{n:02d}-" + "x" * 43) for n in range(30)]  # 50 characters: the cap (D2)
         out.append(await _run(world, "glossary list", 111, 206, 3000))
         out.append(await _run(world, "glossary add", 222, 205, 4000, term="y" * 3000))
         return out[-3:]
