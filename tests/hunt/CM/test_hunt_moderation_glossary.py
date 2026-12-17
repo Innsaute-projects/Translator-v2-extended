@@ -11,25 +11,20 @@ def mod_in(fake_discord, guild_id=111, channel_id=3000, user_id=205):
 
 # --- BH-CM-5: the glossary has no size limit -------------------------------------------------------------------------
 
-@pytest.mark.finding("BH-CM-5")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-CM-5")
 async def test_glossary_list_still_answers_after_many_terms(flow_bot, fake_discord):
-    for n in range(30):  # 30 terms of 80 characters: every add is accepted
-        add = await fake_discord.command("glossary add", mod_in(fake_discord), term=f"term{n:02d}-" + "x" * 74)
+    for n in range(60):  # 60 terms of 50 characters (the cap): the list no longer fits one 2,000-character message
+        add = await fake_discord.command("glossary add", mod_in(fake_discord), term=f"term{n:02d}-" + "x" * 43)
         assert add.last.content.startswith("✅ Added")
     listing = await fake_discord.command("glossary list", mod_in(fake_discord, user_id=206), reraise=False)
-    # Today the 2,500-character list is over Discord's 2,000-character message limit: HTTP 400, generic error reply.
     assert listing.error is None, repr(listing.error)
 
 
-@pytest.mark.finding("BH-CM-5")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-CM-5")
 async def test_glossary_add_of_a_long_term_is_refused_not_saved_behind_an_error(flow_bot, fake_discord):
     term = "y" * 3000
     interaction = await fake_discord.command("glossary add", mod_in(fake_discord), reraise=False, term=term)
-    # Today the term is saved, then the "✅ Added `…`" reply is over 2,000 characters: the mod sees the generic error.
     assert interaction.error is None, repr(interaction.error)
-    assert term not in flow_bot.glossary.terms(111) or interaction.last.content.startswith("✅")
+    assert term not in flow_bot.glossary.terms(111)
+    assert interaction.last.content == "❌ Keep a term to 50 characters or fewer."
 
 
 # --- BH-CM-8: mute durations are not bounded -------------------------------------------------------------------------

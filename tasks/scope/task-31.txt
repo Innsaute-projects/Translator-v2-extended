@@ -1,0 +1,5 @@
+# base baseline, 171 areas probed
+CHANGED translatebot/commands/glossary.py:register[cm]  diff: tasks/scope/task-31/translatebot_commands_glossary.py_register_cm_.diff
+CHANGED translatebot/commands:/glossary  diff: tasks/scope/task-31/translatebot_commands__glossary.diff
+CHANGED translatebot/stores/guild.py:GlossaryStore.add[hunt-st]  diff: tasks/scope/task-31/translatebot_stores_guild.py_GlossaryStore.add_hunt-st_.diff
+CHANGED 3 areas

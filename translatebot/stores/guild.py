@@ -3,7 +3,7 @@
 import time
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-from translatebot.config import logger
+from translatebot.config import GLOSSARY_MAX_TERM_CHARS, GLOSSARY_MAX_TERMS, logger
 from translatebot.stores.base import JsonStore, _checked, _snowflake
 
 
@@ -192,9 +192,22 @@ class GlossaryStore(JsonStore):
         """The stored spelling of `term` (compared ignoring case), or None."""
         return next((known for known in self.guilds.get(guild_id, []) if known.lower() == term.lower()), None)
 
-    def add(self, guild_id: int, term: str) -> bool:
-        """False if the term (ignoring case) is already there."""
+    def refusal(self, guild_id: int, term: str) -> Optional[str]:
+        """Why `add` would refuse the term: "duplicate", "too_long" or "full"; None if it can be added.
+
+        The caps only stop new terms: a glossary that is already over them is kept as loaded (decisions.md D2).
+        """
         if self._find(guild_id, term) is not None:
+            return "duplicate"
+        if len(term) > GLOSSARY_MAX_TERM_CHARS:
+            return "too_long"
+        if len(self.guilds.get(guild_id, [])) >= GLOSSARY_MAX_TERMS:
+            return "full"
+        return None
+
+    def add(self, guild_id: int, term: str) -> bool:
+        """False if the term is refused (see `refusal`): already there (ignoring case), too long, or the glossary is full."""
+        if self.refusal(guild_id, term) is not None:
             return False
         self.guilds.setdefault(guild_id, []).append(term)
         self.save()

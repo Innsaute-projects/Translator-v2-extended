@@ -44,7 +44,7 @@ async def test_groups_subcommands_and_options(flow_bot, fake_discord):
         "autotranslate list": [],
         "glossary add": [("term", True)],
         "glossary remove": [("term", True)],
-        "glossary list": [],
+        "glossary list": [("page", False)],
     }
     for name, options in expected.items():
         assert _options(fake_discord.find_command(name)) == options, name
