@@ -5,7 +5,7 @@ Goal: turn the single-file Discord translation bot (git tag `baseline`, 2,651-li
 it up for readability (deletions and behaviour changes only with the user's approval), hunt for bugs area by area to
 feed `/wave`, and design per-server (multi-guild) configuration for approval.
 
-## Contracts (version 1.1)
+## Contracts (version 1.1; version 2 drafted under Tasks, "Multi-server build", awaiting the user's yes)
 Version 1.1 (2026-12-15, decisions.md W4 lines): `auto_translate.json` gains `excluded`; `/autotranslate` gains `exclude` (task 24).
 Agents never change this section. The orchestrator may add to it (a new optional field, a new function) and bumps the version. Changing or removing an existing item needs the user's explicit yes first.
 
@@ -592,6 +592,156 @@ Shared:      none in its step
 Group:       tasks/bugs/INDEX.md, section 1H; decisions in decisions.md (W3)
 Done-check:  one regression test per command family (activation, keys, glossary, auto-translate and mutes, /ask
              settings); `check` PASS; `check-scope --label task-25` changes only areas inside Owns
+
+### Multi-server build: contract v2 (tasks 26–32). DRAFT: not in force until the user's explicit yes (decisions.md)
+Source: tasks/proposals/multi-server.md sections 3.1–3.9 are part of this contract, **as amended below**. Answers:
+decisions.md 2026-12-17 lines (D1–D7, Q1–Q12). Where this section and the proposal differ, this section wins.
+
+**Amendments to the proposal**
+- A1 (Q3 = option A). `WATCHED_CHANNEL_IDS` stops filtering anything: `_channel_is_watched` and its three callers
+  go (core.py auto and reaction paths, the `Translate` menu); config.py still parses it, as migration input only.
+  Migration (one time, in `on_ready`, under the same `migrated_env` guard as 3.8): for each server G owning listed
+  channels, the effective state is kept: G's server switch goes off and each listed channel C of G is set on iff
+  `is_enabled(G, C)` was true. Listed ids that resolve to no channel are logged and skipped. A server with no listed
+  channel keeps its `auto_translate.json` state, which from now on applies (L1 closed). If the variable is still
+  set after migration, startup logs once that it is ignored. The menu reply "This channel isn't one I'm configured
+  to watch (see `WATCHED_CHANNEL_IDS`)." is removed.
+- A2 (Q5, after task 24). `_output_channel` keeps task 24's rules (excluded channels, private threads and channels
+  of unknown kind post in place) and resolves the dedicated channel **per entry's server** from that server's
+  snapshot. In `dedicated_channel` mode, a channel that is missing, unreachable or not in the entry's server makes
+  the entry post in its source channel, and that server's log channel gets, at most once per 10 minutes (as today):
+  "⚠️ The translations channel is missing or unreachable: translations post in their own channels until it's
+  fixed." Closes BH-BT-4 and CL-BT-1 (the pin `test_dedicated_channel_missing_posts_nothing_and_alerts` changes).
+- A3 (Q4). As 3.7; the `global` keys are `API_CALL_INTERVAL_SECONDS`, `ASK_DAILY_LIMIT`, `MAX_CONTEXT_TOKENS`,
+  `ENABLE_REASONING`, `REASONING_EFFORT` (server admins lose the last two and the interval).
+- A4 (Q9). `RANGE_QUEUE_PER_GUILD = 2` (fixed, config.py), counted in `bot.range_queue_by_guild`. Reply when a
+  server holds 2: "⏱️ This server already has 2 range translations queued. Try again in a minute."
+- A5 (Q10). Member download kept: no change to intents, `on_guild_join` or `/autotranslate list`.
+- A6 (Q11). `CACHE_MAX_CHARS` default becomes 8,000,000 (still overridable in `.env`).
+- A7 (Q6). No round-robin, no per-server cap: `_take_packed` unchanged.
+
+**Folded-in decisions (D1–D4)**
+- D1 `/ask` quota per user. `ask_config.json`: `usage_count` is replaced by `usage_counts: {"<user>": int}` (all
+  reset when `usage_day` changes) and gains `daily_limits: {"<user>": int}`. An old file loads with both empty
+  (its `usage_count` is dropped). A user's limit is their `daily_limits` entry, else `ASK_DAILY_LIMIT`; 0 still
+  means no limit only for `ASK_DAILY_LIMIT`. The owner counts like everyone. `/askallow` gains an optional
+  integer option `daily_limit` (0–1000; 0 = back to the default), description "Their own daily /ask limit (0 = the
+  default ASK_DAILY_LIMIT)". Replies: "✅ {user} may now make {n} `/ask` calls a day." / "✅ {user} is back to the
+  default daily limit ({ASK_DAILY_LIMIT})." Removing a user (`remove:true`) also drops their limit. Quota reply:
+  "📵 You've used all {limit} of your `/ask` calls for today. They reset at midnight UTC."
+- D2 Glossary cap (BH-ST-12, BH-CM-5, BH-TX-11). `GLOSSARY_MAX_TERMS = 100` and `GLOSSARY_MAX_TERM_CHARS = 50`
+  (fixed, config.py). `/glossary add` refuses: "❌ Keep a term to 50 characters or fewer." and "❌ The glossary is
+  full (100 terms). Remove one first." A glossary already over the cap is loaded as is (nothing dropped) and only
+  refuses new terms. `/glossary add` and `/glossary remove` also require an activated server
+  (`_require_activated`, as `/config`). `/glossary list` gains an optional integer option `page` (default 1):
+  each page fits one message (under 2,000 characters), the reply ends "-# Page {p} of {n}. Use `page:` to see
+  more." when n > 1, and a page past the end shows the last page.
+- D3 `IGNORED_USER_IDS` (BH-BT-13): a message by an ignored user is never translated on any path: auto, edit,
+  reaction (no call, no post), the `Translate` menu and `/translate message` (reply "❌ I don't translate messages
+  from this user."), and `/translate range` (skipped, like bot messages).
+- D4 One on-demand cooldown (BH-BT-9, BH-CM-17): `ON_DEMAND_COOLDOWN = 5.0` seconds (fixed, config.py), per user,
+  one shared `bot.on_demand_cooldowns` (monotonic) used by reactions, the `Translate` menu, `/translate text`,
+  `/translate message` and edits. `/translate range` keeps its own 60 s. Commands inside it reply the range text
+  "⏱️ Please wait {n}s before using this command again." (n at least 1). A reaction inside it is ignored (no call,
+  no post). An edit inside it is held and translated when the cooldown ends; later edits of the same message
+  replace the held one, so only the latest text is translated.
+
+**Contract changes (each needs its approval row; decisions.md line = the yes to this section)**
+| Kind | Item | Change | Task |
+|---|---|---|---|
+| command | `*\|config` | `show`/`set`/`reset` group (3.7) | 28 |
+| command | `*\|askallow` | `daily_limit` option | 30 |
+| command | `*\|glossary` | `list` gains `page` | 31 |
+| store | `*\|guild_config.json` | new (fixture by the orchestrator before task 26) | 26 |
+| store | `*\|ask_config.json` | `usage_counts`, `daily_limits` replace `usage_count` (fixture by task 30) | 30 |
+| prompt | — | none; `tests/snapshots/collect.py` passes `personality=` (task 26) | 26 |
+| — | `Setting` | `scope` replaces `owner_only` (task 26 adds it, task 28 removes `owner_only`) | 26, 28 |
+| — | Data shapes, module map, seams | updated by the orchestrator at each merge | — |
+Pinned reply texts that change: `/config` (all), the menu's "not watched" reply (removed), the dedicated-channel
+alert and fallback (A2), `/ask` quota, `/glossary list`. Command re-sync: once, on the next start.
+
+**Batches.** M1 (task 26) alone, behaviour-preserving (`check-scope` UNCHANGED). Before M2 starts, the orchestrator
+adds `RANGE_QUEUE_PER_GUILD`, `GLOSSARY_MAX_TERMS`, `GLOSSARY_MAX_TERM_CHARS`, `ON_DEMAND_COOLDOWN` to config.py and
+the module map. M2 = tasks 27–31 in parallel. M3 = task 32. Each batch merges before the next; the baseline moves
+after M2 and after M3 with the user's yes.
+
+### Task 26: M1 settings plumbing   [owner]
+Model:       opus
+Owns:        translatebot/config.py, translatebot/stores/guild_config.py (new), translatebot/{text,prompts,context}.py,
+             translatebot/api/{parsing,client}.py, translatebot/bot/core.py,
+             translatebot/commands/{helpers,translate,moderation,glossary,ask}.py, signature-only call-site edits in
+             tests/pin/**, tests/snapshots/collect.py (lines 32–38 only), tests/multi/test_settings.py,
+             tests/diff/probes_multi.py
+Produces:    proposal 3.1 (`Setting.scope`, `owner_only` kept as a derived property), 3.2 (`GuildConfigStore`,
+             `bot.guild_config`), 3.3 (`GuildSettings`, `bot.settings_for`, every listed signature change, one
+             snapshot per operation), 3.4's interface (`revision_for`, `bump_revision(guild_id=None)`, still one
+             global count; glossary.py passes its guild id); empty `bot.range_queue_by_guild: Dict[int, int]` and
+             `bot.on_demand_cooldowns: Dict[int, float]`; the static ban on `cfg.<server|guild key>` outside
+             config.py and stores/guild_config.py (admin.py exempt until task 28)
+Does NOT:    change any reply, behaviour, `/config`, migration, cooldown or store shape
+Shared:      none in its batch
+Done-check:  `check` PASS; `check-seams` PASS; `check-scope --label task-26` UNCHANGED; the report lists every
+             former `cfg.<key>` read and where it now comes from
+
+### Task 27: M2a per-server pipeline   [owner]
+Model:       opus
+Owns:        translatebot/bot/core.py, translatebot/text.py, translatebot/commands/translate.py (**only the
+             `Translate` context-menu block**), tests/pin/BT/test_core.py, tests/pin/TX/test_pin_text.py,
+             tests/multi/test_pipeline.py, tests/regress/test_bt_*.py (new ones), tasks/approved-changes/task-27.tsv;
+             in tests/hunt/BT/** only the tests of BH-BT-3, -4, -8, -13, -9 and BH-ST-15
+Produces:    3.4 per-server revision (BH-BT-8, BH-ST-15), 3.5 log routing (BH-BT-3), A2 (BH-BT-4), 3.8 and A1
+             migrations (BH-CM-16 moot), D3 on the auto, edit, reaction and menu paths, D4 on reactions, edits and
+             the menu
+Does NOT:    `/translate` slash commands (task 29), `/config` (task 28), member cache (A5), `_take_packed` (A7)
+Shared:      commands/translate.py with task 29: this task edits only the context-menu block, 29 the rest.
+             `bot.on_demand_cooldowns` with task 29: both read and set it through the one helper task 26 adds.
+Done-check:  one two-guild test (111, 222) per behaviour; every listed finding's test passes; `check` PASS;
+             `check-scope --label task-27` changes only areas inside Owns
+
+### Task 28: M2b /config per server   [owner]
+Model:       opus
+Owns:        translatebot/commands/admin.py, translatebot/config.py, tests/pin/CM/test_admin_apikey.py,
+             tests/pin/TX/test_pin_config.py, tests/pin/TX/test_config_command_flag.py, tests/multi/test_config.py,
+             tasks/approved-changes/task-28.tsv; in tests/hunt/CM/** only BH-CM-1's test
+Produces:    3.1 scope assignments, `config_problems(settings)`, `owner_only` removed; 3.7 `/config show|set|reset`
+             (BH-CM-1); A6
+Does NOT:    other commands; the constants the orchestrator adds before M2 (leave them)
+Shared:      none
+Done-check:  as task 27, label task-28
+
+### Task 29: M2c /translate commands   [owner]
+Owns:        translatebot/commands/translate.py except the context-menu block, tests/pin/CM/test_translate.py,
+             tests/multi/test_range.py, tests/regress/test_cm_*.py (new ones); in tests/hunt/CM/** only BH-CM-17's test
+Produces:    A4 (per-server range cap); D3 on `/translate message` and `range`; D4 on `/translate text` and `message`
+Does NOT:    the context-menu block (task 27)
+Shared:      see task 27
+Done-check:  as task 27, label task-29
+
+### Task 30: M2d /ask quota per user   [owner]
+Owns:        translatebot/stores/usage.py (only `AskConfigStore`), translatebot/commands/ask.py,
+             fixtures/data/ask_config.json, tests/pin/ST/** (ask_config tests only), tests/ask/**,
+             tests/regress/test_st_11_*.py, tasks/approved-changes/task-30.tsv; in tests/hunt/ST/test_hunt_st.py only
+             BH-ST-11's test
+Produces:    D1 (BH-ST-11)
+Does NOT:    other stores in usage.py
+Shared:      none
+Done-check:  as task 27, label task-30
+
+### Task 31: M2e glossary cap   [owner]
+Owns:        translatebot/stores/guild.py (only `GlossaryStore`), translatebot/commands/glossary.py,
+             tests/pin/CM/test_glossary_moderation.py (glossary tests only), tests/pin/ST/test_pin_guild.py (glossary
+             tests only), tests/regress/test_cm_5_*.py, tasks/approved-changes/task-31.tsv; in tests/hunt/** only the
+             tests of BH-ST-12, BH-CM-5, BH-TX-11
+Produces:    D2
+Does NOT:    other stores in guild.py; prompts or budgets (the cap is the fix for TX-11)
+Shared:      none
+Done-check:  as task 27, label task-31
+
+### Task 32: M3 isolation suite   [owner]
+Owns:        tests/multi/test_isolation.py
+Produces:    proposal section 4's M3: guilds 111 and 222 with different settings through FakeDiscord on every path;
+             any crossing is filed as a finding (xfail strict, `finding("MS-<n>")`), not fixed
+Done-check:  `check` PASS (findings as xfail); the report lists each path covered
 
 ---
 
