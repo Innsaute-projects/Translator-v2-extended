@@ -21,6 +21,7 @@ from translatebot.config import (
     ON_DEMAND_COOLDOWN,
     RANGE_MAX_MESSAGES,
     RANGE_QUEUE_MAX,
+    RANGE_QUEUE_PER_GUILD,
     RANGE_TRANSLATE_COOLDOWN,
     GuildSettings,
     cfg,
@@ -114,17 +115,30 @@ def register(bot: TranslateBot) -> None:
             )
             return
 
-        # Charge the cooldown and take a queue slot before the slow work, so parallel calls can't slip past either
-        # check; the cooldown is refunded when nothing was translated (bad input or API failure).
+        guild_id = _guild_id(interaction)
+        if bot.range_queue_by_guild.get(guild_id, 0) >= RANGE_QUEUE_PER_GUILD:
+            await interaction.response.send_message(
+                f"⏱️ This server already has {RANGE_QUEUE_PER_GUILD} range translations queued. Try again in a minute.",
+                ephemeral=True,
+            )
+            return
+
+        # Charge the cooldown and take a queue slot (global and the server's) before the slow work, so parallel calls
+        # can't slip past either check; the cooldown is refunded when nothing was translated (bad input or API failure).
         bot.range_cooldowns[user_id] = now
         bot.range_queue_size += 1
+        bot.range_queue_by_guild[guild_id] = bot.range_queue_by_guild.get(guild_id, 0) + 1
         refund = True
         try:
             await interaction.response.defer(ephemeral=True)
             refund = not await _translate_range(bot, interaction, from_message, to_message, target)
         finally:
             bot.range_queue_size -= 1
-            if refund:
+            if bot.range_queue_by_guild[guild_id] <= 1:
+                del bot.range_queue_by_guild[guild_id]
+            else:
+                bot.range_queue_by_guild[guild_id] -= 1
+            if refund and bot.range_cooldowns.get(user_id) == now:  # not if a later range has charged it since
                 bot.range_cooldowns[user_id] = last_used
 
     bot.tree.add_command(translate_group)
@@ -153,20 +167,42 @@ async def _run_translate(bot: TranslateBot, interaction: discord.Interaction, li
             f"❌ That's too long — please keep `text` under {MAX_INPUT_CHARS} characters.", ephemeral=True
         )
         return
-    await interaction.response.defer(ephemeral=True)
-    guild_id = _guild_id(interaction)
+    # The one on-demand cooldown (D4), charged before the slow work; given back when no model call is made.
+    user_id = interaction.user.id
+    previous = bot.on_demand_cooldowns.get(user_id)
+    wait = bot.claim_on_demand(user_id, ON_DEMAND_COOLDOWN)
+    stamp = bot.on_demand_cooldowns.get(user_id)  # what our claim wrote
+    if wait:
+        await interaction.response.send_message(
+            f"⏱️ Please wait {max(1, math.ceil(wait))}s before using this command again.", ephemeral=True
+        )
+        return
+    refund = True
+    try:
+        await interaction.response.defer(ephemeral=True)
+        guild_id = _guild_id(interaction)
 
-    source: Optional[discord.Message] = None
-    if link:
-        source = await _fetch_linked_message(interaction, link)
-        if source is None:
-            return
-        if not source.content.strip():
-            await _followup(interaction, content="❌ That message has no text to translate.")
-            return
-        text = source.content
+        source: Optional[discord.Message] = None
+        if link:
+            source = await _fetch_linked_message(interaction, link)
+            if source is None:
+                return
+            if source.author.id in IGNORED_USER_IDS:
+                await _followup(interaction, content="❌ I don't translate messages from this user.")
+                return
+            if not source.content.strip():
+                await _followup(interaction, content="❌ That message has no text to translate.")
+                return
+            text = source.content
+        refund = False
 
-    result = await _translate_text_or_message(bot, source, text, target, query, guild_id, settings)
+        result = await _translate_text_or_message(bot, source, text, target, query, guild_id, settings)
+    finally:
+        if refund and bot.on_demand_cooldowns.get(user_id) == stamp:  # not if another path has stamped it since
+            if previous is None:
+                bot.on_demand_cooldowns.pop(user_id, None)
+            else:
+                bot.on_demand_cooldowns[user_id] = previous
     if result.failed:
         await _followup(interaction, content="❌ Translation failed, try again in a moment.")
     elif result.skipped and not query:
@@ -198,6 +234,7 @@ async def _translate_range(bot: TranslateBot, interaction: discord.Interaction, 
     messages = await _fetch_range(interaction, from_message, to_message)
     if messages is None:
         return False
+    messages = [m for m in messages if m.author.id not in IGNORED_USER_IDS]  # never translated (D3)
 
     guild_id = _guild_id(interaction)
     settings = bot.settings_for(guild_id)

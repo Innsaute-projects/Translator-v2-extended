@@ -1,0 +1,5 @@
+# base baseline, 171 areas probed
+CHANGED translatebot/commands/translate.py:register[multi]/model  diff: tasks/scope/task-29/translatebot_commands_translate.py_register_multi__model.diff
+CHANGED translatebot/commands/translate.py:register[multi]/translate message message  diff: tasks/scope/task-29/translatebot_commands_translate.py_register_multi__translate_message_message.diff
+CHANGED translatebot/commands/translate.py:register[multi]/translate text text  diff: tasks/scope/task-29/translatebot_commands_translate.py_register_multi__translate_text_text.diff
+CHANGED 3 areas

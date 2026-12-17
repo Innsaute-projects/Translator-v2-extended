@@ -227,6 +227,7 @@ async def test_translate_link_only_goes_through_translate_message(flow_bot, fake
     assert counters(flow_bot) == (before[0] + 1, before[1] + 1, before[2])
     assert flow_bot.cache.get(message, "en", flow_bot.revision_for(111)).translation == "Good morning, how are you all today?"
 
+    flow_bot.on_demand_cooldowns.clear()  # (D4) the shared cooldown is not what this test is about
     again = await run_translate(fake_discord, fake_discord.interaction(frieda, ch), message=str(message.id))
     assert again.last.embed.description == "Good morning, how are you all today?"  # second time: served from the cache
     assert len(fake_model.requests) == 1
