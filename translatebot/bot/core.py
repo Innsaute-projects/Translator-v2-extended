@@ -30,10 +30,6 @@ from translatebot.bot.embeds import translation_embed, _followup
 _THREAD_TYPES = (discord.ChannelType.public_thread, discord.ChannelType.private_thread, discord.ChannelType.news_thread)
 
 
-class _MigrationPostponed(Exception):
-    """Discord could not resolve a channel the .env migration needs; it is retried on the next on_ready."""
-
-
 class TranslateBot(commands.Bot):
     """The Discord client, its stores, and the translation flow.
 
@@ -41,6 +37,9 @@ class TranslateBot(commands.Bot):
     window closes, _flush posts cached translations and queues the rest. _dispatch_loop sends the queue, packed per
     server, whenever an API key is free (_translate_queued), and _post_translations delivers the results.
     """
+
+    # Waits between the .env migration's tries at channels Discord could not resolve (about 30 s in all).
+    _MIGRATION_RETRY_DELAYS: Tuple[float, ...] = (5.0, 10.0, 15.0)
 
     def __init__(self):
         intents = discord.Intents.default()
@@ -91,6 +90,7 @@ class TranslateBot(commands.Bot):
         # message id -> the latest text of an edit held by its author's on-demand cooldown (see on_message_edit)
         self._held_edits: Dict[int, discord.Message] = {}
         self._watched_ignored_logged = False
+        self._migrating = False  # an .env migration is running (on_ready may fire again meanwhile)
 
     def _import_env_api_key(self) -> None:
         """On the very first run (no api_keys.json yet), turn the single key from .env into key1."""
@@ -218,15 +218,20 @@ class TranslateBot(commands.Bot):
 
     async def on_ready(self):
         """Log the active configuration once connected, and run the one-time .env migration. on_ready fires again on
-        every reconnect: the migration is guarded by `migrated_env`, and one postponed by a Discord failure is
-        retried then."""
+        every reconnect: one migration runs at a time, and none once `migrated_env` is set."""
         settings = self.settings_for(None)
         logger.info("Logged in as %s (id=%s)", self.user, self.user.id if self.user else "unknown")
         logger.info("Target language: %s | batch window: %ss | force emoji: %s | API keys: %d | authorized guilds: %d",
                     settings.TARGET_LANGUAGE, settings.BATCH_WINDOW_SECONDS,
                     settings.FORCE_TRANSLATE_EMOJI or "(disabled)", len(self.keys.keys), len(self.auth.guild_ids))
         if not self.guild_config.migrated_env:
-            await self._migrate_env()
+            if self._migrating:
+                return
+            self._migrating = True
+            try:
+                await self._migrate_env()
+            finally:
+                self._migrating = False
         elif WATCHED_CHANNEL_IDS and not self._watched_ignored_logged:
             self._watched_ignored_logged = True
             logger.warning("WATCHED_CHANNEL_IDS is set in .env but ignored: use /autotranslate channel instead.")
@@ -238,60 +243,92 @@ class TranslateBot(commands.Bot):
 
     async def _migrate_env(self) -> None:
         """Move what .env said per server into the servers it belongs to, once: WATCHED_CHANNEL_IDS
-        (_migrate_watched_channels) and the dedicated translations channel (GuildConfigStore.migrate_env, which also
+        (_watched_channels_plan) and the dedicated translations channel (GuildConfigStore.migrate_env, which also
         marks the migration done).
 
-        Every channel is resolved before anything is written: from the cache, else from Discord. A channel Discord
-        says is gone (not found, or no access) is logged and skipped for good. Any other failure postpones the whole
-        migration to the next on_ready, so nothing is lost while a server is unavailable.
+        Every channel is resolved before anything is written (_resolve_for_migration). Channels Discord could not
+        resolve after the retries (about 30 s) are skipped; the global log channel is told which, so they can be set
+        again by hand. The migration always completes in this one call.
         """
-        try:
-            listed = [channel for channel in [await self._migration_channel(cid, "watched channel")
-                                              for cid in sorted(WATCHED_CHANNEL_IDS)] if channel is not None]
-            dedicated_id = self.guild_config.env_translations_channel()
-            dedicated = await self._migration_channel(dedicated_id, "translations channel") if dedicated_id else None
-            plan = await self._watched_channels_plan(listed)
-        except _MigrationPostponed as exc:
-            logger.warning("Migration of .env settings postponed to the next reconnect: %s", exc)
-            return
+        delays = iter(self._MIGRATION_RETRY_DELAYS)  # one retry budget for the whole migration
+        dedicated_id = self.guild_config.env_translations_channel()
+        resolved, skipped = await self._resolve_for_migration(
+            set(WATCHED_CHANNEL_IDS) | ({dedicated_id} if dedicated_id else set()), delays)
+        listed = [resolved[channel_id] for channel_id in sorted(WATCHED_CHANNEL_IDS) if channel_id in resolved]
+        plan, plan_skipped = await self._watched_channels_plan(listed, delays)
         self._apply_watched_channels_plan(plan)
+        dedicated = resolved.get(dedicated_id) if dedicated_id else None
         self.guild_config.migrate_env(dedicated.guild.id if dedicated is not None else None)
+        if skipped or plan_skipped:
+            mentions = ", ".join(f"<#{channel_id}>" for channel_id in sorted(skipped + plan_skipped))
+            await self.notify_log_channel(f"⚠️ The settings migration skipped these channels: {mentions}. Discord "
+                                          "couldn't find them in time. Set them again with `/autotranslate` or `/config`.")
 
-    async def _migration_channel(self, channel_id: int, what: str) -> Optional[Any]:
-        """A channel for the migration (cache, else Discord); None when it is gone for good (logged). Raises
-        _MigrationPostponed when Discord could not answer, or its server is unavailable."""
+    async def _resolve_for_migration(self, channel_ids: Any, delays: Any) -> Tuple[Dict[int, Any], List[int]]:
+        """The migration's channels by id, and the ids given up on. Each comes from the cache, else from Discord. A
+        channel Discord says is gone (not found, or no access) is logged and left out. One that could not be
+        resolved (another error, or its server is unavailable) is tried again after the next of `delays`, and given
+        up on (logged as an error) when they run out."""
+        resolved: Dict[int, Any] = {}
+        pending = sorted(channel_ids)
+        while pending:
+            failed: List[Tuple[int, str]] = []
+            for channel_id in pending:
+                channel, problem = await self._migration_lookup(channel_id)
+                if channel is not None:
+                    resolved[channel_id] = channel
+                elif problem:
+                    failed.append((channel_id, problem))
+            delay = next(delays, None) if failed else None
+            if failed and delay is None:
+                for channel_id, problem in failed:
+                    logger.error("Migration: channel %s could not be resolved (%s); skipped.", channel_id, problem)
+                return resolved, [channel_id for channel_id, _ in failed]
+            if failed:
+                logger.warning("Migration: %d channel(s) could not be resolved; retrying in %ss.", len(failed), delay)
+                await asyncio.sleep(delay)
+            pending = [channel_id for channel_id, _ in failed]
+        return resolved, []
+
+    async def _migration_lookup(self, channel_id: int) -> Tuple[Optional[Any], str]:
+        """(the channel, "") when it resolves; (None, "") when Discord says it is gone (logged); (None, the problem)
+        when it could not be resolved now."""
         channel = self.get_channel(channel_id)
         if channel is None:
             try:
                 channel = await self.fetch_channel(channel_id)
             except (discord.NotFound, discord.Forbidden):
-                logger.warning("Migration: %s %s not found; skipped.", what, channel_id)
-                return None
-            except (discord.HTTPException, discord.InvalidData) as exc:
-                raise _MigrationPostponed(f"{what} {channel_id}: {type(exc).__name__}: {exc}") from exc
+                logger.warning("Migration: channel %s not found; skipped.", channel_id)
+                return None, ""
+            except (discord.HTTPException, discord.InvalidData, OSError, asyncio.TimeoutError) as exc:
+                return None, f"{type(exc).__name__}: {exc}"
         guild = getattr(channel, "guild", None)
         if guild is None or getattr(guild, "unavailable", False):
-            raise _MigrationPostponed(f"the server of {what} {channel_id} is unavailable")
-        return channel
+            return None, "its server is unavailable"
+        return channel, ""
 
-    async def _watched_channels_plan(self, listed: List[Any]) -> Dict[int, Tuple[Dict[int, bool], List[int]]]:
+    async def _watched_channels_plan(self, listed: List[Any], delays: Any
+                                     ) -> Tuple[Dict[int, Tuple[Dict[int, bool], List[int]]], List[int]]:
         """What WATCHED_CHANNEL_IDS becomes, per server G owning `listed` channels: (each listed channel's current
-        on/off, the other channel overrides that are on but were never watched). Read before anything is changed:
-        turning G's switch off changes what is_enabled answers."""
+        on/off, the other channel overrides that are on but were never watched), plus the overrides given up on (left
+        as they are). Read before anything is changed: turning G's switch off changes what is_enabled answers."""
         plan: Dict[int, Tuple[Dict[int, bool], List[int]]] = {}
         store = self.auto_translate
         for channel in listed:
             keep, _ = plan.setdefault(channel.guild.id, ({}, []))
             keep[channel.id] = store.is_enabled(channel.guild.id, channel.id, getattr(channel, "parent_id", None))
-        for guild_id, (keep, unwatched_on) in plan.items():
-            _, overrides = store.settings(guild_id)
-            for channel_id, enabled in overrides:
-                if not enabled or channel_id in keep:
-                    continue
-                channel = await self._migration_channel(channel_id, "auto-translate channel")
-                if getattr(channel, "parent_id", None) not in keep:  # a channel, or a thread of an unwatched one
+        enabled_overrides = {guild_id: [channel_id for channel_id, enabled in store.settings(guild_id)[1]
+                                        if enabled and channel_id not in keep]
+                             for guild_id, (keep, _) in plan.items()}
+        resolved, skipped = await self._resolve_for_migration(
+            {channel_id for ids in enabled_overrides.values() for channel_id in ids}, delays)
+        for guild_id, channel_ids in enabled_overrides.items():
+            keep, unwatched_on = plan[guild_id]
+            for channel_id in channel_ids:
+                # A channel, or a thread of an unwatched one (or gone): never translated before, so off now.
+                if channel_id not in skipped and getattr(resolved.get(channel_id), "parent_id", None) not in keep:
                     unwatched_on.append(channel_id)
-        return plan
+        return plan, skipped
 
     def _apply_watched_channels_plan(self, plan: Dict[int, Tuple[Dict[int, bool], List[int]]]) -> None:
         """In each server of the plan the switch goes off, each listed channel keeps its on/off and the overrides

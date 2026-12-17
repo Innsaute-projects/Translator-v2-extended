@@ -1,6 +1,7 @@
 """Task 27 (multi-server M2a): server-scope keys, the revision per server, the translations channel per server (A2),
 the one-time .env migration (3.8, A1) and IGNORED_USER_IDS on every path of the pipeline (D3). Each test runs two
 servers, 111 and 222. Log routing (BH-BT-3) and the on-demand cooldown (D4) are in tests/regress/test_bt_3_*, _9_*."""
+import asyncio
 import json
 import logging
 
@@ -132,7 +133,7 @@ async def test_watched_channels_become_auto_translate_state(unmigrated, flow_bot
         await flow_bot.on_ready()
         assert store.settings(111) == (False, [(3000, False), (3001, True), (3002, False)])
         assert store.settings(222) == (False, [(4001, True)])  # no listed channel: unchanged, and it applies now
-        assert "Migration: watched channel 9999 not found; skipped." in caplog.messages
+        assert "Migration: channel 9999 not found; skipped." in caplog.messages
         await flow_bot.on_ready()
         await flow_bot.on_ready()
     ignored = "WATCHED_CHANNEL_IDS is set in .env but ignored: use /autotranslate channel instead."
@@ -150,31 +151,63 @@ async def test_an_uncached_thread_under_a_watched_channel_stays_on(unmigrated, f
     assert flow_bot.auto_translate.settings(222) == (False, [(4001, True)])
 
 
-async def test_a_discord_failure_postpones_the_migration_to_the_next_reconnect(unmigrated, flow_bot, fake_discord,
-                                                                                set_constant, monkeypatch, caplog):
-    set_constant("WATCHED_CHANNEL_IDS", {3001, 3150})
-    cfg.OUTPUT_MODE, cfg.TRANSLATIONS_CHANNEL_ID = "dedicated_channel", 4001
-    fake_discord.thread(fake_discord.channels[3001], 3150, archived=True)
-    real_fetch = flow_bot.fetch_channel
+def test_the_migration_retries_for_about_thirty_seconds(make_bot):
+    assert sum(make_bot()._MIGRATION_RETRY_DELAYS) == 30.0
 
-    async def failing_fetch(channel_id):
-        raise http_error(503)
-    monkeypatch.setattr(flow_bot, "fetch_channel", failing_fetch)
-    with caplog.at_level(logging.WARNING, logger="translate_bot"):
-        await flow_bot.on_ready()
-    assert not flow_bot.guild_config.migrated_env and flow_bot.guild_config.overrides(222) == {}
-    assert flow_bot.auto_translate.settings(111) == (True, [(3001, True), (3002, False)])  # nothing written yet
-    assert any(m.startswith("Migration of .env settings postponed to the next reconnect: watched channel 3150")
-               for m in caplog.messages)
-    fake_discord.guilds[222].unavailable = True  # the next reconnect: Discord answers, but guild 222 is unavailable
-    monkeypatch.setattr(flow_bot, "fetch_channel", real_fetch)
+
+async def test_a_channel_that_keeps_failing_is_given_up_and_the_rest_migrates(unmigrated, flow_bot, fake_discord,
+                                                                               fake_model, set_constant, monkeypatch):
+    log = fake_discord.text_channel(fake_discord.guilds[111], 3900, "bot-log")
+    cfg.LOG_CHANNEL_ID = 3900
+    set_constant("WATCHED_CHANNEL_IDS", {3001, 3150, 3160})
+    cfg.OUTPUT_MODE, cfg.TRANSLATIONS_CHANNEL_ID = "dedicated_channel", 4001
+    fake_discord.thread(fake_discord.channels[3001], 3150, archived=True)  # Discord keeps failing on this one
+    fake_discord.thread(fake_discord.channels[3001], 3160, archived=True)  # fails once, then resolves
+    fake_discord.guilds[222].unavailable = True  # until the first retry
+    monkeypatch.setattr(flow_bot, "_MIGRATION_RETRY_DELAYS", (0.01, 0.01, 0.01))
+    real_fetch, calls = flow_bot.fetch_channel, []
+
+    async def flaky_fetch(channel_id):
+        calls.append(channel_id)
+        if calls.count(3150) == 2:  # the first retry: guild 222 is back
+            fake_discord.guilds[222].unavailable = False
+        if channel_id == 3150 or calls.count(3160) == 1 and channel_id == 3160:
+            raise http_error(503)
+        return await real_fetch(channel_id)
+    monkeypatch.setattr(flow_bot, "fetch_channel", flaky_fetch)
     await flow_bot.on_ready()
-    assert not flow_bot.guild_config.migrated_env
-    fake_discord.guilds[222].unavailable = False
-    await flow_bot.on_ready()
+    assert calls.count(3150) == 4  # the first try and three retries
     assert flow_bot.guild_config.migrated_env
-    assert flow_bot.auto_translate.settings(111) == (False, [(3001, True), (3002, False), (3150, True)])
+    assert flow_bot.auto_translate.settings(111) == (False, [(3001, True), (3002, False), (3160, True)])
     assert flow_bot.guild_config.overrides(222) == {"OUTPUT_MODE": "dedicated_channel", "TRANSLATIONS_CHANNEL_ID": "4001"}
+    assert _texts(log) == ["⚠️ The settings migration skipped these channels: <#3150>. Discord couldn't find them "
+                           "in time. Set them again with `/autotranslate` or `/config`."]
+    fake_model.handler = echo_translator("EN: ")
+    alpha = fake_discord.channels[3001]
+    await fake_discord.say(alpha, fake_discord.member_of(111, 206), GERMAN)  # the paths are open
+    await fake_discord.settle()
+    assert _texts(alpha) == ["EN: " + GERMAN]
+
+
+async def test_a_second_on_ready_during_the_migration_does_nothing(unmigrated, flow_bot, fake_discord, set_constant,
+                                                                   monkeypatch):
+    set_constant("WATCHED_CHANNEL_IDS", {3150})
+    fake_discord.thread(fake_discord.channels[3001], 3150, archived=True)
+    real_fetch, calls, gate = flow_bot.fetch_channel, [], asyncio.Event()
+
+    async def slow_fetch(channel_id):
+        calls.append(channel_id)
+        await gate.wait()
+        return await real_fetch(channel_id)
+    monkeypatch.setattr(flow_bot, "fetch_channel", slow_fetch)
+    first = asyncio.create_task(flow_bot.on_ready())
+    await fake_discord.until(lambda: calls)
+    await flow_bot.on_ready()  # a reconnect while the first migration waits on Discord
+    assert calls == [3150] and not flow_bot.guild_config.migrated_env
+    gate.set()
+    await first
+    await flow_bot.on_ready()
+    assert calls == [3150] and flow_bot.guild_config.migrated_env
 
 
 async def test_nothing_is_translated_before_the_migration(unmigrated, flow_bot, fake_discord, fake_model):
