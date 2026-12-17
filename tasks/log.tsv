@@ -271,3 +271,4 @@
 2026-12-17 22:06:00	32	built	tests/multi/test_isolation.py: 78 tests, 1 finding MS-1 (xfail); check PASS, scope UNCHANGED
 2026-12-17 22:06:20	32	verify	CONCERNS 2
 2026-12-17 22:06:30	32	done	verify CONCERNS 2 accepted: MS-1 test covers 2 of 4 bounded maps (the fix task, if any, extends it); the two untested notes are with the user
+2026-12-17 22:07:03	orch	note	M3 merged: check 1125 PASS + 38 xfail, seams PASS, scope UNCHANGED; multi-server build complete
