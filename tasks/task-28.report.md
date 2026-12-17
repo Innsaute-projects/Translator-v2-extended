@@ -24,3 +24,6 @@ Notes for others: task 27's notify_log_channel routing can read a server's LOG_C
 - Concern 3 fixed. `_check_channel` accepts only `discord.TextChannel` (text and announcement channels), so voice, stage and forum channels are refused, which matches "must be a text channel of this server". Test: ::test_only_text_and_announcement_channels_are_accepted.
 - A mutation check (old code restored) makes both the set test and the channel test fail. The reset test refuses the same way through the shared `_broken_servers`.
 - check PASS (996 passed, 1 skipped, 46 xfailed); seams PASS; check-scope has the same 4 CHANGED areas as before.
+## Verifier round 2 (concern 4, main: defect)
+- Fixed. `_broken_servers` now skips servers that are not activated (`bot.auth.is_authorized`) or that the bot is no longer in (`bot.get_guild(id) is None`). Their stored values stay. Test: test_config.py::test_only_activated_servers_the_bot_is_in_can_block_a_bot_wide_change. A mutation check that drops either condition makes it fail.
+- check PASS (997 passed, 1 skipped, 46 xfailed); seams PASS; check-scope has the same 4 CHANGED areas.

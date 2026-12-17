@@ -161,6 +161,20 @@ async def test_a_bot_wide_reset_may_not_break_a_server_that_inherits_it(flow_bot
     assert cfg.BATCH_WINDOW_SECONDS == 0.01
 
 
+async def test_only_activated_servers_the_bot_is_in_can_block_a_bot_wide_change(flow_bot, fake_discord):
+    await _run(fake_discord, "set", 205, ALPHA, key="BATCH_WINDOW_SECONDS", value="20")
+    flow_bot.guild_config.set(333, "BATCH_WINDOW_SECONDS", "20")  # Gamma: not activated
+    flow_bot.guild_config.set(444, "BATCH_WINDOW_SECONDS", "20")  # a server the bot is not in
+    flow_bot.auth.guild_ids.add(444)
+    refused = await _run(fake_discord, "set", 100, ALPHA, key="MAX_BATCH_AGE_SECONDS", value="10", scope="global")
+    assert refused.content == ("❌ That would break the settings of server 111 (MAX_BATCH_AGE_SECONDS must be >= "
+                               "BATCH_WINDOW_SECONDS). Change or reset its own value first.")
+    flow_bot.auth.guild_ids.discard(111)  # Alpha deactivated: nothing counts any more
+    allowed = await _run(fake_discord, "set", 100, BETA, key="MAX_BATCH_AGE_SECONDS", value="10", scope="global")
+    assert allowed.content.startswith("✅") and cfg.MAX_BATCH_AGE_SECONDS == 10.0
+    assert flow_bot.guild_config.overrides(333)["BATCH_WINDOW_SECONDS"] == "20"  # stored values stay
+
+
 def test_config_problems_checks_the_values_it_is_given():
     values = {key: getattr(cfg, key) for key in SETTINGS}
     sources = dict.fromkeys(SETTINGS, "default")

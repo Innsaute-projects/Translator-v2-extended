@@ -125,9 +125,12 @@ def register(bot: TranslateBot) -> None:
     def _broken_servers(setting: Setting, value: Any) -> str:
         """For a bot-wide change: the refusal when a server with its own values would break a cross-setting rule
         once it inherits `value` ("" if none would). Servers without overrides have the global values, which the
-        caller checks itself."""
+        caller checks itself. Only activated servers the bot is in count: a server it left, or one not activated,
+        keeps its stored values but never blocks a bot-wide change."""
         broken = []
         for gid in sorted(int(gid) for gid in bot.guild_config.dump()["guilds"]):
+            if not bot.auth.is_authorized(gid) or bot.get_guild(gid) is None:
+                continue
             settings = bot.settings_for(gid)
             if settings.source(setting.key) == "server":
                 continue  # its own value stays
