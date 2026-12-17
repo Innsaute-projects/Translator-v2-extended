@@ -273,3 +273,5 @@
 2026-12-17 22:06:30	32	done	verify CONCERNS 2 accepted: MS-1 test covers 2 of 4 bounded maps (the fix task, if any, extends it); the two untested notes are with the user
 2026-12-17 22:07:03	orch	note	M3 merged: check 1125 PASS + 38 xfail, seams PASS, scope UNCHANGED; multi-server build complete
 2026-12-17 22:41:06	33	done	orchestrator small change: MAX_TRACKED_MESSAGES from .env (MS-1 accepted); check 1129 PASS, scope UNCHANGED
+2026-12-17 22:41:23	33	verify	CONCERNS 2
+2026-12-17 22:41:36	33	done	verify CONCERNS 2: 1 not an issue (module map is not a snapshot); 2 documented the RAM cost in .env.example (about 0.6 MB per 1,000), no cap: the owner sets it
