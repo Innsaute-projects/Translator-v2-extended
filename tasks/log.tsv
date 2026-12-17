@@ -203,3 +203,10 @@
 2026-12-17 21:13:37	26	question	Owns: signature-only edits in tests/hunt,menu,diff probes + collect.py store tuple; owner_only kept explicit (not derived) to preserve /config; sent to main
 2026-12-17 21:13:38	26	assumption	M1: server-scope keys without override fall back to cfg (.env) until the migration (task 27) exists
 2026-12-17 21:13:54	26	note	Q-A yes (Owns extended), Q-B yes, Q-C confirmed with the fallback rule in stores/guild_config.py (plan.md task 26 Notes)
+2026-12-17 21:23:50	26	built	M1 plumbing: check PASS 965, seams PASS, scope UNCHANGED; report tasks/task-26.report.md
+2026-12-17 21:25:17	26	verify	CONCERNS 1
+2026-12-17 21:25:41	26	note	verify concern 1 is a defect (3.3 one snapshot per operation): sent fix to owner (translate_message takes caller's snapshot; flush snapshot carried to dispatch; packs share one snapshot)
+2026-12-17 21:26:39	26	assumption	verifier fix: snapshot carried on PendingMessage.settings (bot/batching.py, as main suggested); GuildSettings gains the revision it was taken under; packing by equal values, not object identity (so two channels of one server still pack together as today)
+2026-12-17 21:28:32	26	built	verifier round 1 fixed: snapshot carried flush->dispatch->post and into translate_message; check PASS 967, scope UNCHANGED
+2026-12-17 21:29:18	26	verify	NO CONCERNS
+2026-12-17 21:29:33	26	done	verify round 2 NO CONCERNS; design choices accepted (pack by equal values, glossary read at dispatch, menu miss uses flush snapshot)
