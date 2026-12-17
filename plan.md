@@ -5,7 +5,8 @@ Goal: turn the single-file Discord translation bot (git tag `baseline`, 2,651-li
 it up for readability (deletions and behaviour changes only with the user's approval), hunt for bugs area by area to
 feed `/wave`, and design per-server (multi-guild) configuration for approval.
 
-## Contracts (version 1.1; version 2 drafted under Tasks, "Multi-server build", awaiting the user's yes)
+## Contracts (version 2.0)
+Version 2.0 (2026-12-17, decisions.md "Contract v2 approved" line): the multi-server contract under Tasks, "Multi-server build", is part of this section.
 Version 1.1 (2026-12-15, decisions.md W4 lines): `auto_translate.json` gains `excluded`; `/autotranslate` gains `exclude` (task 24).
 Agents never change this section. The orchestrator may add to it (a new optional field, a new function) and bumps the version. Changing or removing an existing item needs the user's explicit yes first.
 
@@ -78,7 +79,8 @@ Command groups (task 3's internal files; each has `register(bot: TranslateBot) -
 | `notme.json` | `{"opted_out": {"<guild>": [int]}, "locked_users": {"<guild>": [int]}}` |
 | `stats.json` | `{"<guild>": {"total": int, "by_language": {str: int}, "since": str \| null, "api_calls": int, "cache_hits": int}}` |
 | `command_sync.json` | `{"fingerprint": str}` |
-| `ask_config.json` | `{"system_prompt": str, "allowed_user_ids": [int], "access_enabled": bool, "usage_day": str, "usage_count": int}` |
+| `ask_config.json` | `{"system_prompt": str, "allowed_user_ids": [int], "access_enabled": bool, "usage_day": str, "usage_count": int}` (+ task 16's keys); from task 30: `usage_counts: {"<user>": int}` and `daily_limits: {"<user>": int}` replace `usage_count` |
+| `guild_config.json` (v2, task 26) | `{"migrated_env": bool, "guilds": {"<guild>": {"<SETTING>": str raw value}}}` (tasks/proposals/multi-server.md 3.2) |
 | `api_keys.json` | `{"keys": [{"name": str, "url": str, "api_key": str, "model": str, "interval": float}]}` |
 
 IDs are Discord snowflakes. JSON keys are strings and in-memory keys are ints. `.env` holds the settings in
@@ -593,7 +595,7 @@ Group:       tasks/bugs/INDEX.md, section 1H; decisions in decisions.md (W3)
 Done-check:  one regression test per command family (activation, keys, glossary, auto-translate and mutes, /ask
              settings); `check` PASS; `check-scope --label task-25` changes only areas inside Owns
 
-### Multi-server build: contract v2 (tasks 26–32). DRAFT: not in force until the user's explicit yes (decisions.md)
+### Multi-server build: contract v2 (tasks 26–32). In force since 2026-12-17 (decisions.md, "Contract v2 approved")
 Source: tasks/proposals/multi-server.md sections 3.1–3.9 are part of this contract, **as amended below**. Answers:
 decisions.md 2026-12-17 lines (D1–D7, Q1–Q12). Where this section and the proposal differ, this section wins.
 
@@ -619,6 +621,12 @@ decisions.md 2026-12-17 lines (D1–D7, Q1–Q12). Where this section and the pr
 - A5 (Q10). Member download kept: no change to intents, `on_guild_join` or `/autotranslate list`.
 - A6 (Q11). `CACHE_MAX_CHARS` default becomes 8,000,000 (still overridable in `.env`).
 - A7 (Q6). No round-robin, no per-server cap: `_take_packed` unchanged.
+
+- A8 (fixture). `fixtures/data/guild_config.json` (orchestrator) has `migrated_env: true` and one guild, 333 (not
+  activated, used nowhere else), overriding `TARGET_LANGUAGE`, `OUTPUT_MODE` and `TRANSLATIONS_CHANNEL_ID`, so the
+  fixture never changes guilds 111 and 222. Two-guild tests build their own `guild_config.json` in `data_dir`.
+- A9 (wave brief). For tasks 26–32 the brief's "only added, never renamed or removed" rule is lifted exactly for
+  the changes this section lists; its line about config.py belonging to task 18 no longer applies (see Owns).
 
 **Folded-in decisions (D1–D4)**
 - D1 `/ask` quota per user. `ask_config.json`: `usage_count` is replaced by `usage_counts: {"<user>": int}` (all
@@ -671,7 +679,7 @@ Owns:        translatebot/config.py, translatebot/stores/guild_config.py (new), 
              translatebot/api/{parsing,client}.py, translatebot/bot/core.py,
              translatebot/commands/{helpers,translate,moderation,glossary,ask}.py, signature-only call-site edits in
              tests/pin/**, tests/snapshots/collect.py (lines 32–38 only), tests/multi/test_settings.py,
-             tests/diff/probes_multi.py
+             tests/diff/probes_multi.py, tasks/approved-changes/task-26.tsv (the `store * guild_config.json` row)
 Produces:    proposal 3.1 (`Setting.scope`, `owner_only` kept as a derived property), 3.2 (`GuildConfigStore`,
              `bot.guild_config`), 3.3 (`GuildSettings`, `bot.settings_for`, every listed signature change, one
              snapshot per operation), 3.4's interface (`revision_for`, `bump_revision(guild_id=None)`, still one
