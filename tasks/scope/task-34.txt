@@ -1,0 +1,10 @@
+# base baseline, 170 areas probed
+CHANGED translatebot/api/parsing.py:_parse_batch  diff: tasks/scope/task-34/translatebot_api_parsing.py__parse_batch.diff
+CHANGED translatebot/api/parsing.py:parsing[pin]/_is_skip  diff: tasks/scope/task-34/translatebot_api_parsing.py_parsing_pin___is_skip.diff
+CHANGED translatebot/api/parsing.py:parsing[pin]/_is_whole_skip  diff: tasks/scope/task-34/translatebot_api_parsing.py_parsing_pin___is_whole_skip.diff
+CHANGED translatebot/api/parsing.py:parsing[pin]/_parse_batch[1]  diff: tasks/scope/task-34/translatebot_api_parsing.py_parsing_pin___parse_batch_1_.diff
+CHANGED translatebot/api/parsing.py:parsing[pin]/_parse_batch[2]  diff: tasks/scope/task-34/translatebot_api_parsing.py_parsing_pin___parse_batch_2_.diff
+CHANGED translatebot/api/parsing.py:parsing[pin]/_result_from_entry  diff: tasks/scope/task-34/translatebot_api_parsing.py_parsing_pin___result_from_entry.diff
+CHANGED translatebot/api/parsing.py:parsing[tx]/_parse_batch[2]  diff: tasks/scope/task-34/translatebot_api_parsing.py_parsing_tx___parse_batch_2_.diff
+CHANGED translatebot/api/parsing.py:parsing[tx]/_result_from_entry[labels]  diff: tasks/scope/task-34/translatebot_api_parsing.py_parsing_tx___result_from_entry_labels_.diff
+CHANGED 8 areas

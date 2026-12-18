@@ -165,6 +165,44 @@ def same_language(a: str, b: str) -> bool:
     return _base_language(a) == _base_language(b)
 
 
+# Language names and ISO 639-2 codes a model may answer with, by the langdetect code they stand for. Anything else
+# (including names in other languages) is not recognised.
+_LANGUAGE_ALIASES = {
+    "af": "afrikaans afr", "ar": "arabic ara", "bg": "bulgarian bul", "bn": "bengali bangla ben",
+    "ca": "catalan cat", "cs": "czech ces cze", "cy": "welsh cym wel", "da": "danish dan", "de": "german deu ger",
+    "el": "greek ell gre", "en": "english eng", "es": "spanish castilian spa", "et": "estonian est",
+    "fa": "persian farsi fas per", "fi": "finnish fin", "fr": "french fra fre", "gu": "gujarati guj",
+    "he": "hebrew heb", "hi": "hindi hin", "hr": "croatian hrv", "hu": "hungarian hun", "id": "indonesian ind",
+    "it": "italian ita", "ja": "japanese jpn", "kn": "kannada kan", "ko": "korean kor", "lt": "lithuanian lit",
+    "lv": "latvian lav", "mk": "macedonian mkd mac", "ml": "malayalam mal", "mr": "marathi mar",
+    "ne": "nepali nep", "nl": "dutch flemish nld dut", "no": "norwegian nor nob nno", "pa": "punjabi panjabi pan",
+    "pl": "polish pol", "pt": "portuguese por", "ro": "romanian ron rum", "ru": "russian rus", "sk": "slovak slk slo",
+    "sl": "slovenian slovene slv", "so": "somali som", "sq": "albanian sqi alb", "sv": "swedish swe",
+    "sw": "swahili swa", "ta": "tamil tam", "te": "telugu tel", "th": "thai", "tl": "tagalog filipino fil tgl",
+    "tr": "turkish tur", "uk": "ukrainian ukr", "ur": "urdu urd", "vi": "vietnamese vie",
+    "zh-cn": "chinese mandarin simplified-chinese chinese-simplified zho chi cmn zh-hans",
+    "zh-tw": "traditional-chinese chinese-traditional cantonese yue zh-hant",
+}
+_LANGUAGE_BY_ALIAS = {alias: code for code, aliases in _LANGUAGE_ALIASES.items() for alias in aliases.split()}
+
+
+def normalize_language(label: str) -> str:
+    """A language label from the model as one langdetect code, or "unknown".
+
+    Case and `_` versus `-` do not matter; a language name ("French") or an ISO 639-2 code ("fra") stands for its
+    two-letter code; a regional code ("en-US", "pt_BR") for its base language; "zh" for "zh-cn" and a Hant or
+    TW/HK/MO region for "zh-tw". Anything else is "unknown"."""
+    value = label.strip().lower().replace("_", "-").replace(" ", "-")
+    if value in LANGDETECT_CODES:
+        return value
+    if value in _LANGUAGE_BY_ALIAS:
+        return _LANGUAGE_BY_ALIAS[value]
+    base, _, region = value.partition("-")
+    if base in ("zh", "zho", "chi", "chinese"):
+        return "zh-tw" if region.split("-")[0] in ("tw", "hk", "mo", "hant") else "zh-cn"
+    return base if base in LANGDETECT_CODES else _LANGUAGE_BY_ALIAS.get(base, "unknown")
+
+
 def _language_code(raw: str) -> str:
     """A langdetect profile name ('zh-cn') or a bare base language ('zh'), lowercased."""
     value = raw.strip().lower()

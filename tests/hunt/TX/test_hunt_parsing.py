@@ -74,8 +74,6 @@ def test_unparseable_reply_fails_every_item():
 
 # --- BH-TX-7: the source language is taken literally ---
 
-@pytest.mark.finding("BH-TX-7")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-TX-7")
 @pytest.mark.parametrize("label", ["English", "en_US", "eng"])
 def test_source_language_that_names_the_target_counts_as_the_target(label):
     result = _result_from_entry({"translation": "Hello there", "source_language": label}, "helo there", "en")
@@ -90,8 +88,6 @@ def test_source_language_code_of_the_target_is_skipped(label):
 
 # --- BH-TX-8: a translation that is the word "skip" ---
 
-@pytest.mark.finding("BH-TX-8")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-TX-8")
 def test_translation_that_is_the_word_skip_is_a_translation():
     result = _result_from_entry({"translation": "Skip!", "source_language": "es"}, "¡Saltar!", "en")
     assert not result.skipped and result.translation == "Skip!"
@@ -99,8 +95,6 @@ def test_translation_that_is_the_word_skip_is_a_translation():
 
 # --- BH-TX-9: a reply that parses but has no usable entries ---
 
-@pytest.mark.finding("BH-TX-9")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-TX-9")
 @pytest.mark.parametrize("reply", [
     '{"translations": ["Hello", "World"]}',
     '{"translations": []}',
@@ -108,24 +102,22 @@ def test_translation_that_is_the_word_skip_is_a_translation():
 ])
 def test_reply_without_usable_entries_is_not_reported_as_already_translated(reply):
     results = _parse_batch(reply, [item("a"), item("b")], "en")
-    # either each item got its translation, or the call counts as failed; "skipped" says "already in English"
-    assert not any(r.skipped for r in results)
+    # W2-3: the items fail ("skipped" would say "already in English")
+    assert all(r.failed and not r.skipped for r in results)
 
 
-def test_item_missing_from_the_reply_is_skipped():
+def test_item_missing_from_the_reply_fails():  # W2-3: no entry for an item is a failure, not "already in English"
     results = _parse_batch('[{"id": 0, "translation": "A", "source_language": "fr"}]', [item("a"), item("b")], "en")
-    assert [r.skipped for r in results] == [False, True]
+    assert [(r.skipped, r.failed) for r in results] == [(False, False), (False, True)]
 
 
 # --- BH-TX-10: ids counted from 1 shift every translation by one message ---
 
-@pytest.mark.finding("BH-TX-10")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-TX-10")
 def test_one_based_ids_do_not_hand_item_0s_translation_to_item_1():
     reply = ('[{"id": 1, "translation": "A", "source_language": "fr"},'
              ' {"id": 2, "translation": "B", "source_language": "fr"}]')
     first, second = _parse_batch(reply, [item("a"), item("b")], "en")
-    assert second.translation != "A"
+    assert (first.translation, second.translation) == ("A", "B")  # W2-3: ids exactly 1..n are read as shifted by one
 
 
 # --- BH-TX-11: a big glossary squeezes the message budget to its floor ---

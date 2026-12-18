@@ -579,7 +579,7 @@ async def test_range_missing_entry_counts_as_skipped_and_other_failure_shows_in_
     fake_model.reply_json({"translations": [
         {"id": 0, "translation": "One", "source_language": "de"},
         {"id": 1, "translation": "", "source_language": "de"},  # empty translation: failed
-        # id 2 is missing: treated as skipped, silently left out of the output
+        # id 2 is missing: a failure too (W2-3, BH-TX-9), counted in the footer
     ]})
     _, _, interaction = setup(fake_discord)
     messages = make_range(fake_discord, ["Eins", "Zwei", "Drei"])
@@ -588,7 +588,7 @@ async def test_range_missing_entry_counts_as_skipped_and_other_failure_shows_in_
     assert embed.to_dict() == {
         "type": "rich", "flags": 0, "color": BLURPLE, "description": "**Mod:** One",
         "author": {"name": "Range: 1 messages → en"},
-        "footer": {"text": "1 message(s) couldn't be translated. Try again in a moment."},
+        "footer": {"text": "2 message(s) couldn't be translated. Try again in a moment."},
     }
     assert flow_bot.range_cooldowns[206] != float("-inf")  # partial success keeps the cooldown
     assert flow_bot.cache.get(messages[1], "en", flow_bot.revision_for(111)) is None
@@ -601,7 +601,7 @@ async def test_range_long_output_is_split_with_author_first_and_footer_last(flow
     messages = make_range(fake_discord, texts, authors=(206,))
     long_line = "x" * 200
     fake_model.reply_json({"translations": [
-        # item 29 is left out of the reply: it is skipped, not failed; item 28 fails
+        # item 29 is left out of the reply: it fails (W2-3), like item 28
         {"id": i, "translation": "" if i == 28 else f"{i:02d} {long_line}", "source_language": "de"} for i in range(29)]})
     _, _, interaction = setup(fake_discord)
     await run_range(fake_discord, interaction, messages)
@@ -615,7 +615,7 @@ async def test_range_long_output_is_split_with_author_first_and_footer_last(flow
     assert first.author.name == "Range: 28 messages → en"  # counts all lines, over both embeds
     assert last.author is None or last.author.name is None
     assert first.footer is None or first.footer.text is None
-    assert last.footer.text == "1 message(s) couldn't be translated. Try again in a moment."
+    assert last.footer.text == "2 message(s) couldn't be translated. Try again in a moment."
     assert first.description.startswith("**Frieda:** 00 " + "x" * 194 + "...")
     assert last.description.endswith("**Frieda:** 27 " + "x" * 194 + "...")
     assert flow_bot.range_queue_size == 0
