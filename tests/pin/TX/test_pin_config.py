@@ -261,7 +261,7 @@ def test_module_constants():
     assert config.CACHE_MAX_ENTRIES == 20000 and config.CACHE_MAX_CHARS == 8000000  # A6
     assert config.RANGE_TRANSLATE_COOLDOWN == 60.0 and config.PASSWORD_ATTEMPT_COOLDOWN == 10.0
     assert config.RANGE_QUEUE_MAX == 3
-    assert config.IGNORED_USER_IDS == set()
+    assert config.WATCHED_CHANNEL_IDS == set() and config.IGNORED_USER_IDS == set()
     assert re.fullmatch(config._CUSTOM_EMOJI_RE.pattern, "<:a_b:12>")
     assert config.DATA_DIR.name  # redirected by TRANSLATOR_DATA_DIR in tests
 

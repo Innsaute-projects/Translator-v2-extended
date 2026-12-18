@@ -11,9 +11,9 @@ def test_bad_number_keeps_the_default_and_is_listed_by_load_config(monkeypatch):
 
 def test_bad_id_list_entry_is_named_and_the_rest_is_kept(monkeypatch):
     monkeypatch.setattr(config, "_ENV_PROBLEMS", {})
-    monkeypatch.setenv("IGNORED_USER_IDS", "1, abc,3")
-    assert config._id_set("IGNORED_USER_IDS") == {1, 3}
-    assert config.load_config() == ["IGNORED_USER_IDS has entries that are not whole numbers: 'abc'"]
+    monkeypatch.setenv("WATCHED_CHANNEL_IDS", "1, abc,3")
+    assert config._id_set("WATCHED_CHANNEL_IDS") == {1, 3}
+    assert config.load_config() == ["WATCHED_CHANNEL_IDS has entries that are not whole numbers: 'abc'"]
 
 
 def test_bad_owner_id_is_reported_once_not_also_as_missing(monkeypatch):

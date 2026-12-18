@@ -1,2 +1,0 @@
-# task 39: CL-DC-4 removes the finished one-time .env migration (decisions.md 2026-12-18 cleanup line)
-store	*	guild_config.json	2026-12-18  Cleanup CL-DC-1..10 approved, incl. CL-DC-3's probe edit and CL-DC-4 (removing the finished .env migration); CL-DC-11 added and approved: /stats moves out of commands/glossary.py into its own module (user)

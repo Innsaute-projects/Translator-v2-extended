@@ -64,7 +64,7 @@ Change:     if you confirm it did, delete all of it. `_auto_translate_applies` a
             go or change with it; module_map.json loses the names. Contract snapshot row in tasks/approved-changes/task-39.tsv.
 Risk:       if `migrated_env` is not true in your live file, the bot would translate in servers whose old .env settings were
             never carried over. Large test edit (about 35 references), though only tests of the removed code.
-Status:     approved (decisions.md 2026-12-18 cleanup lines; applied as the last commit so it can be dropped)
+Status:     approved, held back: the migration has not run yet (decisions.md 2026-12-18)
 
 ## CL-DC-5: a one-line wrapper around a helper
 Kind:       tidy
@@ -145,10 +145,8 @@ Status:     approved (decisions.md 2026-12-18 cleanup line)
 
 ## Notes from applying
 - CL-DC-3: the two pin tests were rewritten to call `display_value(getattr(cfg, key))` instead of deleted, so the 0/False cases stay covered.
-- CL-DC-4: tests of the migration (tests/multi/test_pipeline.py section, one test in test_isolation.py, `test_nothing_is_watched_any_more`) were
-  deleted; `migrated_env` is gone from guild_config.json's dump (approval row in tasks/approved-changes/task-39.tsv).
-  The server-scope keys OUTPUT_MODE and TRANSLATIONS_CHANNEL_ID are still read from .env into `cfg` though nothing uses those values
-  any more; leaving that to a later cleanup (it is a settings-table question).
+- CL-DC-4: not applied (held back, see its Status); it was applied and then taken out again, so the migration code, its tests and the
+  `migrated_env` file key are unchanged. The leftover question about OUTPUT_MODE / TRANSLATIONS_CHANNEL_ID being read from .env goes with it.
 
 ## Looked at and not proposed
 - `_queued_settings`'s fallback (`pending.settings or self.settings_for(...)`): only tests queue a request without a snapshot; removing it

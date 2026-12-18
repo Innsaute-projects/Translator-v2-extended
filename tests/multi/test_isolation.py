@@ -262,6 +262,29 @@ async def test_threads_follow_their_own_servers_translations_channel(flow_bot, f
     assert texts(thread_b) == ["EN: " + GERMAN_3] and fake_discord.channels[3100].sent == []
 
 
+async def test_the_env_migration_of_one_server_changes_nothing_in_the_other(flow_bot, fake_discord, fake_model, data_dir, set_constant):
+    """WATCHED_CHANNEL_IDS and a dedicated channel name Alpha's channels: afterwards Alpha translates only 3001 and posts
+    in its channel, while Beta (listed nothing) translates exactly as before."""
+    (data_dir / "guild_config.json").write_text(json.dumps({"migrated_env": False, "guilds": {}}), encoding="utf-8")
+    bot = TranslateBot()
+    fake_discord.attach(bot, model=fake_model)
+    fake_model.attach(bot, interval=0.0)
+    await fake_discord.start()
+    set_constant("WATCHED_CHANNEL_IDS", {3001})
+    cfg.OUTPUT_MODE, cfg.TRANSLATIONS_CHANNEL_ID = "dedicated_channel", 3002
+    fake_model.handler = echo()
+    before = (bot.settings_for(222), bot.auto_translate.settings(222), bot.glossary.terms(222))
+    await bot.on_ready()
+    assert (bot.guild_config.overrides(222), bot.auto_translate.settings(222), bot.glossary.terms(222)) == (
+        {}, before[1], before[2])
+    await bot.on_message(fake_discord.message(fake_discord.channels[3000], fake_discord.member_of(111, 206), GERMAN))
+    await bot.on_message(fake_discord.message(beta(fake_discord), fake_discord.member_of(222, 206), GERMAN_2))
+    await bot.on_message(fake_discord.message(alpha(fake_discord), fake_discord.member_of(111, 206), GERMAN_3))
+    await fake_discord.settle()
+    assert texts(fake_discord.channels[3002]) == ["EN: " + GERMAN_3] and texts(beta(fake_discord)) == ["EN: " + GERMAN_2]
+    assert fake_discord.channels[3000].sent == []
+
+
 async def test_a_server_that_is_not_activated_gets_nothing_whatever_the_others_do(flow_bot, fake_discord, fake_model):
     """Gamma (333) has overrides in its own file entry but is not activated: no auto, reaction or menu translation, and
     its overrides never reach the activated servers."""
@@ -855,7 +878,7 @@ async def test_activating_one_server_activates_no_other(flow_bot, fake_discord):
 
 
 async def test_the_settings_file_keeps_each_server_apart_and_a_bad_entry_hurts_only_its_own(make_bot, data_dir, caplog):
-    (data_dir / "guild_config.json").write_text(json.dumps({"guilds": {
+    (data_dir / "guild_config.json").write_text(json.dumps({"migrated_env": True, "guilds": {
         "111": {"TARGET_LANGUAGE": "ja", "MIN_TEXT_LENGTH": "not a number", "ENABLE_REASONING": "false"},
         "222": {"TARGET_LANGUAGE": "fr", "MIN_TEXT_LENGTH": "3"},
     }}), encoding="utf-8")

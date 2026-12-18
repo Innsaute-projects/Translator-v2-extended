@@ -43,7 +43,8 @@ async def test_menu_in_unactivated_guild(flow_bot, fake_discord, fake_model):
     assert fake_model.requests == []
 
 
-async def test_menu_in_a_thread_translates(flow_bot, fake_discord, fake_model):
+async def test_menu_in_watched_thread_uses_parent_channel(flow_bot, fake_discord, fake_model, set_constant):
+    set_constant("WATCHED_CHANNEL_IDS", {3000})
     fake_model.translations("Hello", source="de")
     thread = fake_discord.channels[3100]
     frieda = fake_discord.member_of(111, 206)
