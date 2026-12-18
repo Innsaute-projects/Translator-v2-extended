@@ -91,3 +91,4 @@
 2026-12-18  P7: messages of IGNORED_USER_IDS appear as context on every path (range included) with "ignored": true and never an "id"; the prompts say such messages are context only and never translated; tests that pinned their exclusion change (user)
 2026-12-18  P8: a gap in a transcript is a plain line "... N more messages ..." (N = the messages left out, counted; "100+" past 100), replacing {"skipped": true}; with MAX_CONTEXT_MESSAGES 0 still no gap lines (user; orchestrator for the count cap)
 2026-12-18  P8 detail: gaps are counted from the context fetch itself (one Discord history page per message: min(100, MAX_CONTEXT_MESSAGES + 50)); the count caps at 50 ("... 50+ more messages ..."), replacing the 100 cap, so counting adds no Discord call (orchestrator; told to the user)
+2026-12-18  `baseline` tag moved 9c3f130 -> 3a6d97d (task 37 prompt transcripts included); the old tag is kept as `baseline-v6`; check-scope UNCHANGED (user)
