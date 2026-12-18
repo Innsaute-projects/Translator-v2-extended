@@ -17,7 +17,7 @@ Evidence:   find-unused: "unused variable 'MAX_LANGUAGE_LABEL'". `grep -rnw MAX_
             tests/pin/TX/test_pin_config.py:258 and the name in tests/seams/module_map.json:33.
 Change:     delete the constant; drop `and config.MAX_LANGUAGE_LABEL == 16` from that assertion; remove the name from module_map.json.
 Risk:       none.
-Status:     proposed
+Status:     approved (decisions.md 2026-12-18 cleanup line)
 
 ## CL-DC-2: SETTING_SCOPES is only mentioned in a docstring
 Kind:       delete-unused
@@ -28,7 +28,7 @@ Evidence:   find-unused: "unused variable 'SETTING_SCOPES'". The only other hit 
 Change:     delete the tuple; keep the comment explaining the scopes; the docstring says "`scope` is "server", "guild" or "global""
             instead; remove the name from module_map.json. (After task 40: it edits `Setting`.)
 Risk:       none.
-Status:     proposed
+Status:     approved (decisions.md 2026-12-18 cleanup line)
 
 ## CL-DC-3: display_setting is used only by tests
 Kind:       delete-unused
@@ -41,7 +41,7 @@ Change:     delete the function. Delete the two pin tests, which cover only it (
             tests). Change the probe row to `display_value(getattr(cfg, setting.key))` so it still compares old and new.
             Needs your OK to edit tests/diff/probes_pin_tx.py (outside this task's Owns); without it, keep the function.
 Risk:       none for the bot; the probe edit is the only test change beyond the two removed tests.
-Status:     proposed
+Status:     approved (decisions.md 2026-12-18 cleanup line)
 
 ## CL-DC-4: the finished one-time .env migration can go (optional, big)
 Kind:       delete-unused (obsolete code; needs your confirmation first)
@@ -64,7 +64,7 @@ Change:     if you confirm it did, delete all of it. `_auto_translate_applies` a
             go or change with it; module_map.json loses the names. Contract snapshot row in tasks/approved-changes/task-39.tsv.
 Risk:       if `migrated_env` is not true in your live file, the bot would translate in servers whose old .env settings were
             never carried over. Large test edit (about 35 references), though only tests of the removed code.
-Status:     proposed (recommend: yes after you confirm the flag; otherwise skip)
+Status:     approved (decisions.md 2026-12-18 cleanup lines; applied as the last commit so it can be dropped)
 
 ## CL-DC-5: a one-line wrapper around a helper
 Kind:       tidy
@@ -73,7 +73,7 @@ Evidence:   `_preceding_messages` has exactly one caller, `gather_context`, whic
             No test names it (the only grep hit in tests is a test title).
 Change:     fold the history fetch into `gather_context` and delete `_preceding_messages`.
 Risk:       none.
-Status:     proposed
+Status:     approved (decisions.md 2026-12-18 cleanup line)
 
 ## CL-DC-6: on_message and on_message_edit each carry the same "does it apply, is it foreign" lines
 Kind:       tidy
@@ -83,7 +83,7 @@ Evidence:   `on_message` does `_auto_translate_applies(message)` then `detect_fo
 Change:     rename `_edit_language` to `_foreign_language` (docstring: "the language code if the message should be
             auto-translated, else None") and use it in `on_message` too. No test mentions `_edit_language`.
 Risk:       none; same calls in the same order.
-Status:     proposed
+Status:     approved (decisions.md 2026-12-18 cleanup line)
 
 ## CL-DC-7: a variable that is assigned and returned
 Kind:       tidy
@@ -91,7 +91,7 @@ Where:      translatebot/commands/translate.py:_translate_text_or_message (last 
 Evidence:   `result = await bot.api.translate_single(...)` followed by `return result`.
 Change:     `return await bot.api.translate_single(...)`.
 Risk:       none.
-Status:     proposed
+Status:     approved (decisions.md 2026-12-18 cleanup line)
 
 ## CL-DC-8: comments that point to plan codes nobody can look up
 Kind:       tidy (comments only)
@@ -107,7 +107,7 @@ Change:     delete the bare code (or rewrite it to a plain reason, e.g. "one ser
             RANGE_QUEUE_MAX slots"); fix the order comment to say the groups just register in turn. Also re-wrap the docstring
             of `detect_foreign_language` (text.py), which breaks mid-sentence.
 Risk:       none; comments and docstrings only.
-Status:     proposed
+Status:     approved (decisions.md 2026-12-18 cleanup line)
 
 ## CL-DC-9: helpers with no description, one misleading name
 Kind:       tidy
@@ -122,7 +122,7 @@ Evidence:   read of every file; these are the only helpers whose purpose is not 
 Change:     add the docstrings; rename `_positive_or_zero` to `_non_negative` and `_positive` to `_at_least_one` (both private to
             usage.py, not in module_map.json, no test imports them).
 Risk:       none.
-Status:     proposed
+Status:     approved (decisions.md 2026-12-18 cleanup line)
 
 ## CL-DC-10: ask.py keeps its message constants below the code that uses them
 Kind:       tidy
@@ -132,7 +132,23 @@ Evidence:   they are module constants used inside `register`'s handlers; every o
             the top (helpers.py, glossary.py).
 Change:     move them above `register`; one blank line fewer after the imports.
 Risk:       none.
-Status:     proposed
+Status:     approved (decisions.md 2026-12-18 cleanup line)
+
+## CL-DC-11: /stats lives in the glossary module
+Kind:       tidy
+Where:      translatebot/commands/glossary.py (`stats_command` inside `register`)
+Evidence:   /stats has nothing to do with the glossary; it was added to glossary.py's register for lack of a better place.
+Change:     new translatebot/commands/stats.py with its own `register(bot)`, called from `register_commands` right after
+            glossary (same position in the tree); glossary.py's docstrings lose "/stats".
+Risk:       none; the command name, options and reply are unchanged (check-scope UNCHANGED).
+Status:     approved (decisions.md 2026-12-18 cleanup line)
+
+## Notes from applying
+- CL-DC-3: the two pin tests were rewritten to call `display_value(getattr(cfg, key))` instead of deleted, so the 0/False cases stay covered.
+- CL-DC-4: tests of the migration (tests/multi/test_pipeline.py section, one test in test_isolation.py, `test_nothing_is_watched_any_more`) were
+  deleted; `migrated_env` is gone from guild_config.json's dump (approval row in tasks/approved-changes/task-39.tsv).
+  The server-scope keys OUTPUT_MODE and TRANSLATIONS_CHANNEL_ID are still read from .env into `cfg` though nothing uses those values
+  any more; leaving that to a later cleanup (it is a settings-table question).
 
 ## Looked at and not proposed
 - `_queued_settings`'s fallback (`pending.settings or self.settings_for(...)`): only tests queue a request without a snapshot; removing it
@@ -141,6 +157,5 @@ Status:     proposed
   `retry_after`, so it is not dead.
 - `_RETIRED_SETTINGS` (stores/guild_config.py) and `_LEGACY_FAILURE_PREFIXES` (context.py) look like leftovers but still serve data
   already on disk and old bot posts in channels.
-- `/stats` lives in commands/glossary.py: odd, but moving it renames a probe key that check-scope compares, for no gain beyond tidiness.
 - `_import_env_api_key` (first-run key import from .env): small, and the only way a fresh install gets its first key without a command.
 - `main` in app.py (find-unused false positive: main.py calls it).
