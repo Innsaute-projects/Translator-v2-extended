@@ -25,7 +25,6 @@
   "CHANNEL_SETTINGS",
   "display_value",
   "GuildSettings",
-  "SETTING_SCOPES",
   "CHARS_PER_TOKEN",
   "MAX_TRACKED_MESSAGES",
   "MAX_INPUT_CHARS",

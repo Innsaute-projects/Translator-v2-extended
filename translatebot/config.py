@@ -359,15 +359,14 @@ def _force_emoji(raw: str) -> str:
 #   "server": each server's own value, set by that server's owner, its administrators or the bot owner;
 #   "guild":  a bot-wide default (bot owner) that a server may override (as for "server");
 #   "global": one value for the whole bot, read from `cfg` only and set by the bot owner only.
-SETTING_SCOPES = ("server", "guild", "global")
 
 
 @dataclass(frozen=True)
 class Setting:
     """One editable setting. `key` is both the .env variable and the attribute on `cfg`; `parse` turns the raw
     text into the value (raising ValueError with a user-facing reason). `blank_means_default` is False only
-    where a blank value is meaningful (FORCE_TRANSLATE_EMOJI: blank turns it off). `scope` is one of
-    SETTING_SCOPES and decides who may change the value (see /config). `description` is the one line /config shows
+    where a blank value is meaningful (FORCE_TRANSLATE_EMOJI: blank turns it off). `scope` is "server", "guild" or
+    "global" (above) and decides who may change the value (see /config). `description` is the one line /config shows
     next to the key."""
     key: str
     default: str
