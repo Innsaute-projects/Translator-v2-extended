@@ -1,0 +1,17 @@
+# base baseline, 170 areas probed
+CHANGED translatebot/api/client.py:TranslationAPIClient.chat[pin-bt]  diff: tasks/scope/batch-wave-2/translatebot_api_client.py_TranslationAPIClient.chat_pin-bt_.diff
+CHANGED translatebot/api/parsing.py:_parse_batch  diff: tasks/scope/batch-wave-2/translatebot_api_parsing.py__parse_batch.diff
+CHANGED translatebot/api/parsing.py:parsing[pin]/_is_skip  diff: tasks/scope/batch-wave-2/translatebot_api_parsing.py_parsing_pin___is_skip.diff
+CHANGED translatebot/api/parsing.py:parsing[pin]/_is_whole_skip  diff: tasks/scope/batch-wave-2/translatebot_api_parsing.py_parsing_pin___is_whole_skip.diff
+CHANGED translatebot/api/parsing.py:parsing[pin]/_parse_batch[1]  diff: tasks/scope/batch-wave-2/translatebot_api_parsing.py_parsing_pin___parse_batch_1_.diff
+CHANGED translatebot/api/parsing.py:parsing[pin]/_parse_batch[2]  diff: tasks/scope/batch-wave-2/translatebot_api_parsing.py_parsing_pin___parse_batch_2_.diff
+CHANGED translatebot/api/parsing.py:parsing[pin]/_result_from_entry  diff: tasks/scope/batch-wave-2/translatebot_api_parsing.py_parsing_pin___result_from_entry.diff
+CHANGED translatebot/api/parsing.py:parsing[tx]/_parse_batch[2]  diff: tasks/scope/batch-wave-2/translatebot_api_parsing.py_parsing_tx___parse_batch_2_.diff
+CHANGED translatebot/api/parsing.py:parsing[tx]/_result_from_entry[labels]  diff: tasks/scope/batch-wave-2/translatebot_api_parsing.py_parsing_tx___result_from_entry_labels_.diff
+CHANGED translatebot/commands/helpers.py+translate.py:links[cm]/_fetch_range  diff: tasks/scope/batch-wave-2/translatebot_commands_helpers.py_translate.py_links_cm___fetch_range.diff
+CHANGED translatebot/context.py:_context_text[pin-st]  diff: tasks/scope/batch-wave-2/translatebot_context.py__context_text_pin-st_.diff
+CHANGED translatebot/context.py:_trim_oldest[hunt-st]  diff: tasks/scope/batch-wave-2/translatebot_context.py__trim_oldest_hunt-st_.diff
+CHANGED translatebot/context.py:format_context[pin-st]  diff: tasks/scope/batch-wave-2/translatebot_context.py_format_context_pin-st_.diff
+CHANGED translatebot/text.py:helpers[pin]/_parse_message_link  diff: tasks/scope/batch-wave-2/translatebot_text.py_helpers_pin___parse_message_link.diff
+CHANGED translatebot/text.py:helpers[tx]/_parse_message_link  diff: tasks/scope/batch-wave-2/translatebot_text.py_helpers_tx___parse_message_link.diff
+CHANGED 15 areas

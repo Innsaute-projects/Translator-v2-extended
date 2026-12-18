@@ -41,6 +41,7 @@
   "LANGDETECT_CODES",
   "_base_language",
   "same_language",
+  "normalize_language",
   "_language_code",
   "_number",
   "_choice",
@@ -169,7 +170,9 @@
  ],
  "translatebot.api.client": [
   "TranslationAPIClient",
-  "_log_request_failure"
+  "_log_request_failure",
+  "NoKeyAvailable",
+  "ChatReply"
  ],
  "translatebot.bot.batching": [
   "PendingMessage",

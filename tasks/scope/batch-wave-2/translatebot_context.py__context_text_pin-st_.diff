@@ -1,0 +1,5 @@
+--- baseline
++++ current
+@@ -1 +1 @@
+-['hi there', 'hi there', '', 15, 7]
++['hi there', 'hi there', '', 14, 7]

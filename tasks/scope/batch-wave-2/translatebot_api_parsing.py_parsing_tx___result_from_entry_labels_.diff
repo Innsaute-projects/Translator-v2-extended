@@ -1,0 +1,5 @@
+--- baseline
++++ current
+@@ -1 +1 @@
+-[[('Hello there', 'English', False, False)], [('Hello there', 'english', False, False)], [('Hello there', 'en_US', False, False)], [('helo there', 'en-US', True, False)], [('Hello there', 'eng', False, False)], [('helo there', 'EN', True, False)], [('Hello there', 'fr', False, False)], [('Hello there', 'zh-tw', False, False)], [('Hello there', 'unknown', False, False)], [('Hello there', 'English (heavily', False, False)]]
++[[('helo there', 'en', True, False)], [('helo there', 'en', True, False)], [('helo there', 'en', True, False)], [('helo there', 'en', True, False)], [('helo there', 'en', True, False)], [('helo there', 'en', True, False)], [('Hello there', 'fr', False, False)], [('Hello there', 'zh-tw', False, False)], [('Hello there', 'unknown', False, False)], [('helo there', 'en', True, False)]]
