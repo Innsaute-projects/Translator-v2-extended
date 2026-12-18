@@ -205,7 +205,7 @@ text unless they are about logging.
 - Fresh worktree: `scripts/setup.sh` (symlinks `.venv` to the main checkout's; installs `requirements-dev.txt` when it changes).
 - `scripts/check.sh [pytest args]`: all tests except `tests/seams` and `tests/diff`. Prints failures and a final `PASS`/`FAIL`; full output in `.check/last.txt`; lock `/tmp/translator-check.lock`. Subset: `scripts/check.sh tests/hunt/TX` or `scripts/check.sh -k parse`.
 - `scripts/check-seams.sh`: output in `.check/seams.txt`. Split tasks run it as part of their done-check, and the orchestrator runs it at every merge.
-- `scripts/check-scope.sh --label <name> [--base <ref>]`: the baseline tag is `baseline`. Writes `tasks/scope/<name>.txt` and never fails. The tag moves only with the user's explicit yes.
+- `scripts/check-scope.sh --label <name> [--base <ref>]`: the baseline tag is `baseline`. Writes `tasks/scope/<name>.txt` and never fails. The orchestrator moves the tag itself after each merge, once every changed area is explained (run-loop step 5.6).
 - `.venv/bin/python scripts/check-verbatim.py [module …]`: split proof. Each module must equal its baseline lines,
   apart from the docstring and imports; command groups are compared as concatenated `register()` bodies. Valid
   only until cleanup starts.
@@ -797,7 +797,7 @@ Owns:        translatebot/bot/core.py, translatebot/commands/translate.py, trans
              in tests/hunt/BT/test_hunt_core.py only BH-BT-6 and -7; in tests/hunt/CM/test_hunt_translate.py only
              BH-CM-6 and -10; in tests/hunt/CM/test_hunt_ask_admin.py only BH-CM-7 and -9
              (questions answered 2026-12-18:) in tests/hunt/BT/test_hunt_client.py and tests/regress/test_bt_1_ask_failure_text.py
-             only the `.text` edits for `ChatReply`; in tests/diff/probes_pin_bt.py only `**kwargs` on the fake `complete`
+             only the `.text` edits for `ChatReply`; in tests/hunt/CM/test_probes_cm.py only the `_fetch_range` assert (BH-CM-6)
 Produces:    BH-BT-6; BH-BT-7 at its cause (whether a request was sent is known where it is sent: every caller that
              counts today counts only sent requests); BH-BT-21 (W2-9: `notify_log_channel` writes an alert it could not
              post to the console log as a warning, with the server id; no other channel); BH-CM-6 (W2-6); BH-CM-10;

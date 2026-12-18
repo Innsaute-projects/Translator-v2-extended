@@ -285,3 +285,21 @@
 2026-12-18 11:45:01	36	verify	CONCERNS 3
 2026-12-18 11:45:02	35	note	questions answered: ChatReply, empty reply = failure, on_sent per HTTP request; 3 test files + 1 probe line added to Owns
 2026-12-18 11:45:18	34	built	BH-TX-7..10 fixed; check PASS; check-scope 8 areas in parsing.py
+2026-12-18 11:45:47	36	done	verify CONCERNS 3: 1 fixed (<> only as a pair; trailing text/slash were refused before too), 2 not an issue (no global-scope channel setting; bot-wide set is owner-only), 3 intended (ST-13); LOG-1: root keeps config.py's handler, discord lines propagate once
+2026-12-18 11:46:40	34	verify	CONCERNS 2
+2026-12-18 11:47:06	34	note	verify CONCERNS 2: both defects sent to owner (same_language normalises both sides; recognised set = all ISO 639-1, not only langdetect)
+2026-12-18 11:48:48	34	built	review round 1: same_language normalised, ISO 639-1 table; check PASS
+2026-12-18 11:49:20	35	note	question answered: test_probes_cm.py:56 assert approved; BT-7 redesigned to NoKeyAvailable + on_sent once per call (decisions.md)
+2026-12-18 11:49:21	34	verify	NO CONCERNS
+2026-12-18 11:49:25	35	assumption	BT-21: every alert notify_log_channel can't post (none set, missing, send failed) is logged as a warning; existing BT-3 routing to the global channel kept
+2026-12-18 11:49:25	35	assumption	BT-6: _deliver also drops an in-flight result when a newer request for the message waits (batch or queue); its requesters join that one
+2026-12-18 11:49:28	34	done	verify round 2 NO CONCERNS (round 1: 2 defects fixed by owner)
+2026-12-18 11:51:38	35	built	7 findings fixed; check PASS; scope 2 areas in Owns; report tasks/task-35.report.md
+2026-12-18 11:52:44	35	verify	CONCERNS 4
+2026-12-18 11:53:20	35	note	verify CONCERNS 4: all four are defects, sent to owner (alert window always claimed; BT-6 prep visibility + absorbed failures; on_sent only when sent; /ask give-back on every no-answer path)
+2026-12-18 11:56:25	35	built	verify round 1: 4 fixes; check PASS (1142); scope 2 areas in Owns
+2026-12-18 11:56:55	35	verify	CONCERNS 2
+2026-12-18 11:57:10	35	note	verify round 2 CONCERNS 2: 5 not a defect (decision recorded); 6 sent to owner (charge once the model answered)
+2026-12-18 11:58:04	35	built	verify round 2: /ask charged+stored on model answer; check PASS (1143)
+2026-12-18 11:58:15	35	verify	NO CONCERNS
+2026-12-18 11:58:24	35	done	verify round 3 NO CONCERNS (round 1: 4 defects fixed; round 2: 1 defect fixed, 1 ruled by decision)

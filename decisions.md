@@ -72,3 +72,6 @@
 2026-12-18  W2-10 (CM-18): /config in a server shows a channel setting whose value is the bot-wide one as `(hidden)` to everyone except the bot owner, in show, set and reset replies (user, per recommendation)
 2026-12-18  Baseline: the orchestrator may move `baseline` to the wave-2 merge without asking again (user, standing for wave 2)
 2026-12-18  Task 35 questions: `chat` returns ChatReply(text, failed); an empty model response counts as a failed /ask (call given back, not stored); api_calls counts each HTTP request sent (a failover retry counts again) (orchestrator; told to the user)
+2026-12-18  Task 35 BT-7 design revised (replaces the "each HTTP request" part of the task 35 line above): `complete` raises NoKeyAvailable when no request was sent; translate_batch/translate_single call `on_sent` once per call that reached the API, so api_calls stays one per call, failover included (orchestrator; told to the user)
+2026-12-18  BT-21 follow-up: a post-failure alert written only to the console uses up its POST_FAILURE_ALERT_INTERVAL window like a posted one (stops console spam); the two "does not use up the window" pins are inverted (orchestrator; told to the user)
+2026-12-18  CM-7 detail: an /ask call is charged and its turn stored once the model returned an answer, even if showing it fails; it is given back only when no answer came (orchestrator)

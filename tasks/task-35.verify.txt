@@ -1,0 +1,43 @@
+CONCERNS 4
+Reviewed e7da1be..9860369
+Concerns:
+1. bot/core.py `_alert_post_failure` + `notify_log_channel` (BT-21): an alert that is not posted does not use up the per-channel window, and now every such alert also writes a console warning. A server with no log channel and a busy channel the bot cannot post in could log one warning per message, every message. This is console spam where the window was meant to stop repeats.
+2. bot/core.py `_sort_batch` / `_deliver` (BT-6): when an edit is merged, the queued entry is taken out of `_queue` before `await gather_context`. While that await runs, the entry is neither in `_queue` nor in an open batch, so `_waiting_request` cannot see it. If an in-flight older result arrives in that window, `_deliver` re-queues it as `updated`, which could translate or post the same message twice. Separately, if the later flush or call fails, the merged requesters lose their reply (the owner noted this).
+3. api/client.py `_complete_translation` `on_sent` in `finally` (BT-7): a cancelled call (CancelledError while waiting on `acquire`, before any request went out) is not NoKeyAvailable, so it still counts an API call. This affects /stats accuracy when tasks are cancelled at shutdown.
+4. commands/ask.py `ask_command` (CM-7): the reserved quota is given back only when `chat` returns `failed`. An exception or cancellation between the reservation and the reply (in `gather_channel_history`, or a CancelledError inside `chat`, which `except Exception` does not catch) keeps the call charged with no answer shown.
+Design choices:
+- An /ask timeout, request error or empty model answer is a failure: shown, not charged, and not stored in the history (W2-7; empty-as-failure by the owner, Q1b approved).
+- The quota is given back only if the UTC day has not changed since the reservation (owner).
+- A whitespace-only system_override counts as no override. A user without permission who sends one is no longer refused, and the footer does not mention an override (W2-8, owner applied this before the permission check).
+- A whitespace-only saved prompt also falls back to the default (owner).
+- /translate range with links from two channels is refused as "❌ Both messages must be in the same channel."; a bare ID counts as the current channel (W2-6 for the text; the bare-ID rule is the owner's).
+- Range lines count in /stats translations after sending, cached lines included, one per line shown (owner, CM-10). This is unlike the auto path, where cached hits count as cache hits.
+- An alert is logged to the console even when no log channel is configured at all, not just when sending fails (owner's assumption, beyond W2-9's wording).
+- An API call counts once per call even across key failover, and is not counted when no key was available (owner, decisions).
+- An in-flight result is dropped when a newer request with different text waits for the same message, and its requesters' interactions join that request (owner's assumption).
+--- Round 2 (re-check) ---
+CONCERNS 2
+Reviewed 9860369..ffaf75f
+Earlier concerns:
+1. Resolved. `_alert_post_failure` now always claims the window, so an alert that is not posted is logged at most once per interval.
+2. Resolved. Requests a flush has taken out are visible through `_preparing`, and a failed flush now tells the queued requesters it took out.
+3. Resolved. `on_sent` runs only after a success or after an Exception from a sent request; cancellation and NoKeyAvailable count nothing.
+4. Resolved. `ask_command` gives the call back in `finally` on every path that ends without an answer shown.
+New concerns:
+5. tests/pin/BT/test_post_failure_alerts.py: two pins are inverted (`test_unsent_alert_does_not_use_up_the_window` and `test_alert_whose_send_fails_does_not_use_up_the_window`). No decisions.md line covers this, and the old behaviour was pinned on purpose. Effect: after an operator first sets LOG_CHANNEL_ID, or a transient send error to the log channel, the next post-failure alert for that channel stays out of Discord for the whole POST_FAILURE_ALERT_INTERVAL.
+6. commands/ask.py `ask_command`: `answered` is set only after every followup embed is sent. If a later chunk of a long answer fails to send, or the task is cancelled mid-send, the user has already seen part of a paid model answer, but the call is given back and the turn is not stored in the history. The history is also now written after those send awaits, so two overlapping /ask calls of one user could store their turns in a different order than before.
+New design choices:
+- An alert that reached only the console uses up the per-channel alert window, the same as a posted one (owner, on the orchestrator's instruction; reverses an earlier pin, no decisions.md line; per plan, but doubtful: it delays the first Discord alert after a log channel is set).
+- A failed flush now also sends the failure reply to the requesters of a queued request it took out to rebuild (owner).
+- A request that was sent and then cancelled is not counted as an API call (owner).
+- The /ask call is given back whenever no full model answer was shown, including errors before the request and Discord send failures (owner).
+--- Round 3 (re-check) ---
+NO CONCERNS
+Reviewed ffaf75f..a16145c
+Earlier concerns:
+1-4. Resolved in round 2.
+5. Closed. decisions.md line 76 (BT-21 follow-up) now covers the two inverted pins.
+6. Resolved. The /ask turn is charged and stored as soon as `chat` returns a good reply, before the followup awaits. A send failure no longer gives back a paid answer, and history writes no longer wait on Discord sends.
+New concerns: none. Beyond its own case I looked at the `finally` give-back path: after a good reply, an exception or cancellation during sending leaves the call charged, and before the reply it is still given back.
+New design choices:
+- A good model answer stays charged and stored even if Discord fails to deliver it to the user (owner).

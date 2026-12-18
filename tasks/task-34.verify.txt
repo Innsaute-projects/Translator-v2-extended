@@ -1,0 +1,27 @@
+CONCERNS 2
+Reviewed e7da1be..bf6c491
+Concerns:
+1. parsing._result_from_entry with /translate language:<name> (commands/translate.py, _normalize_language_arg keeps a typed name like "english" as the target): the source label is now normalised to "en" but the target is still compared as typed, so same_language("en", "english") is false. Before, a model label "English" matched a typed "english" and the text was skipped; now a text already in the target language is "translated" and counted. The owner noted this in its report (BH-TX-15 area) but it is a regression this change causes on that path, not a pre-existing one.
+2. normalize_language / embeds.py header and /stats (glossary.py top-5): any language outside langdetect's 55 profiles (Latin, Esperanto, Malay, Irish, Hausa, Yoruba, ...) now becomes "unknown", both in the posted embed's "(unknown → en)" header and in by_language; the stats merge on load folds every such old row (e.g. "Latin", "Malay") into one "unknown" row for good once saved, so that per-language history is lost and cannot be split again.
+Beyond their own case I looked at: record_translation callers (core.py reaction/batch, translate.py), the in-memory TranslationCache (not persisted, so no old raw labels survive a restart), failed results not being cached (reaction path retries are a new paid call, as before for failures), and the core failure paths that missing entries now reach.
+Design choices:
+- Unrecognised labels become "unknown", and only langdetect codes are kept as codes, so a model's correct ISO code for a language langdetect lacks ("la", "eo", "ms") is also "unknown" (decisions W2-1 says "unrecognised -> unknown"; the owner chose langdetect's list as "recognised"). Per plan, but doubtful: see concern 2.
+- The embed header now shows the code ("fr → en") rather than the model's wording ("French → en") (follows from W2-1; owner did not mention it).
+- Old by_language rows are merged in memory on load and written only with the next save; no one-off rewrite (owner).
+- Alias table: English names and ISO 639-2 only; names in other languages ("Français", "Deutsch") are "unknown"; "zh"/"chinese"/"mandarin" -> zh-cn, Hant/TW/HK/MO and Cantonese -> zh-tw; "English (US)"-style labels map by their first word (owner).
+- Only an exact "SKIP" is the skip marker, also for a whole-reply skip: a reply of bare "skip." or `SKIP` now fails every item instead of skipping them (W2-2; owner extended it to _is_whole_skip).
+- An item with no entry fails (not skipped) and so shows in footers/alerts as a failure; ids exactly 1..n shift by one, any other id set is not matched by position (W2-3).
+- A stringified list label such as "['fr']" is now "unknown" rather than kept (owner).
+- MAX_LANGUAGE_LABEL left in config.py, now unused (owner).
+Approvals: no snapshot, prompt or store-shape change in the diff; no approved-changes file needed. Changed pin and hunt tests are covered by W2-1..W2-3; the two test_translate.py range tests are within task 34's Owns.
+--- Round 2 (re-check) ---
+NO CONCERNS
+Reviewed bf6c491..60337e1
+Earlier concerns:
+1. Resolved: same_language now normalises both sides, so a typed "english" target matches a model "English"/"en" label (regress test added).
+2. Resolved: recognition now covers every ISO 639-1 code, its English names and ISO 639-2 codes, so Latin, Esperanto, Malay etc. keep their own code in the embed and stats; only labels outside that set merge into "unknown".
+New concerns: none. Beyond its own case I looked at the other reader of same_language, text.py's langdetect pre-filter (top.lang vs the server's TARGET_LANGUAGE): both are langdetect codes, which all normalise to themselves, so that filter behaves as before.
+New design choices:
+- Norwegian Bokmal and Nynorsk ("nb", "nn", "nob", "nno", names) are counted as "no", including in stats and the embed header (owner).
+- When either label is unrecognised, same_language falls back to the old raw base comparison, so a typed target and a model label that are the same unrecognised word (e.g. "klingon"/"Klingon") still count as the same language; two different unrecognised labels do not (owner).
+- Names are still English only ("Français", "Deutsch" stay "unknown") (owner, unchanged from round 1).
