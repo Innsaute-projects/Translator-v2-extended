@@ -891,7 +891,8 @@ Owns:        translatebot/text.py (detection), translatebot/config.py (the setti
              language lookup), translatebot/stores/guild_config.py (dropping the retired key on load), requirements.txt,
              .env.example, tests/conftest.py (setting list), every test naming LANGDETECT_CONFIDENCE_THRESHOLD or pinning
              langdetect results (pin, multi, diff probes), tests/hunt/TX/test_hunt_text.py (BH-TX-12, -14 only),
-             tests/regress/test_tx_21_*.py, test_w3_d*.py (new), tasks/approved-changes/task-38.tsv
+             tests/regress/test_tx_21_*.py, test_w3_d*.py (new), tasks/approved-changes/task-38.tsv;
+             tests/seams/module_map.json (LANGDETECT_CODES -> TARGET_LANGUAGE_CODES only; answered 2026-12-18)
 Produces:    - one lingua detector for the whole bot (LanguageDetectorBuilder.from_all_languages(), high accuracy), built
                once and reused; langdetect leaves requirements and code
              - detect_foreign_language(text, settings): same pre-filters as today (cleaning, letters, shorthand
