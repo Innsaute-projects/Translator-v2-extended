@@ -366,3 +366,7 @@
 2026-12-18 14:19:54	41	launched	worktree /home/innsaute/translator/.claude/worktrees/agent-a3a5415b6770ce65f, branch worktree-agent-a3a5415b6770ce65f
 2026-12-18 14:19:56	43	launched	worktree /home/innsaute/translator/.claude/worktrees/agent-a594da269ceedfbe5, branch worktree-agent-a594da269ceedfbe5
 2026-12-18 14:20:43	41	question	W3-1 removes bot._posts; tests/diff/probes_pin_bt.py:247 (outside my Owns) reads bot._posts.get(k): propose dropping its 'posts' key (one line)
+2026-12-18 14:21:31	44	built	TX-17, TX-18, TX-19 fixed; check 1294 PASS + 13 xfail; seams PASS; scope 7 areas (config parsers, detection), all TX-17/18/19; base 1f8ef45
+2026-12-18 14:21:56	44	verify	CONCERNS 3
+2026-12-18 14:22:10	43	built	CM-12, CM-13, CM-15, NEW-1 fixed; check PASS; report tasks/task-43.report.md
+2026-12-18 14:23:14	44	done	verify CONCERNS 3: 1 fixed (FE0F-presented signs accepted), 2 = existing rules (bad stored server value dropped and logged, bad .env value stops startup naming it; told to the user), 3 not an issue (pins aren't snapshots; Discord IDs are ASCII)

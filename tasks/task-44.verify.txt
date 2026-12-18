@@ -1,0 +1,11 @@
+CONCERNS 3
+Reviewed 1f8ef45..c2048d7
+Concerns:
+1. config.py _is_one_emoji: acceptance is "Unicode category So" plus keycaps/flags/ZWJ. Real emoji that are not category So (e.g. ‼️ ⁉️ ℹ️ 〰️ 〽️, and ↔ ↩ style arrows that are Sm) would now be refused as FORCE_TRANSLATE_EMOJI. The old code accepted them. A user who sets one of these gets "must be a single emoji".
+2. A FORCE_TRANSLATE_EMOJI already stored in a guild's settings or in .env under the old lax rule (e.g. "é", "<:name:abc>", several emoji) is not re-validated here. Check how the stored value is read at startup and in core.py reaction handling (core.py ~530, helpers.py ~78), in case a now-invalid value makes the load fail or falls back unexpectedly.
+3. tasks/approved-changes/task-44.tsv does not exist. The pin test tests/pin/TX/test_pin_config.py::test_force_emoji was edited (three accepted values turned into refusals) and relies on decision W3-9 only. Also check that the scope diffs for _optional_id (which other settings use it) are intended: now non-ASCII digits like "²" or Arabic-Indic digits are refused with "must be a numeric ID", where before they were accepted (Arabic-Indic digits, which int() does parse).
+Design choices:
+- Exactly one emoji, with flags, skin tones, ZWJ sequences, keycaps, subdivision flags and custom/animated server emoji accepted; everything else refused with the existing message (W3-9, decisions.md).
+- A flag needs exactly two regional indicators; a lone one is refused (owner).
+- Non-ASCII digits are refused in numeric ID settings, including genuine Arabic-Indic digits that int() would have parsed (owner; per plan TX-18, but doubtful for that edge).
+- Timestamps (<t:...>) and slash-command mentions (</name sub:id>) are removed before language detection, like mentions and custom emoji (TX-19).
