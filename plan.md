@@ -834,6 +834,8 @@ Owns:        translatebot/prompts.py, translatebot/api/parsing.py, translatebot/
 Does NOT:    change what the model returns or how replies are parsed and posted ({"translations": [...]} by id; the single
              reply shape); /ask's own prompt (its channel history only changes through the shared name format);
              detection (text.py); MAX_CONTEXT_* parsing or limits (nothing is refused, P6)
+             (answered 2026-12-18:) also tests/snapshots/collect.py (max_context=5 + case "batch-en-nocontext") and
+             tests/seams/module_map.json (remove fit_to_budget only)
 
 What the model receives (exact):
 - Target language as name and code, from the ISO table task 34 added: "English (en)", "Simplified Chinese (zh-cn)",
@@ -865,7 +867,7 @@ What the model receives (exact):
   Input 'Input: {"server": "...", "channels": [{"name": "...", "transcript": [{"author": "...", "text": "..."}, {"id": 0, "author": "...", "text": "...", "reply_to": "..."}, {"skipped": true}]}]}. Each transcript is one channel\'s messages, oldest first. Translate only the messages that have an "id"; the others are context. "reply_to", when present, quotes the message being replied to.'
   Names 'Names are written "server name/username": the name the person uses in this server, then their account username after the last "/". A name with no "/" is just the username.'
   Limit 'Each message with an "id" comes with up to {max_context} earlier messages from its channel (a server setting), so a transcript is not always complete: {"skipped": true} marks where messages were left out, and what comes before it may be on another topic.'
-        (with MAX_CONTEXT_MESSAGES 0: 'Messages with an "id" come without earlier messages (a server setting); {"skipped": true} marks where messages were left out.')
+        (with MAX_CONTEXT_MESSAGES 0, and then no gap markers at all: 'Messages with an "id" come without earlier messages (a server setting), so other messages of the channel may lie between them.'; single prompt: 'It comes without earlier messages (a server setting).')
   Rule 1 'Translate the "text" of each message with an "id" into {target_language}. Use the other messages, "reply_to" and the names only to resolve meaning (who is speaking, pronouns, slang, sarcasm, inside jokes). Never translate them or include them in your output, and never put a name into a translation.'
   Rule 3 example: "lol", "bruh", "ong" (P4). Rule 6: "Return exactly one entry per message with an "id", ..." (rest as today).
 - Single prompt text: first line unchanged; Input 'Input: {"server": "...", "channel": "...", "transcript": [{"author": "...", "text": "..."}, {"id": 0, "author": "...", "text": "...", "reply_to": "..."}], "query": "..."}. The message to translate is the one with "id" 0; the messages before it are context, oldest first, and may be absent. "author" is missing for text a user typed. "query" is the user\'s question and may be empty.'
@@ -879,6 +881,34 @@ Tests:       the fake model server gains a helper giving the entries with an "id
 Shared:      none (runs alone)
 Done-check:  `check` PASS; `check-seams` PASS; `check-scope --label task-37`: changed areas only in Owns, each explained
              in the report; the report shows one rendered batch request (system + user) and one single request
+
+
+### Task 38: Detection with lingua   [owner]   (after task 37 merges: both touch config.py)
+Model:       opus
+Decisions:   decisions.md 2026-12-18 W3-D1..W3-D4; measurements in tasks/proposals/detection/ (RESULTS.md, measure.py:
+             the "both-strip:high" rule is the one chosen). Fixes BH-TX-12, BH-TX-14 (D6/D8) and new BH-TX-21.
+Owns:        translatebot/text.py (detection), translatebot/config.py (the setting swap, the langdetect seed, a lingua
+             language lookup), translatebot/stores/guild_config.py (dropping the retired key on load), requirements.txt,
+             .env.example, tests/conftest.py (setting list), every test naming LANGDETECT_CONFIDENCE_THRESHOLD or pinning
+             langdetect results (pin, multi, diff probes), tests/hunt/TX/test_hunt_text.py (BH-TX-12, -14 only),
+             tests/regress/test_tx_21_*.py, test_w3_d*.py (new), tasks/approved-changes/task-38.tsv
+Produces:    - one lingua detector for the whole bot (LanguageDetectorBuilder.from_all_languages(), high accuracy), built
+               once and reused; langdetect leaves requirements and code
+             - detect_foreign_language(text, settings): same pre-filters as today (cleaning, letters, shorthand
+               message), except W3-D4; shorthand words removed from the text before detecting (keep the text if that
+               leaves nothing); foreign when top language != target AND confidence(target) < DETECTION_TARGET_CONFIDENCE;
+               returns the code normalised like model labels (normalize_language: "zh" -> "zh-cn", ...)
+             - the target language (a langdetect-style code, e.g. "zh-cn") maps to lingua's language by its base code.
+               A TARGET_LANGUAGE value lingua lacks: list such codes in the report and ask before deciding anything.
+             - DETECTION_TARGET_CONFIDENCE replaces LANGDETECT_CONFIDENCE_THRESHOLD in SETTINGS (same scope, range 0-1,
+               default 0.05, /config description saying what it does); a per-server stored value of the old key is
+               dropped on load with one info log line, no .bad copy; an old key left in .env is ignored
+             - W3-D4: text containing Han, Hiragana, Katakana or Hangul characters skips the MIN_TEXT_LENGTH check
+Tests:       the TX-12 and TX-14 hunt tests pass without their markers; regress tests for W3-D4 (a 5-character Chinese
+             line is detected), the dropped stored key, the new setting through /config; pins that asserted langdetect
+             outputs are updated to lingua's (list each in the report)
+Done-check:  `check` PASS; `check-seams` PASS; `check-scope --label task-38` areas only in Owns, each explained; the
+             report states RSS of the test process before/after the detector is used once on the corpus
 
 ---
 

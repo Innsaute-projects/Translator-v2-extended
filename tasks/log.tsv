@@ -307,3 +307,6 @@
 2026-12-18 12:45:07	orch	note	task 37 base 660c2fd
 2026-12-18 12:45:17	37	launched	worktree /home/innsaute/translator/.claude/worktrees/agent-a3db7ada878ae79a4, branch worktree-agent-a3db7ada878ae79a4
 2026-12-18 12:48:07	orch	note	detector comparison done: tasks/proposals/detection/RESULTS.md
+2026-12-18 12:48:18	37	question	collect.py render_prompt max_context param; module_map drop fit_to_budget; single N=0 wording (sent to main)
+2026-12-18 12:48:31	37	note	questions answered: collect.py + module_map edits allowed; single N=0 wording; N=0 = no gap markers (plan.md updated)
+2026-12-18 12:48:39	37	assumption	orchestrator answered: collect.py+module_map edits allowed; single N=0 'It comes without earlier messages'; N=0 batch: no gap markers, new N=0 line
