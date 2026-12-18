@@ -23,3 +23,20 @@ async def test_calls_share_one_session_closed_with_the_bot(flow_bot, fake_discor
     assert len(fake_model.requests) == 2 and len(sessions) == 1
     await flow_bot.close()
     assert sessions[0].closed
+
+
+async def test_a_call_after_close_fails_and_opens_no_session(data_dir, monkeypatch):
+    from translatebot.api.client import TranslationAPIClient
+    from translatebot.api.keys import ApiKey, ApiKeyStore
+
+    async def alerts(text):
+        pass
+    store = ApiKeyStore()
+    store.keys = [ApiKey("k1", "http://127.0.0.1:9/v1/chat/completions", "secret", "m", interval=0.0)]
+    client = TranslationAPIClient(store, alerts)
+    await client.close()
+    opened = []
+    monkeypatch.setattr(aiohttp, "ClientSession", lambda *a, **k: opened.append(1))
+    reply = await client.chat("hello", "system", [])
+    assert reply.failed and reply.text == "⚠️ Request failed. The details are in the bot's log."
+    assert opened == [] and client._session is None and store.keys[0].calls == 0

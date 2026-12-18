@@ -241,7 +241,7 @@ async def test_reaction_is_deduplicated_per_revision(world):
     await fake_discord.react(message, fake_discord.member_of(111, 205))
     await fake_discord.react(message, fake_discord.member_of(111, 201))
     assert len(fake_model.requests) == 1 and len(channel.sent) == 1
-    assert bot._reaction_translated[message.id] == bot.revision_for(111)
+    assert bot._reaction_translated[message.id] == (bot.revision_for(111), GERMAN)
     bot.bump_revision()
     fake_model.reply_json({"translation": "Again", "source_language": "de"})
     await fake_discord.react(message, fake_discord.member_of(111, 201))
@@ -312,7 +312,7 @@ async def test_reaction_failure_is_not_remembered_and_skip_is(world, caplog):
     bot.on_demand_cooldowns.clear()  # past the member's on-demand cooldown (D4)
     fake_model.reply("SKIP")
     await fake_discord.react(message, fake_discord.member_of(111, 205))
-    assert channel.sent == [] and bot._reaction_translated[message.id] == bot.revision_for(111)
+    assert channel.sent == [] and bot._reaction_translated[message.id] == (bot.revision_for(111), GERMAN)
 
 
 # --- translate_message ---
@@ -446,7 +446,7 @@ async def test_dedicated_channel_missing_posts_in_the_source_channel_and_alerts(
     assert [s.embed.description for s in log.sent] == [
         "⚠️ The translations channel is missing or unreachable: translations post in their own channels until it's fixed."]
     assert "Dedicated translations channel 123 of guild 222 not found" in caplog.messages
-    assert message.id in bot._translated and bot._reaction_translated[message.id] == bot.revision_for(222)
+    assert message.id in bot._translated and bot._reaction_translated[message.id][0] == bot.revision_for(222)
 
 
 async def test_no_api_key_drops_the_queue(world, caplog):

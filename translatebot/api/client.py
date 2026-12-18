@@ -55,15 +55,20 @@ class TranslationAPIClient:
         self._changed = asyncio.Condition()
         self._next_start = 0.0
         self._session: Optional[aiohttp.ClientSession] = None  # one HTTP session for every call (see _http)
+        self._closed = False
 
     def _http(self) -> aiohttp.ClientSession:
-        """The client's HTTP session, created on first use (so connections to the endpoints are reused)."""
+        """The client's HTTP session, created on first use (so connections to the endpoints are reused). Raises
+        APIError once the client is closed: no session is opened again."""
+        if self._closed:
+            raise APIError("the API client is closed")
         if self._session is None or self._session.closed:
             self._session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=API_TIMEOUT_SECONDS))
         return self._session
 
     async def close(self) -> None:
-        """Close the HTTP session (at shutdown)."""
+        """Close the HTTP session (at shutdown). Calls made afterwards fail without sending anything."""
+        self._closed = True
         if self._session is not None and not self._session.closed:
             await self._session.close()
         self._session = None
@@ -115,6 +120,8 @@ class TranslationAPIClient:
     async def complete(self, messages: List[Dict[str, str]], temperature: float, key: Optional[ApiKey] = None) -> str:
         """Chat completion on `key` (already claimed) or the next available key, failing over on errors. Raises
         NoKeyAvailable when no request was sent at all, else the last request's error."""
+        if self._closed:
+            raise NoKeyAvailable("the API client is closed (the bot is shutting down)")
         tried: Set[str] = set()
         error: Exception = NoKeyAvailable("no API key available")
         while True:

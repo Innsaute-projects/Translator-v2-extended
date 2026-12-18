@@ -24,3 +24,10 @@ Scope (check-scope --label task-41): 3 areas, all core.py: _take_packed[bt], _ta
 
 Assumptions: BT-12 implemented with `_reaction_translated` (public post per revision) rather than a revision in `_translated`, since a private (menu) translation must not block a public reaction; on_raw_message_edit handles only uncached messages (cached ones go to on_message_edit, so no double handling).
 Open: test clients that are never closed (e.g. hunt test_hunt_client's closed_client) keep their session until GC; no warnings seen in check.
+
+## Verify round 1 (tasks/task-41.verify.txt), all 3 fixed
+1. Flushes at shutdown: batch tasks (windows and immediate flushes) now go through `_spawn` (returns the task), so close() cancels every one. Once `_closing` is set: _flush returns before queueing and skips cached posts, the dispatcher stops (a claimed key is released), _deliver posts nothing, _enqueue tells the restart line. Test: tests/regress/test_bt_18_shutdown_notice.py::test_a_flush_under_way_at_shutdown_neither_queues_nor_posts.
+2. API client after close(): `_closed` flag; complete() raises NoKeyAvailable (nothing sent, not counted, normal failure reply) and `_http()` raises APIError instead of opening a session. Test: tests/regress/test_bt_20_one_http_session.py::test_a_call_after_close_fails_and_opens_no_session.
+3. W3-10 with text: `_reaction_translated` is now message id -> (revision, text) for a public post or a skip; the check moved after fetch_message and compares the current text. Tests: tests/regress/test_bt_12_reaction_after_edit.py (held edit; edit to English).
+Tests changed: tests/pin/BT/test_core.py (3 asserts on the new value shape); tests/multi/test_settings.py:243 `[message.id][0] == started` (outside Owns, main approved "one map").
+Checks: `check` PASS (1285 passed, 1 skipped, 10 xfailed); seams PASS; scope unchanged (3 areas, as above).
