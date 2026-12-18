@@ -17,3 +17,6 @@ Additions: `_LIST_PAGE_CHARS` (module constant in apikey.py, not exported). No s
 Checks: `scripts/check.sh` PASS (1277 passed, 1 skipped, 13 xfailed); `check-scope --label task-43` (base 1f8ef45): UNCHANGED (probes do not cover these replies).
 Assumptions: the 5000-character page budget leaves room for title and footer under Discord's 6000 limit.
 Open issues: none.
+
+## Verify round 1
+CM-15 refined: `ask_history` is now dropped only after a successful `disallow` (user was on the list), not on the "wasn't on the allow-list" path. Tests: new `tests/regress/test_cm_15_askallow_remove_history.py` (both paths). check PASS (1279 passed, 1 skipped, 13 xfailed).
