@@ -56,8 +56,9 @@ def register(bot: TranslateBot) -> None:
                 f"📵 You've used all {limit} of your `/ask` calls for today. They reset at midnight UTC.", ephemeral=True
             )
             return
-        # The day's call is reserved now (parallel calls can't pass the limit) and given back on every path that
-        # ends without a model answer shown to the user: a failed request, an error or a cancellation.
+        # The day's call is reserved now (parallel calls can't pass the limit). It is charged, and the turn stored,
+        # once the model gave an answer; on every other path (a failed request, an error or a cancellation before
+        # the answer) it is given back.
         quota_day = bot.ask_config.usage_day
         answered = False
         try:
@@ -71,6 +72,10 @@ def register(bot: TranslateBot) -> None:
 
             history = bot.ask_history.setdefault(interaction.user.id, [])
             reply = await bot.api.chat(prompt, system_prompt, list(history) if include_history else [])
+            if not reply.failed:  # a failure is shown, but neither charged nor kept as the model's answer
+                history += [{"role": "user", "content": prompt}, {"role": "assistant", "content": reply.text}]
+                del history[:-ASK_HISTORY_MAX_TURNS * 2]
+                answered = True
 
             footer_bits = []
             if system_override:
@@ -81,10 +86,6 @@ def register(bot: TranslateBot) -> None:
                 footer_bits.append(f"{len(shared_messages)} channel messages included")
             for embed in _reply_embeds(reply.text, prompt, footer_bits):
                 await interaction.followup.send(embed=embed, ephemeral=not public)
-            if not reply.failed:  # a failure is shown, but neither charged nor kept as the model's answer
-                history += [{"role": "user", "content": prompt}, {"role": "assistant", "content": reply.text}]
-                del history[:-ASK_HISTORY_MAX_TURNS * 2]
-                answered = True
         finally:
             if not answered:
                 bot.ask_config.give_back_daily_quota(interaction.user.id, quota_day)

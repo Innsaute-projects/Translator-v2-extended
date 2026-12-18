@@ -29,3 +29,7 @@ Assumptions: BT-21 also logs when no log channel is set at all.
 3. BT-7: `_complete_translation` calls `on_sent` after a success or after an `Exception` from a sent request. `NoKeyAvailable` and cancellation count nothing, and nothing runs in a `finally`. Test: `tests/regress/test_bt_7_cancelled_call_not_counted.py`.
 4. CM-7: `ask_command` runs under try/finally with an `answered` flag. The call is given back unless a model answer was shown. Errors and cancellation are included. The history is stored after the answer is sent. Test: `tests/regress/test_cm_7_give_back_quota.py::test_an_error_before_the_answer_gives_the_call_back`.
 Checks: full `check` PASS (1142 passed, 1 skipped, 31 xfailed). check-scope is unchanged: 2 areas, both in Owns.
+
+## Verify round 2
+- Concern 5: not a defect (orchestrator decision, in decisions.md).
+- Concern 6 fixed: `/ask` charges the call and stores the turn as soon as `chat` returns a good reply, before any followup is sent. The `finally` gives the call back only when no model answer arrived (a failure, or an exception or cancellation before the reply). New test: `tests/regress/test_cm_7_give_back_quota.py::test_a_good_answer_stays_charged_and_stored_when_sending_it_fails`. Checks: `check` PASS (1143 passed, 1 skipped, 31 xfailed); check-scope still shows the same 2 areas in Owns.
