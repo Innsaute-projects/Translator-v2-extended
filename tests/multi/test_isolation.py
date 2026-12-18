@@ -678,9 +678,9 @@ async def test_config_set_show_and_reset_stay_in_their_server(flow_bot, fake_dis
     reply = await slash(fake_discord, "config set", 111, 3000, 205, key="TARGET_LANGUAGE", value="ja")
     assert reply.last.content.endswith("applies to this server only.")
     other = await slash(fake_discord, "config show", 222, 4000, 205, key="TARGET_LANGUAGE")
-    assert other.last.content == "`TARGET_LANGUAGE`: `en` · default"
+    assert other.last.content.startswith("`TARGET_LANGUAGE`: `en` · default\n-# ")
     mine = await slash(fake_discord, "config show", 111, 3000, 205, key="TARGET_LANGUAGE")
-    assert mine.last.content == "`TARGET_LANGUAGE`: `ja` · this server"
+    assert mine.last.content.startswith("`TARGET_LANGUAGE`: `ja` · this server\n-# ")
     await slash(fake_discord, "config set", 222, 4000, 205, key="TARGET_LANGUAGE", value="fr")
     await slash(fake_discord, "config reset", 111, 3000, 205, key="TARGET_LANGUAGE")
     assert (flow_bot.settings_for(111).TARGET_LANGUAGE, flow_bot.settings_for(222).TARGET_LANGUAGE) == ("en", "fr")
