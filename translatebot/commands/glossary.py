@@ -1,4 +1,4 @@
-"""Glossary commands and /stats."""
+"""Glossary commands: /glossary add, remove, list."""
 
 import discord
 from discord import app_commands
@@ -32,7 +32,7 @@ def _glossary_pages(terms: list) -> list:
 
 
 def register(bot: TranslateBot) -> None:
-    """Add the /glossary group (add, remove, list) and /stats to bot.tree."""
+    """Add the /glossary group (add, remove, list) to bot.tree."""
     glossary_group = app_commands.Group(name="glossary", description="Terms the translator should never translate.")
 
     @glossary_group.command(name="add", description="Mod only. Add a term the translator should never translate.")
@@ -86,24 +86,3 @@ def register(bot: TranslateBot) -> None:
         await interaction.response.send_message(text, ephemeral=True)
 
     bot.tree.add_command(glossary_group)
-
-    @bot.tree.command(name="stats", description="Show translation stats for this server.")
-    async def stats_command(interaction: discord.Interaction):
-        if not await _require_guild(interaction):
-            return
-        data = bot.stats.get(_guild_id(interaction))
-        embed = discord.Embed(title="Translation stats", color=discord.Color.blurple())
-        embed.add_field(name="Total translated", value=str(data["total"]), inline=False)
-        if data["by_language"]:
-            top = sorted(data["by_language"].items(), key=lambda kv: kv[1], reverse=True)[:5]
-            embed.add_field(name="Top source languages", value="\n".join(f"`{lang}` — {n}" for lang, n in top), inline=False)
-        embed.add_field(name="API calls", value=str(data["api_calls"]), inline=True)
-        embed.add_field(name="Cache hits", value=str(data["cache_hits"]), inline=True)
-        embed.add_field(
-            name="Cache size",
-            value=f"{len(bot.cache)}/{bot.cache.max_entries} entries\n{bot.cache.total_chars}/{bot.cache.max_chars} chars",
-            inline=True,
-        )
-        if data["since"]:
-            embed.set_footer(text=f"Tracking since {data['since']}")
-        await interaction.response.send_message(embed=embed)
