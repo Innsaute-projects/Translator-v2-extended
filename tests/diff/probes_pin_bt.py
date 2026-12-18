@@ -244,7 +244,6 @@ def _post_translations(ns):
     return {
         "public": channel.sent,
         "followups": followups,
-        "posts": {k: bot._posts.get(k) for k in range(100, 109)},
         "translated": [k for k in range(100, 109) if k in bot._translated],
         "requeued": (batches, edited.updated),
         "stats": bot.stats.get(111),

@@ -323,7 +323,8 @@ async def test_an_edit_is_translated_with_its_own_servers_settings(flow_bot, fak
     assert len(alpha(fake_discord).sent) == 2 and len(beta(fake_discord).sent) == 2
 
 
-async def test_deleting_a_message_deletes_only_its_own_servers_translations(flow_bot, fake_discord, fake_model):
+async def test_deleting_a_message_leaves_every_servers_translations(flow_bot, fake_discord, fake_model):
+    """decisions.md W3-1: no translation is deleted with its message, in any server's output channel."""
     fake_discord.text_channel(fake_discord.guilds[111], 3900, "translations")
     flow_bot.guild_config.set(111, "OUTPUT_MODE", "dedicated_channel")
     flow_bot.guild_config.set(111, "TRANSLATIONS_CHANNEL_ID", "3900")
@@ -334,9 +335,8 @@ async def test_deleting_a_message_deletes_only_its_own_servers_translations(flow
     shared, own = fake_discord.channels[3900], beta(fake_discord)
     assert len(shared.sent) == 1 and len(own.sent) == 1 and alpha(fake_discord).sent == []
     await fake_discord.delete(second)
-    assert own.sent[0].message.deleted and not shared.sent[0].message.deleted
     await fake_discord.delete(first)
-    assert shared.sent[0].message.deleted
+    assert not own.sent[0].message.deleted and not shared.sent[0].message.deleted
 
 
 # =====================================================================================================================
@@ -932,11 +932,10 @@ async def test_ask_channel_history_is_the_asking_servers_channel_only(flow_bot, 
 # =====================================================================================================================
 
 async def test_the_remembered_messages_are_one_memory_shared_by_all_servers(flow_bot, fake_discord, fake_model):
-    """MS-1, accepted (decisions.md 2026-12-17): the bot remembers the public posts of the last MAX_TRACKED_MESSAGES
-    messages (5000 by default, raised in .env), for all servers together. A busy server can push a quiet server's
-    message out of that memory: deleting the quiet server's message then leaves its translation behind. Scaled down
-    to 3 here."""
-    flow_bot._posts, flow_bot._translated = BoundedDict(3), BoundedDict(3)
+    """MS-1, accepted (decisions.md 2026-12-17): the bot remembers the last MAX_TRACKED_MESSAGES translated messages
+    (5000 by default, raised in .env), for all servers together. Scaled down to 3 here. Since decisions.md W3-1 no
+    translation is deleted with its message, so the quiet server's translation stays either way."""
+    flow_bot._translated = BoundedDict(3)
     fake_model.handler = echo()
     quiet = await say_in(fake_discord, 111, alpha(fake_discord), GERMAN)
     await fake_discord.settle()

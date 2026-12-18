@@ -64,6 +64,8 @@ class TranslateBot(commands.Bot):
     server, whenever an API key is free (_translate_queued), and _post_translations delivers the results.
     """
 
+    # What everyone still waiting for a translation is told when the bot shuts down (decisions.md W3-7).
+    _RESTARTING = "⚠️ The bot is restarting; try again in a minute."
     # Waits between the .env migration's tries at channels Discord could not resolve (about 30 s in all).
     _MIGRATION_RETRY_DELAYS: Tuple[float, ...] = MIGRATION_RETRY_DELAYS
 
@@ -103,16 +105,19 @@ class TranslateBot(commands.Bot):
         # Per running flush: the requests it took out of a batch or the queue and has not queued yet (it awaits their
         # context), so _waiting_request still sees them.
         self._preparing: List[List[PendingMessage]] = []
+        # Per running flush or translation call: the requests it still has to answer (shrinks as they are delivered),
+        # so a failure tells only those, and close() tells them the bot is restarting.
+        self._in_flight: List[List[PendingMessage]] = []
+        self._closing = False
         self._queue_ready = asyncio.Event()
         self._background: Set[asyncio.Task] = set()
-        # Message ids the bot remembers (bounded): translated ones (so edits re-translate), reaction translations
-        # (-> config revision, so a second reaction doesn't repeat one), deleted ones (so late results are dropped),
-        # and the public posts of each message (-> [(channel id, post id)], deleted with the message).
+        # Message ids the bot remembers (bounded): translated ones (-> the text translated, so edits re-translate),
+        # public translations (-> (config revision, text), so a reaction doesn't repeat one, W3-10) and deleted
+        # ones (so late results are dropped). Posted translations are never deleted by the bot (decisions.md W3-1).
         self._translated = BoundedDict(MAX_TRACKED_MESSAGES)
         self._reaction_translated = BoundedDict(MAX_TRACKED_MESSAGES)
         self._reaction_inflight: Set[int] = set()
         self._deleted = BoundedDict(MAX_TRACKED_MESSAGES)
-        self._posts = BoundedDict(MAX_TRACKED_MESSAGES)
         # channel id (or ("translations channel", guild id)) -> time.monotonic() of its last post-failure alert
         # (see _alert_post_failure)
         self._post_failure_alerts: Dict[Any, float] = {}
@@ -133,11 +138,13 @@ class TranslateBot(commands.Bot):
         if not self.keys.keys:
             logger.warning("No API keys configured. Add one with /apikey add.")
 
-    def _spawn(self, coroutine: Any) -> None:
-        """Run `coroutine` in the background, keeping a reference so the task is not garbage-collected mid-run."""
+    def _spawn(self, coroutine: Any) -> asyncio.Task:
+        """Run `coroutine` in the background, keeping a reference so the task is not garbage-collected mid-run (and
+        close() can cancel it)."""
         task = asyncio.create_task(coroutine)
         self._background.add(task)
         task.add_done_callback(self._background.discard)
+        return task
 
     def settings_for(self, guild_id: Optional[int]) -> GuildSettings:
         """A snapshot of a server's effective settings (the global ones for None) and of its config revision. Take
@@ -251,9 +258,39 @@ class TranslateBot(commands.Bot):
             self.stats.save_if_dirty()
 
     async def close(self) -> None:
-        """Save unsaved stats, then disconnect."""
-        self.stats.save_if_dirty()
+        """Shut down cleanly: everyone still waiting for a translation (open batches, flushes, the queue, calls in
+        flight) is told the bot is restarting (decisions.md W3-7), the background tasks (batch windows and flushes
+        included) are cancelled, the API client's HTTP session is closed and unsaved stats are saved; then disconnect.
+        From the start of close() nothing is queued or posted any more."""
+        if not self._closing:
+            self._closing = True
+            waiting = self._all_waiting()
+            current = asyncio.current_task()
+            tasks = [task for task in self._background if task is not current]
+            self._batches.clear()
+            self._queue = []
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            self._held_edits.clear()
+            await self._tell_requesters(waiting, self._RESTARTING)
+            await self.api.close()
+            self.stats.save_if_dirty()
         await super().close()
+
+    def _all_waiting(self) -> List[PendingMessage]:
+        """Every request still waiting for its translation, each requester once (a request merged into another
+        shares its requesters with it)."""
+        groups = [batch.messages for batch in self._batches.values()] + self._preparing
+        groups += [[pending for pending, _ in self._queue]] + self._in_flight
+        seen: Set[int] = set()
+        waiting: List[PendingMessage] = []
+        for pending in (pending for group in groups for pending in group):
+            interactions = [i for i in pending.interactions if id(i) not in seen]
+            seen.update(id(i) for i in interactions)
+            if interactions:
+                waiting.append(PendingMessage(pending.message, interactions=interactions))
+        return waiting
 
     async def on_ready(self):
         """Log the active configuration once connected, and run the one-time .env migration. on_ready fires again on
@@ -422,13 +459,24 @@ class TranslateBot(commands.Bot):
             await self._enqueue(PendingMessage(message, language))
 
     async def on_message_edit(self, before: discord.Message, after: discord.Message):
+        """An edit of a message in discord.py's message cache (see _edited)."""
+        if before.content != after.content:
+            await self._edited(after)
+
+    async def on_raw_message_edit(self, payload: discord.RawMessageUpdateEvent):
+        """An edit of a message no longer in discord.py's message cache (a cached one goes to on_message_edit). With no
+        earlier version to compare, its text is compared with the text that was translated."""
+        if payload.cached_message is None and self._translated.get(payload.message_id) != payload.message.content:
+            await self._edited(payload.message)
+
+    async def _edited(self, after: discord.Message) -> None:
         """Re-translate an edited message, but only one that was translated before.
 
         An edit is on-demand work of its author: inside their cooldown (ON_DEMAND_COOLDOWN) it is held and
         translated when the cooldown ends. A later edit of a held message replaces it, so only the latest text is
         translated.
         """
-        if before.content == after.content or after.id not in self._translated:
+        if after.id not in self._translated:
             return
         self.cache.invalidate(after.id)
         if after.id in self._held_edits:
@@ -480,13 +528,12 @@ class TranslateBot(commands.Bot):
         await self._forget_messages(set(payload.message_ids))
 
     async def _forget_messages(self, message_ids: Set[int]) -> None:
-        """Drop deleted messages from pending work and delete their public translations."""
+        """Drop deleted messages from pending work. Translations already posted stay up (decisions.md W3-1)."""
         for message_id in message_ids:
             self._deleted.remember(message_id)
             self.cache.invalidate(message_id)
             self._held_edits.pop(message_id, None)
         await self._notify_deleted(self._drop_pending(message_ids))
-        await self._delete_posts(message_ids)
 
     def _drop_pending(self, message_ids: Set[int]) -> List[PendingMessage]:
         """Remove these messages from the open batches and the queue; returns the removed requests."""
@@ -497,17 +544,9 @@ class TranslateBot(commands.Bot):
         self._queue = [entry for entry in self._queue if entry[0].message.id not in message_ids]
         return dropped
 
-    async def _delete_posts(self, message_ids: Set[int]) -> None:
-        """Delete the public translations posted for these messages (posts already gone are ignored)."""
-        for message_id in message_ids:
-            for channel_id, post_id in self._posts.pop(message_id, []):
-                try:
-                    await self.get_partial_messageable(channel_id).get_partial_message(post_id).delete()
-                except discord.HTTPException:
-                    pass
-
     async def on_raw_reaction_add(self, payload: discord.RawReactionActionEvent):
-        """FORCE_TRANSLATE_EMOJI translates the message publicly, once per message and config revision."""
+        """FORCE_TRANSLATE_EMOJI translates the message publicly, once per text and config revision: nothing happens
+        for a message whose current text was already posted under the same settings (decisions.md W3-10)."""
         settings = self.settings_for(payload.guild_id)
         if not self._is_force_translate_reaction(payload, settings):
             return
@@ -516,7 +555,7 @@ class TranslateBot(commands.Bot):
             return
 
         message_id = payload.message_id
-        if self._reaction_translated.get(message_id) == settings.revision or message_id in self._reaction_inflight:
+        if message_id in self._reaction_inflight:
             return
         self._reaction_inflight.add(message_id)
         try:
@@ -546,14 +585,17 @@ class TranslateBot(commands.Bot):
 
     async def _translate_reacted_message(self, channel: Any, message_id: int, member: discord.Member,
                                          settings: GuildSettings) -> None:
-        """Translate and post one reacted message. Remembered for this revision unless the translation failed.
-        Nothing happens for a message of a bot or of IGNORED_USER_IDS, or, when it needs a model call, inside the
-        member's on-demand cooldown."""
+        """Translate and post one reacted message. Remembered with its text for this revision once posted, or when it
+        needs no translation (a failed translation or post can be retried). Nothing happens for a message of a bot or
+        of IGNORED_USER_IDS, for one whose current text is remembered under this revision, or, when it needs a model
+        call, inside the member's on-demand cooldown."""
         try:
             message = await channel.fetch_message(message_id)
         except discord.HTTPException:
             return
         if message.author.bot or message.author.id in IGNORED_USER_IDS or not message.content.strip():
+            return
+        if self._reaction_translated.get(message_id) == (settings.revision, message.content):
             return
         # The cooldown is charged only when a model call follows; a cached translation is posted without it.
         cached = self.cache.get(message, settings.TARGET_LANGUAGE, settings.revision) is not None
@@ -565,10 +607,12 @@ class TranslateBot(commands.Bot):
         if result.failed:
             logger.warning("Reaction translation failed for message %s", message_id)
             return
-        if not result.skipped:
-            pending = PendingMessage(message, forced=True, public=True, requested_by=member.display_name)
-            await self._post_translations([(pending, TranslationItem(text))], [result], settings)
-        self._reaction_translated.remember(message_id, settings.revision)
+        if result.skipped:
+            self._reaction_translated.remember(message_id, (settings.revision, text))
+            return
+        # Remembered by _deliver once the post is up: a post that failed can be retried with a new reaction.
+        pending = PendingMessage(message, forced=True, public=True, requested_by=member.display_name)
+        await self._post_translations([(pending, TranslationItem(text))], [result], settings)
 
     async def translate_message(self, message: discord.Message, target_language: str,
                                 settings: GuildSettings) -> TranslationResult:
@@ -596,8 +640,12 @@ class TranslateBot(commands.Bot):
         """Add a request to its channel's batch (merging a duplicate) and restart the batch window.
 
         Each new message restarts the window, so a burst of messages goes in one call; a batch older than
-        MAX_BATCH_AGE_SECONDS is flushed at once so a busy channel still gets its translations.
+        MAX_BATCH_AGE_SECONDS is flushed at once so a busy channel still gets its translations. Once the bot is
+        shutting down, the requesters are told it is restarting instead.
         """
+        if self._closing:
+            await self._tell_requesters([pending], self._RESTARTING)
+            return
         settings = self.settings_for(pending.message.guild.id)
         channel_id = pending.message.channel.id
         batch = self._batches.setdefault(channel_id, TranslationBatch())
@@ -612,9 +660,9 @@ class TranslateBot(commands.Bot):
         if time.monotonic() - batch.opened_at >= settings.MAX_BATCH_AGE_SECONDS:
             logger.info("Batch in channel %s hit MAX_BATCH_AGE_SECONDS; flushing %d message(s) now.",
                         channel_id, len(batch.messages))
-            batch.task = asyncio.create_task(self._flush(channel_id))
+            batch.task = self._spawn(self._flush(channel_id))
         else:
-            batch.task = asyncio.create_task(self._flush_after(channel_id, settings.BATCH_WINDOW_SECONDS))
+            batch.task = self._spawn(self._flush_after(channel_id, settings.BATCH_WINDOW_SECONDS))
 
         logger.info("Queued message (lang=%s, forced=%s) from %s in #%s. Batch size: %d",
                     pending.detected_language, pending.forced, pending.message.author.display_name,
@@ -629,43 +677,57 @@ class TranslateBot(commands.Bot):
         await self._flush(channel_id)
 
     async def _flush(self, channel_id: int) -> None:
-        """Post cached translations now; queue the rest for the dispatcher."""
+        """Post cached translations now; queue the rest for the dispatcher. If it fails, only the requests it had not
+        handed on yet (queued, merged into a queued one, or posted) are told."""
         batch = self._batches.pop(channel_id, None)
         if not batch or not batch.messages:
             return
         prepared: List[PendingMessage] = []
+        owed = list(batch.messages)  # the requests this flush still has to answer
+        absorbed: List[PendingMessage] = []
         self._preparing.append(prepared)
+        self._in_flight.append(owed)
         try:
             # The flush's snapshot (a batch is one channel, so one server) goes with every request it queues.
             settings = self.settings_for(batch.messages[0].message.guild.id)
-            cached_entries, cached_results, new_entries = await self._sort_batch(batch.messages, settings, prepared)
+            cached_entries, cached_results, new_entries = await self._sort_batch(
+                batch.messages, settings, prepared, absorbed)
+            if self._closing:  # close() has told its requesters
+                return
             live = [entry for entry in new_entries if entry[0].message.id not in self._deleted]
             if live:
                 self._queue.extend(live)
                 self._queue_ready.set()
             prepared.clear()  # queued now (or dropped as deleted)
+            owed[:] = [pending for pending, _ in cached_entries]
             await self._notify_deleted([pending for pending, _ in new_entries if pending.message.id in self._deleted])
-            if cached_entries:
-                await self._post_translations(cached_entries, cached_results, settings)
+            if cached_entries and not self._closing:
+                await self._post_translations(cached_entries, cached_results, settings, owed)
         except Exception as exc:
             logger.exception("Flush failed for channel %s: %s", channel_id, exc)
             # A queued request this flush took out to rebuild (see _sort_batch) is lost too: its requesters are told.
-            taken = [p for p in prepared if not any(p is m for m in batch.messages)]
-            await self._fail_all(batch.messages + taken,
+            # A request merged into a queued one is answered with it.
+            taken = [p for p in prepared if not any(p is m for m in owed)]
+            failed = [p for p in owed + taken if not any(p is a for a in absorbed)]
+            await self._fail_all(failed,
                                  f"⚠️ Translation batch failed in <#{channel_id}>: {type(exc).__name__}: {exc}",
                                  batch.messages[0].message.guild.id)
         finally:
             self._preparing = [group for group in self._preparing if group is not prepared]
+            self._in_flight = [group for group in self._in_flight if group is not owed]
 
     async def _sort_batch(
         self, pendings: List[PendingMessage], settings: GuildSettings, prepared: Optional[List[PendingMessage]] = None,
+        absorbed: Optional[List[PendingMessage]] = None,
     ) -> Tuple[List[QueuedItem], List[TranslationResult], List[QueuedItem]]:
         """Sort a batch of one server, oldest message first, into cached translations (entries and their results) and
         new entries (with context) still to translate. A message already queued absorbs its duplicate unless that
         was edited; an edit replaces it, so only the latest text is translated. Each new entry carries `settings`, the
         flush's snapshot, to its call and post. Each new entry's request is added to `prepared` before its context is
-        awaited (the caller clears it once they are queued)."""
+        awaited (the caller clears it once they are queued); each request merged into a queued one is added to
+        `absorbed` (the queued one answers its requesters)."""
         prepared = [] if prepared is None else prepared
+        absorbed = [] if absorbed is None else absorbed
         revision = settings.revision
         cached_entries: List[QueuedItem] = []
         cached_results = []
@@ -680,6 +742,7 @@ class TranslateBot(commands.Bot):
             queued = next((p for p, _ in self._queue if p.message.id == pending.message.id), None)
             if queued:
                 queued.absorb(pending)
+                absorbed.append(pending)
                 if not pending.updated:
                     continue
                 # A newer edit: the queued entry (now holding the latest message) is rebuilt with the latest text.
@@ -692,16 +755,21 @@ class TranslateBot(commands.Bot):
         return cached_entries, cached_results, new_entries
 
     async def _dispatch_loop(self) -> None:
-        """Whenever a key frees up, send everything queued so far (per guild, within budget) as one call."""
-        while True:
+        """Whenever a key frees up, send everything queued so far (per guild, within budget) as one call. Stops once
+        the bot is closing."""
+        while not self._closing:
             await self._queue_ready.wait()
+            if self._closing:
+                return
             if not self._queue:
                 self._queue_ready.clear()
                 continue
             key = None
             try:
                 key = await self.api.acquire()
-                if key is None:
+                if self._closing:
+                    pass  # close() has told everyone queued; the key is released below
+                elif key is None:
                     dropped, self._queue = self._queue, []
                     logger.error("No API key available; dropping %d queued message(s).", len(dropped))
                     await self._post_translations(dropped, [TranslationResult("", failed=True) for _ in dropped])
@@ -722,9 +790,9 @@ class TranslateBot(commands.Bot):
 
     def _take_packed(self) -> List[QueuedItem]:
         """Take queued items from the first item's guild (one glossary per call) and with the same setting values
-        (one prompt per call) while they fit the budget, each counted with its own full context and quote. An item
-        that doesn't fit waits for a later call; the first is always taken, alone if it is over the budget by
-        itself (sent whole, decisions.md P6)."""
+        (one prompt per call) while they fit the budget, each counted with its own full context and quote. The first
+        item of that group that doesn't fit ends the taking, so its later items wait with it and keep their order;
+        the first is always taken, alone if it is over the budget by itself (sent whole, decisions.md P6)."""
         first = self._queue[0][0]
         guild_id = first.message.guild.id
         settings = self._queued_settings(first)
@@ -733,13 +801,14 @@ class TranslateBot(commands.Bot):
         taken: List[QueuedItem] = []
         rest: List[QueuedItem] = []
         used = 0
+        full = False  # an item of the group did not fit: the group's later items wait too
         for entry in self._queue:
-            fits = not taken or used + entry[1].size <= budget
             same = entry[0].message.guild.id == guild_id and self._queued_settings(entry[0]).same_values(settings)
-            if same and fits:
+            if same and not full and (not taken or used + entry[1].size <= budget):
                 taken.append(entry)
                 used += entry[1].size
             else:
+                full = full or same
                 rest.append(entry)
         self._queue = rest
         return taken
@@ -748,6 +817,8 @@ class TranslateBot(commands.Bot):
         """Translate `entries` on the claimed `key`. If no request ever went out on it, it's released here."""
         calls_before = key.calls
         pendings = [pending for pending, _ in entries]
+        owed = list(pendings)  # the requests not delivered yet: a failure tells only these
+        self._in_flight.append(owed)
         try:
             guild_id = pendings[0].message.guild.id  # a pack is one server with one set of values (_take_packed)
             settings = self._queued_settings(pendings[0])
@@ -761,12 +832,13 @@ class TranslateBot(commands.Bot):
                 if not (result.failed or result.skipped):
                     self.cache.put(pending.message.id, item.text, settings.TARGET_LANGUAGE, result,
                                    self._queued_settings(pending).revision)
-            await self._post_translations(entries, results, settings)
+            await self._post_translations(entries, results, settings, owed)
         except Exception as exc:
             logger.exception("Translation call failed: %s", exc)
-            await self._fail_all(pendings, f"⚠️ A translation call failed: {type(exc).__name__}: {exc}",
+            await self._fail_all(owed, f"⚠️ A translation call failed: {type(exc).__name__}: {exc}",
                                  pendings[0].message.guild.id if pendings else None)
         finally:
+            self._in_flight = [group for group in self._in_flight if group is not owed]
             if key.calls == calls_before:
                 await self.api.release(key, used=False)
 
@@ -789,8 +861,10 @@ class TranslateBot(commands.Bot):
     # --- posting ---
 
     async def _post_translations(self, entries: Sequence[QueuedItem], results: List[TranslationResult],
-                                 settings: Optional[GuildSettings] = None) -> None:
-        """Deliver each result; an entry's item holds the exact text that was translated.
+                                 settings: Optional[GuildSettings] = None,
+                                 owed: Optional[List[PendingMessage]] = None) -> None:
+        """Deliver each result; an entry's item holds the exact text that was translated. Each request delivered (or
+        handed on) is taken out of `owed`, the caller's list of requests it still has to answer.
 
         `settings` is the snapshot of the entries' one server; without it (entries of several servers) each entry
         uses the snapshot it was queued with. Every server's dedicated channel in use is resolved before anything is
@@ -806,6 +880,8 @@ class TranslateBot(commands.Bot):
             dedicated = dedicated_by_server.get((pending.message.guild.id, entry.TRANSLATIONS_CHANNEL_ID))
             channel = self._output_channel(pending, dedicated, entry, self._excluded_from_dedicated(pending))
             await self._deliver(channel, pending, result, item.text, entry)
+            if owed is not None:
+                owed[:] = [p for p in owed if p is not pending]
 
     def _excluded_from_dedicated(self, pending: PendingMessage) -> bool:
         """True when a mod excluded the message's channel (or a thread's parent channel) from the translations channel.
@@ -851,8 +927,11 @@ class TranslateBot(commands.Bot):
     async def _deliver(self, channel: Any, pending: PendingMessage, result: TranslationResult, text: str,
                        settings: GuildSettings) -> None:
         """Post `result`, the translation of `text`, with its server's `settings`. If the message was edited since,
-        re-queue it once instead; if a request with newer text is already waiting, leave the posting to that one."""
+        re-queue it once instead (see _requeue_edited); if a request with newer text is already waiting, leave the
+        posting to that one."""
         message_id = pending.message.id
+        if self._closing:  # nothing is posted once close() started (it tells the requesters it knows of)
+            return
         if message_id in self._deleted:
             await self._notify_deleted([pending])
             return
@@ -865,8 +944,7 @@ class TranslateBot(commands.Bot):
             newer.updated = newer.updated or pending.updated
             return
         if pending.message.content != text and not pending.updated:
-            pending.updated = True
-            await self._enqueue(pending)
+            await self._requeue_edited(pending)
             return
         if result.failed:
             logger.warning("Translation failed for message %s; not posting it.", pending.message.id)
@@ -878,14 +956,30 @@ class TranslateBot(commands.Bot):
             return
 
         embed = self._embed_for(pending, result, text, settings)
-        delivered = False
-        if pending.posts_publicly and channel is not None:
-            delivered = await self._post_publicly(channel, message_id, embed)
+        posted = pending.posts_publicly and channel is not None and await self._send_public(channel, embed) is not None
+        if posted:  # a reaction under the same settings has nothing to add (decisions.md W3-10)
+            self._reaction_translated.remember(message_id, (settings.revision, text))
+        delivered = posted
         for interaction in pending.interactions:
             delivered = await _followup(interaction, embed=embed) or delivered
         if delivered:
-            self._translated.remember(message_id)
+            self._translated.remember(message_id, text)
             self.stats.record_translation(pending.message.guild.id, result.source_language)
+
+    async def _requeue_edited(self, pending: PendingMessage) -> None:
+        """Queue a request again for its message's edited text, with the checks an edit event makes: an
+        auto-translation whose message no longer needs translating (now in the target language, author muted, ...) is
+        dropped; whoever asked for it still gets theirs, privately."""
+        pending.updated = True
+        if not pending.forced:
+            language = self._foreign_language(pending.message)
+            if language:
+                pending.detected_language = language
+            elif pending.interactions:
+                pending.forced, pending.public = True, False
+            else:
+                return
+        await self._enqueue(pending)
 
     def _waiting_request(self, pending: PendingMessage) -> Optional[PendingMessage]:
         """Another request for the same message still waiting to be translated (in its channel's open batch, in a
@@ -908,14 +1002,6 @@ class TranslateBot(commands.Bot):
         else:
             footer = ""
         return translation_embed(result, text, settings.TARGET_LANGUAGE, pending.message, badge, footer)
-
-    async def _post_publicly(self, channel: Any, message_id: int, embed: discord.Embed) -> bool:
-        """Post the embed in `channel` and remember the post, so deleting the message deletes it. True if posted."""
-        post = await self._send_public(channel, embed)
-        if post is None:
-            return False
-        self._posts.remember(message_id, self._posts.get(message_id, []) + [(post.channel.id, post.id)])
-        return True
 
     async def _send_public(self, channel: Any, embed: discord.Embed) -> Optional[discord.Message]:
         """Send the embed; on failure log it (a missing permission is also alerted, see _alert_post_failure) and

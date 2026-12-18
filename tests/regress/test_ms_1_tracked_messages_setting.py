@@ -22,5 +22,5 @@ def test_the_bot_uses_the_configured_size(monkeypatch, make_bot):
     monkeypatch.setattr("translatebot.bot.core.MAX_TRACKED_MESSAGES", 7)
     bot = make_bot()
     assert isinstance(bot, TranslateBot)
-    for memory in (bot._translated, bot._reaction_translated, bot._deleted, bot._posts):
+    for memory in (bot._translated, bot._reaction_translated, bot._deleted):
         assert memory.limit == 7
