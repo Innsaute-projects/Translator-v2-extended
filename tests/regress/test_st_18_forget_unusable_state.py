@@ -3,6 +3,7 @@ import json
 import time
 import types
 
+from translatebot.bot import forget
 from translatebot.bot.core import TranslateBot
 
 
@@ -49,15 +50,63 @@ async def test_a_deleted_thread_loses_its_override(flow_bot, data_dir):
     assert 3500 not in dict(flow_bot.auto_translate.settings(111)[1])
 
 
-async def test_startup_deletes_servers_the_bot_left_and_expired_mutes(flow_bot, fake_discord, monkeypatch):
-    monkeypatch.setattr(TranslateBot, "guilds", property(lambda self: [fake_discord.guilds[111]]))
+DAY = 86400
+
+
+async def test_a_deleted_translations_channel_also_ends_dedicated_mode(flow_bot, fake_discord):
+    flow_bot.guild_config.set(111, "OUTPUT_MODE", "dedicated_channel")
+    flow_bot.guild_config.set(111, "TRANSLATIONS_CHANNEL_ID", "3001")
+    await _event(flow_bot, "guild_channel_delete", fake_discord.channels[3001])
+    assert flow_bot.guild_config.overrides(111) == {}
+    assert flow_bot.settings_for(111).OUTPUT_MODE == "same_channel"
+
+
+def _only_in(monkeypatch, fake_discord, *guild_ids):
+    monkeypatch.setattr(TranslateBot, "guilds", property(lambda self: [fake_discord.guilds[g] for g in guild_ids]))
+
+
+async def test_startup_marks_a_missing_server_and_deletes_it_a_week_later(flow_bot, fake_discord, monkeypatch, data_dir):
+    _only_in(monkeypatch, fake_discord, 111)
+    now = time.time()
+    forget.forget_stale(flow_bot, now)
+    assert 222 in flow_bot.auth.known_guilds() and 222 in flow_bot.glossary.known_guilds()  # nothing deleted yet
+    assert set(flow_bot.missing_guilds.since) == {222, 333}  # the ones stored but not joined
+    assert set(_stored(data_dir, "missing_guilds.json")) == {"222", "333"}
+    forget.forget_stale(flow_bot, now + 6 * DAY)
+    assert 222 in flow_bot.auth.known_guilds()
+    forget.forget_stale(flow_bot, now + 7 * DAY + 1)
+    for store in (flow_bot.auth, flow_bot.auto_translate, flow_bot.glossary, flow_bot.mute, flow_bot.guild_config):
+        assert store.known_guilds() <= {111}, type(store).__name__
+    assert 222 not in flow_bot.missing_guilds.since
+
+
+async def test_a_server_that_shows_up_again_is_unmarked(flow_bot, fake_discord, monkeypatch):
+    _only_in(monkeypatch, fake_discord, 111)
+    now = time.time()
+    forget.forget_stale(flow_bot, now)
+    assert 222 in flow_bot.missing_guilds.since
+    _only_in(monkeypatch, fake_discord, 111, 222)
+    forget.forget_stale(flow_bot, now + 3 * DAY)
+    assert 222 not in flow_bot.missing_guilds.since
+    _only_in(monkeypatch, fake_discord, 111)
+    forget.forget_stale(flow_bot, now + 9 * DAY)  # missing again: the clock starts over
+    assert 222 in flow_bot.auth.known_guilds() and flow_bot.missing_guilds.since[222] == now + 9 * DAY
+
+
+async def test_a_real_leave_deletes_at_once_and_clears_the_mark(flow_bot, fake_discord, monkeypatch):
+    _only_in(monkeypatch, fake_discord, 111)
+    forget.forget_stale(flow_bot, time.time())
+    await _event(flow_bot, "guild_remove", fake_discord.guilds[222])
+    assert 222 not in flow_bot.auth.known_guilds() and 222 not in flow_bot.missing_guilds.since
+
+
+async def test_startup_drops_expired_mutes(flow_bot, fake_discord, monkeypatch):
+    _only_in(monkeypatch, fake_discord, 111)
     flow_bot.mute.mutes[111][5] = time.time() - 1  # ran out while the bot was off
     await _event(flow_bot, "ready")
     assert 5 not in flow_bot.mute.mutes[111] and 203 in flow_bot.mute.mutes[111]
-    for store in (flow_bot.auth, flow_bot.auto_translate, flow_bot.glossary, flow_bot.mute, flow_bot.guild_config):
-        assert store.known_guilds() <= {111}, type(store).__name__
 
 
 async def test_startup_keeps_everything_when_the_bot_reports_no_servers(flow_bot):
     await _event(flow_bot, "ready")
-    assert flow_bot.auth.known_guilds() == {111, 222}
+    assert flow_bot.auth.known_guilds() == {111, 222} and flow_bot.missing_guilds.since == {}

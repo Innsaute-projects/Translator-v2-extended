@@ -45,6 +45,33 @@ class GuildAuthStore(JsonStore):
         return set(self.guild_ids)
 
 
+class MissingGuildStore(JsonStore):
+    """guild -> time.time() when a server with stored data was first found missing from the bot's server list.
+
+    Only bot/forget.py uses it: a server's data is deleted once it has been missing long enough (see there)."""
+    filename = "missing_guilds.json"
+
+    def load(self, raw: Any) -> None:
+        self.since: Dict[int, float] = {}
+        for gid, when in raw.items():
+            with self._skip_if_bad(f"guild {gid!r}"):
+                self.since[_snowflake(gid)] = float(_checked(when, int, float))
+
+    def dump(self) -> Any:
+        return {str(gid): when for gid, when in self.since.items()}
+
+    def mark(self, guild_id: int, now: float) -> None:
+        """Record the server as missing since `now` (keeps an earlier record)."""
+        if guild_id not in self.since:
+            self.since[guild_id] = now
+            self.save()
+
+    def unmark(self, guild_id: int) -> None:
+        """The server is back (or its data is gone): forget that it was missing."""
+        if self.since.pop(guild_id, None) is not None:
+            self.save()
+
+
 class AutoTranslateStore(JsonStore):
     """Per-guild on/off (default on), with per-channel overrides and the channels excluded from the shared translations channel."""
     filename = "auto_translate.json"

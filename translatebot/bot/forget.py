@@ -4,10 +4,20 @@ Registered with `register(bot)` (commands/__init__.py). They sit beside the bot'
 on_guild_remove only revokes the activation, this one deletes everything else too (decisions.md W3-4, W3-5).
 """
 
+import time
+from typing import Optional
+
 import discord
 
 from translatebot.bot.core import TranslateBot
 from translatebot.config import logger
+from translatebot.stores.guild import MissingGuildStore
+
+# How long a server with stored data must have been missing from the bot's server list, across startups, before its
+# data is deleted by the startup clean-up (7 days). The list at startup can be partial (a Discord outage, servers
+# still arriving), and a deletion cannot be undone, so one startup only records a server as missing. A real leave
+# or kick (on_guild_remove) deletes at once.
+FORGET_AFTER_SECONDS = 7 * 86400
 
 
 def _guild_stores(bot: TranslateBot) -> list:
@@ -18,6 +28,7 @@ def _guild_stores(bot: TranslateBot) -> list:
 def forget_guild(bot: TranslateBot, guild_id: int) -> None:
     """Delete everything stored for one server: activation, settings, auto-translate channels and exclusions,
     glossary, mutes and stats."""
+    bot.missing_guilds.unmark(guild_id)
     forgotten = [type(store).__name__ for store in _guild_stores(bot) if store.forget_guild(guild_id)]
     if forgotten:
         logger.info("Deleted the data of guild %s (%s).", guild_id, ", ".join(forgotten))
@@ -33,22 +44,34 @@ def forget_channel(bot: TranslateBot, guild_id: int, channel_id: int) -> None:
                     f" (cleared {', '.join(cleared)})" if cleared else "")
 
 
-def forget_stale(bot: TranslateBot) -> None:
-    """At startup: delete the data of every server the bot is no longer in (it may have been removed while it was
-    off) and drop mutes that have run out. Does nothing for the servers when the bot reports none at all, which
-    is more likely a connection problem than an empty bot."""
-    joined = {guild.id for guild in bot.guilds}
-    if joined:
-        known = set().union(*(store.known_guilds() for store in _guild_stores(bot)))
-        for guild_id in sorted(known - joined):
-            forget_guild(bot, guild_id)
+def forget_stale(bot: TranslateBot, now: Optional[float] = None) -> None:
+    """At startup: drop mutes that have run out, and deal with the servers that have stored data but are not in
+    `bot.guilds`. One that is first found missing is only recorded (with the time); one that has been missing since
+    at least FORGET_AFTER_SECONDS has its data deleted; one that is back is unmarked. Servers are left alone when
+    the bot reports none at all, which is more likely a connection problem than an empty bot."""
+    now = time.time() if now is None else now
     dropped = bot.mute.drop_expired()
     if dropped:
         logger.info("Dropped %d expired mute(s).", dropped)
+    joined = {guild.id for guild in bot.guilds}
+    if not joined:
+        return
+    known = set().union(*(store.known_guilds() for store in _guild_stores(bot)))
+    missing = known - joined
+    for guild_id in set(bot.missing_guilds.since) - missing:
+        bot.missing_guilds.unmark(guild_id)
+    for guild_id in sorted(missing):
+        since = bot.missing_guilds.since.get(guild_id)
+        if since is None:
+            bot.missing_guilds.mark(guild_id, now)
+            logger.info("Guild %s has stored data but the bot is not in it; its data goes if that lasts 7 days.", guild_id)
+        elif now - since >= FORGET_AFTER_SECONDS:
+            forget_guild(bot, guild_id)
 
 
 def register(bot: TranslateBot) -> None:
     """Add the clean-up listeners to the bot (call once)."""
+    bot.missing_guilds = MissingGuildStore()
     startup_done = False
 
     async def on_ready() -> None:

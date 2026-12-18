@@ -47,11 +47,16 @@ def register(bot: TranslateBot) -> None:
         target = channel or interaction.channel
         if enabled.value == "follow":
             guild_id = _guild_id(interaction)
-            if bot.auto_translate.clear_channel(guild_id, target.id):
-                text = (f"✅ {target.mention} now follows the server setting "
-                        f"(**{_on_off(bot.auto_translate.settings(guild_id)[0])}**).") + _save_note(bot.auto_translate)
+            cleared = bot.auto_translate.clear_channel(guild_id, target.id)
+            parent_id = getattr(target, "parent_id", None)
+            value = _on_off(bot.auto_translate.is_enabled(guild_id, target.id, parent_id))
+            # A thread follows its channel when that has a setting of its own, else the server.
+            follows = (f"<#{parent_id}>" if parent_id is not None and parent_id in dict(bot.auto_translate.settings(guild_id)[1])
+                       else "the server setting")
+            if cleared:
+                text = f"✅ {target.mention} now follows {follows} (**{value}**)." + _save_note(bot.auto_translate)
             else:
-                text = f"ℹ️ {target.mention} has no setting of its own; it already follows the server."
+                text = f"ℹ️ {target.mention} has no setting of its own; it already follows {follows} (**{value}**)."
             await interaction.response.send_message(text, ephemeral=True)
             return
         turn_on = enabled.value == "on"

@@ -19,4 +19,16 @@ async def test_follow_server_drops_the_override(flow_bot, fake_discord, data_dir
 
 async def test_follow_server_without_an_override_changes_nothing(flow_bot, fake_discord):
     reply = await fake_discord.command("autotranslate channel", _admin(fake_discord), enabled="follow")
-    assert reply.last.content == "ℹ️ <#3000> has no setting of its own; it already follows the server."
+    assert reply.last.content == "ℹ️ <#3000> has no setting of its own; it already follows the server setting (**ON**)."
+
+
+async def test_a_thread_says_what_it_follows(flow_bot, fake_discord):
+    thread = fake_discord.channels[3100]  # under #general (3000)
+    await fake_discord.command("autotranslate channel", _admin(fake_discord), enabled="off", channel=thread)
+    parent_has_no_setting = await fake_discord.command("autotranslate channel", _admin(fake_discord), enabled="follow", channel=thread)
+    assert parent_has_no_setting.last.content == "✅ <#3100> now follows the server setting (**ON**)."
+    await fake_discord.command("autotranslate channel", _admin(fake_discord), enabled="off")  # its channel, #general
+    await fake_discord.command("autotranslate channel", _admin(fake_discord), enabled="on", channel=thread)
+    parent_is_off = await fake_discord.command("autotranslate channel", _admin(fake_discord), enabled="follow", channel=thread)
+    assert parent_is_off.last.content == "✅ <#3100> now follows <#3000> (**OFF**)."
+    assert flow_bot.auto_translate.is_enabled(111, 3100, 3000) is False

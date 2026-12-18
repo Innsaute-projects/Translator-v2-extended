@@ -141,9 +141,12 @@ class GuildConfigStore(JsonStore):
 
     def forget_channel(self, guild_id: int, channel_id: int) -> List[str]:
         """Clear the server's own channel settings (CHANNEL_SETTINGS) that name a deleted channel, back to
-        inheriting; returns the keys cleared."""
+        inheriting; returns the keys cleared. When that is its translations channel, its own OUTPUT_MODE goes too
+        (the server falls back to same_channel, not to a dedicated channel that no longer exists)."""
         values = self._parsed.get(guild_id, {})
         cleared = [key for key in CHANNEL_SETTINGS if values.get(key) == channel_id]
+        if "TRANSLATIONS_CHANNEL_ID" in cleared and "OUTPUT_MODE" in values:
+            cleared.append("OUTPUT_MODE")
         for key in cleared:
             self.clear(guild_id, key)
         return cleared
