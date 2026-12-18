@@ -16,3 +16,6 @@ __pycache__/
 .check/
 .claude/worktrees/
 tasks/shots/
+
+# generated deploy folder (scripts/make-deploy.sh)
+/discord-bot/
