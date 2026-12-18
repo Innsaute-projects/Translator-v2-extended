@@ -319,3 +319,8 @@
 2026-12-18 13:14:38	37	built	zh follow-up: 5e65325
 2026-12-18 13:15:44	37	launched	P7/P8 amendment (ignored as context, counted gap lines)
 2026-12-18 13:15:45	37	note	P7/P8 sent; owner appends P7/P8 lines to its decisions.md (take main's at merge); count-failure and zero-gap assumptions accepted
+2026-12-18 13:19:16	37	built	P7/P8: f9bb14a
+2026-12-18 13:20:08	37	verify	CONCERNS 1
+2026-12-18 13:20:26	37	note	verify round 2 CONCERNS 1: gap counting before key claim, concurrent, per-gap failure -> uncounted line; sent to owner (round 3 next, last)
+2026-12-18 13:21:37	37	launched	verify round 2 concern 5: gap counts from the context fetch, before any key
+2026-12-18 13:21:44	37	note	concern 5 design: counts from the context fetch (one page, cap 50), no calls while a key is held
