@@ -512,8 +512,3 @@ def load_config() -> List[str]:
 def display_value(value: Any) -> str:
     """A setting's value as /config shows it."""
     return "(not set)" if value in (None, "") else str(value)
-
-
-def display_setting(setting: Setting) -> str:
-    """The current global value of a setting (in `cfg`) as /config shows it."""
-    return display_value(getattr(cfg, setting.key))

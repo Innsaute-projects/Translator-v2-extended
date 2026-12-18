@@ -52,7 +52,6 @@
   "cfg",
   "config_problems",
   "load_config",
-  "display_setting",
   "ITEM_OVERHEAD_CHARS",
   "DEFAULT_KEY_INTERVAL",
   "ERROR_COOLDOWN",

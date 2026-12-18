@@ -9,7 +9,7 @@ import pytest
 from translatebot import config
 from translatebot.config import (
     SETTINGS, _base_language, _choice, _flag, _force_emoji, _language_code, _number, _optional_id,
-    _personality, config_problems, cfg, display_setting, load_config, same_language,
+    _personality, config_problems, cfg, display_value, load_config, same_language,
 )
 
 
@@ -238,19 +238,19 @@ def test_load_config_reads_environment_at_call_time(monkeypatch):
     assert cfg.TRANSLATION_NOTE_PERSONALITY == "dry wit"
 
 
-def test_display_setting():
-    assert display_setting(SETTINGS["TARGET_LANGUAGE"]) == "en"
-    assert display_setting(SETTINGS["TRANSLATIONS_CHANNEL_ID"]) == "(not set)"
-    assert display_setting(SETTINGS["TRANSLATION_NOTE_PERSONALITY"]) == "(not set)"
-    assert display_setting(SETTINGS["ENABLE_REASONING"]) == "True"
-    assert display_setting(SETTINGS["BATCH_WINDOW_SECONDS"]) == "5.0"
+def test_display_value_of_the_global_settings():
+    assert display_value(getattr(cfg, SETTINGS["TARGET_LANGUAGE"].key)) == "en"
+    assert display_value(getattr(cfg, SETTINGS["TRANSLATIONS_CHANNEL_ID"].key)) == "(not set)"
+    assert display_value(getattr(cfg, SETTINGS["TRANSLATION_NOTE_PERSONALITY"].key)) == "(not set)"
+    assert display_value(getattr(cfg, SETTINGS["ENABLE_REASONING"].key)) == "True"
+    assert display_value(getattr(cfg, SETTINGS["BATCH_WINDOW_SECONDS"].key)) == "5.0"
 
 
-def test_display_setting_treats_zero_and_false_as_values(monkeypatch):
+def test_display_value_treats_zero_and_false_as_values(monkeypatch):
     monkeypatch.setattr(cfg, "ASK_DAILY_LIMIT", 0)
     monkeypatch.setattr(cfg, "ENABLE_REASONING", False)
-    assert display_setting(SETTINGS["ASK_DAILY_LIMIT"]) == "0"
-    assert display_setting(SETTINGS["ENABLE_REASONING"]) == "False"
+    assert display_value(getattr(cfg, SETTINGS["ASK_DAILY_LIMIT"].key)) == "0"
+    assert display_value(getattr(cfg, SETTINGS["ENABLE_REASONING"].key)) == "False"
 
 
 def test_module_constants():
