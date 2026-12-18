@@ -376,3 +376,6 @@
 2026-12-18 14:24:42	42	built	check PASS 1282, seams PASS, scope 4 areas in Owns; ST-14 16 18 CM-11 14 fixed
 2026-12-18 14:25:58	42	verify	CONCERNS 3
 2026-12-18 14:26:26	42	note	verify CONCERNS 3: all sent to owner (thread reply, 7-day startup grace, OUTPUT_MODE cleared with the channel)
+2026-12-18 14:28:03	42	built	verify round 1 fixed; check PASS 1287, seams PASS
+2026-12-18 14:28:42	42	verify	NO CONCERNS
+2026-12-18 14:28:54	42	done	verify round 2 NO CONCERNS (r1: 3 defects fixed)

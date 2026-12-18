@@ -1,0 +1,32 @@
+CONCERNS 3
+Reviewed 1f8ef45..599a069
+Concerns:
+1. commands/moderation.py autotranslate_channel "follow server" on a thread (or anywhere a parent channel has its own override): AutoTranslateStore.is_enabled checks the thread, then its parent, then the server. Clearing a thread's override makes it follow its channel, but the reply says "now follows the server setting (**ON/OFF**)" and shows the server value, which can be the opposite of what the thread will actually do.
+2. bot/forget.py forget_stale on the first on_ready: it deletes everything (activation included, and that cannot be undone) for every known server missing from bot.guilds. The only safeguard is "bot.guilds is empty". A partial guild list at READY (a Discord outage on some servers, guilds still arriving, a wrong token or a test bot pointed at the live data/) would wipe the data of servers the bot is still in. The first on_ready is the moment that list is least settled.
+3. stores/guild_config.py forget_channel when a deleted channel was the server's TRANSLATIONS_CHANNEL_ID: only that key is cleared and OUTPUT_MODE stays dedicated_channel, so the server is left in dedicated mode with no channel (server keys are never read from .env). Check how core's posting path (around the TRANSLATIONS_CHANNEL_ID grouping) behaves after that; before this change the stale ID at least named a channel. These store changes also do not call bump_revision, unlike /config changes.
+Beyond their own case I looked at: cache.put callers in core and translate (cached lookups for BT-12 and on-demand cooldowns just miss for oversize entries), the core on_guild_remove running beside the new listener (a second revoke returns False), AskConfigStore (per user, rightly not part of the purge), StatsStore's dirty flag after forget_guild, and the hunt CM-11 test whose check was widened (in Owns, explained in the report).
+Design choices:
+- The startup purge is skipped when bot.guilds is empty but still drops expired mutes, and it runs once per process, not on reconnects (owner).
+- The purge covers every server any store knows that the bot is not in, servers it never joined included (plan, W3-4).
+- Threads of a deleted channel or forum keep their auto-translate entries (no parent ID is stored) (owner, open issue).
+- A deleted channel clears only the server's own TRANSLATIONS_CHANNEL_ID / LOG_CHANNEL_ID values that name it. They go back to inheriting, and a cleared LOG_CHANNEL_ID makes alerts go to the global log channel (plan, W3-5).
+- "follow server" is a third choice in the `enabled` option (value `follow`). The replies are "✅ <#id> now follows the server setting (**ON/OFF**)." and "ℹ️ <#id> has no setting of its own; it already follows the server." The `enabled` description now reads "On or off for this channel, or follow server to drop its own setting" (plan W3-8 for the choice; the owner chose the wording). Per plan, but doubtful: for threads the name "follow server" is itself inaccurate (see concern 1).
+- An oversize cache entry is not stored at all, and an older entry under the same key is dropped (owner, ST-14).
+- Unmuting an already expired mute answers "not muted" (owner, ST-16).
+- Long lists show whole lines up to about 980 characters, then "…and N more". This replaces "…and N total" (owner, CM-11). A single line over 980 characters would show only "…and N more".
+- Leaving a server deletes its stats with no export or grace period, and the same happens at startup (plan, W3-4).
+- New names in translatebot.bot.forget are not added to tests/seams/module_map.json by this diff (the owner listed them for the orchestrator).
+--- Round 2 (re-check) ---
+NO CONCERNS
+Reviewed 599a069..a9c8e8b
+Earlier concerns:
+1. Resolved: "follow server" now names what is followed (<#parent> when a thread's parent channel has its own setting, else the server setting) and shows the actual effective value from is_enabled, in both the cleared and the already-following replies.
+2. Resolved per decisions.md "W3-4 detail": the startup purge only marks a server as missing, and deletes its data at a startup at least 7 days later (MissingGuildStore, data/missing_guilds.json). Servers seen again are unmarked, a real on_guild_remove still deletes at once, and the empty-guilds skip is kept.
+3. Resolved: a deleted translations channel also clears the server's own OUTPUT_MODE (it falls back to the same_channel default, since OUTPUT_MODE is server scope). No bump_revision, because neither key invalidates the cache.
+New concerns: none. Beyond their own case I looked at: MissingGuildStore construction (no args, like the other stores in core), mark/unmark sequences across startups (missing, then back, then missing again restarts the 7 days), forget_guild unmarking before it deletes, and parent_id on non-thread channel types (absent, so the reply says "the server setting").
+New design choices:
+- Marking and deleting happen only at startups. A bot that runs for weeks without restarting keeps a missing server's data until its next startup that is at least 7 days after the server was first marked (decisions.md W3-4 detail).
+- The grace period is 7 days, stored as FORGET_AFTER_SECONDS in bot/forget.py, not as a setting in config.py (owner).
+- The new data/missing_guilds.json is not among the stores in tests/snapshots/collect.py, so no snapshot guards its shape (owner; noted, not a concern).
+- When a thread's parent has no setting of its own, the reply says "the server setting", and the shown value comes from is_enabled (owner, per the W3-4 detail line).
+- tests/seams/module_map.json was edited to add translatebot.bot.forget and MissingGuildStore. That file is outside task 42's Owns; the owner reports it (owner).
