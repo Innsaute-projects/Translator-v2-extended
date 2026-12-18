@@ -107,5 +107,5 @@ Decisions: decisions.md lines dated 2026-12-18 (W2-1 to W2-10). Base: see the lo
 
 ## Detection (task 38, after task 37)
 - BH-TX-12 short English called foreign, BH-TX-14 Indonesian read as Tagalog: fixed by lingua (W3-D1).
-- BH-TX-21 (new, 2026-12-18 detector comparison): MIN_TEXT_LENGTH (8 characters) drops short Chinese/Japanese/Korean
+- BH-TX-16 (merged duplicate: BH-TX-21, 2026-12-18 detector comparison): MIN_TEXT_LENGTH (8 characters) drops short Chinese/Japanese/Korean
   messages before detection, so they are never translated ("我们又输了"). Fix W3-D4.

@@ -328,3 +328,11 @@
 2026-12-18 13:25:19	37	verify	NO CONCERNS
 2026-12-18 13:30:25	37	done	verify round 3 NO CONCERNS (r1: 3 fixed, 1 ruled P6; r2: gap counting redesigned)
 2026-12-18 13:31:02	orch	note	task 37 merged: check 1225 PASS + 19 xfail, seams PASS, scope 17 areas (= task 37's, all explained)
+2026-12-18 13:36:57	orch	note	task 38 base 529989f
+2026-12-18 13:37:14	38	launched	worktree /home/innsaute/translator/.claude/worktrees/agent-a0d86f83b5e4e87c8, branch worktree-agent-a0d86f83b5e4e87c8
+2026-12-18 13:38:59	38	question	TARGET_LANGUAGE codes lingua lacks (kn, ml, ne, no), None-detection, LANGDETECT_CODES replacement; sent to main
+2026-12-18 13:39:05	38	note	questions answered: no=nb+nn; kn/ml/ne kept (always foreign); undetectable letters = foreign unknown; TARGET_LANGUAGE_CODES
+2026-12-18 13:39:09	38	assumption	answers from main: no=nb+nn; kn/ml/ne kept (always foreign); no-language text -> unknown; TARGET_LANGUAGE_CODES replaces LANGDETECT_CODES
+2026-12-18 13:39:29	38	note	BH-TX-21 is a duplicate of BH-TX-16 (wave-3 list); owner removes TX-16's markers
+2026-12-18 13:45:21	38	note	memory correction: lingua all-languages ~232 MB peak (not 140); asked the user (W3-D2 was +65 MB)
+2026-12-18 13:46:30	38	built	lingua detection, check PASS, report tasks/task-38.report.md

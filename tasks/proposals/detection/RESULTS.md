@@ -11,3 +11,8 @@ Pre-filters as text.py (min length 8, letters, shorthand). RSS = peak process me
 Per language (lingua, all minus one): 0-3 MB each (English, Spanish 3; Tagalog 1; Chinese, Japanese 0: script-detected).
 Disk: lingua's wheel is one 292 MB library (all models built in), whatever the language list.
 Found: MIN_TEXT_LENGTH (8 characters) filters out 14 of 15 short Chinese/Japanese/Korean lines before detection; at 3 all are caught.
+
+Correction (2026-12-18, task 38): the RSS figures above were measured with lingua installed under /tmp (scratch venv) and
+undercount. The same script with lingua installed in the project's .venv gives 232 MB for all 75 languages (vs 140), so
+lingua costs about +157 MB over langdetect, not +65 MB. In the bot's test process: 71 MB before the first detection,
+289 MB after the whole corpus. Low-accuracy mode: 230 MB and worse English results.
