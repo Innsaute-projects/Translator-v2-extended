@@ -11,7 +11,7 @@ from translatebot import config
 from translatebot.api.client import _log_request_failure
 from translatebot.api.parsing import (
     APIError, TranslationItem, _extract_entries, _extract_json, _is_skip, _is_whole_skip,
-    _parse_batch, _prompt_budget, _result_from_entry, _retry_after, batch_budget, fit_to_budget,
+    _parse_batch, _prompt_budget, _result_from_entry, _retry_after, batch_budget,
 )
 from translatebot.cache import TranslationResult
 from translatebot.config import cfg
@@ -20,18 +20,27 @@ from translatebot.prompts import BATCH_PROMPT, SINGLE_PROMPT, SKIP_SENTINEL, ren
 
 # ---------------------------------------------------------------- prompts
 
+# Task 37 (decisions.md P1, P5): the target language is written as name and code, and the context sentence names
+# the server's MAX_CONTEXT_MESSAGES.
+_BATCH_LIMIT_5 = ('Each message with an "id" comes with up to 5 earlier messages from its channel (a server setting), '
+                  'so a transcript is not always complete: {"skipped": true} marks where messages were left out, and '
+                  'what comes before it may be on another topic.')
+_SINGLE_LIMIT_0 = "It comes without earlier messages (a server setting)."
+
+
 def test_render_prompt_plain():
-    rendered = render_prompt(BATCH_PROMPT, "en", None, cfg.TRANSLATION_NOTE_PERSONALITY)
-    assert rendered == BATCH_PROMPT.replace("{target_language}", "en")
+    rendered = render_prompt(BATCH_PROMPT, "en", None, cfg.TRANSLATION_NOTE_PERSONALITY, 5)
+    assert rendered == BATCH_PROMPT.replace("{context_limit}", _BATCH_LIMIT_5).replace("{target_language}", "English (en)")
     assert "{target_language}" not in rendered and "Server settings" not in rendered
-    assert render_prompt(SINGLE_PROMPT, "ja", [], cfg.TRANSLATION_NOTE_PERSONALITY) == SINGLE_PROMPT.replace("{target_language}", "ja")
+    assert render_prompt(SINGLE_PROMPT, "ja", [], cfg.TRANSLATION_NOTE_PERSONALITY, 0) == (
+        SINGLE_PROMPT.replace("{context_limit}", _SINGLE_LIMIT_0).replace("{target_language}", "Japanese (ja)"))
 
 
 def test_render_prompt_glossary_and_personality(monkeypatch):
     monkeypatch.setattr(cfg, "TRANSLATION_NOTE_PERSONALITY", "dry")
-    rendered = render_prompt("Translate into {target_language}.", "fr", ["Kirito", 'say "hi"', "日本"], cfg.TRANSLATION_NOTE_PERSONALITY)
+    rendered = render_prompt("Translate into {target_language}.", "fr", ["Kirito", 'say "hi"', "日本"], cfg.TRANSLATION_NOTE_PERSONALITY, 5)
     assert rendered == (
-        "Translate into fr.\n\nServer settings:\n"
+        "Translate into French (fr).\n\nServer settings:\n"
         '- Write the "note" (never the translation) in a dry tone. The tone never changes the meaning, never '
         "addresses the chat, and never adds a note that wouldn't otherwise be needed.\n"
         '- Never translate or alter these words/names; copy them exactly as they appear: "Kirito", "say \\"hi\\"", "日本".'
@@ -39,16 +48,16 @@ def test_render_prompt_glossary_and_personality(monkeypatch):
 
 
 def test_render_prompt_glossary_only_and_no_double_substitution():
-    rendered = render_prompt("T {target_language}", "{glossary_terms}", ["{personality}"], cfg.TRANSLATION_NOTE_PERSONALITY)
+    rendered = render_prompt("T {target_language}", "{glossary_terms}", ["{personality}"], cfg.TRANSLATION_NOTE_PERSONALITY, 5)
     assert rendered.startswith("T {glossary_terms}\n\nServer settings:\n- ")
     assert rendered.endswith('as they appear: "{personality}".')
 
 
 def test_render_prompt_personality_only(monkeypatch):
     monkeypatch.setattr(cfg, "TRANSLATION_NOTE_PERSONALITY", "a {target_language} {x}")
-    rendered = render_prompt("T {target_language}", "de", None, cfg.TRANSLATION_NOTE_PERSONALITY)
+    rendered = render_prompt("T {target_language}", "de", None, cfg.TRANSLATION_NOTE_PERSONALITY, 5)
     assert rendered == (
-        "T de\n\nServer settings:\n"
+        "T German (de)\n\nServer settings:\n"
         '- Write the "note" (never the translation) in a a {target_language} {x} tone. The tone never changes the '
         "meaning, never addresses the chat, and never adds a note that wouldn't otherwise be needed."
     )
@@ -61,9 +70,10 @@ def test_skip_sentinel():
 # ---------------------------------------------------------------- items and budgets
 
 def test_translation_item_size():
-    assert TranslationItem("abc").size == 43
-    assert TranslationItem("abc", "xy").size == 45
-    assert TranslationItem("abc").context == ""
+    # Task 37 (P5): the request the item would make alone, as JSON, plus ITEM_OVERHEAD_CHARS (40).
+    # '{"server": "", "channels": [{"name": "", "transcript": [{"id": 0, "text": "abc"}]}]}' is 84 characters.
+    assert TranslationItem("abc").size == 84 + 40
+    assert TranslationItem("abc").context == ()
 
 
 def test_prompt_budget_floor_and_formula(monkeypatch):
@@ -75,36 +85,14 @@ def test_prompt_budget_floor_and_formula(monkeypatch):
 
 
 def test_batch_budget():
-    base = 20000 - len(render_prompt(BATCH_PROMPT, "en", None, cfg.TRANSLATION_NOTE_PERSONALITY))
-    assert batch_budget("en", None, cfg.TRANSLATION_NOTE_PERSONALITY) == base
-    assert batch_budget("en", ["a"], cfg.TRANSLATION_NOTE_PERSONALITY) == 20000 - len(render_prompt(BATCH_PROMPT, "en", ["a"], cfg.TRANSLATION_NOTE_PERSONALITY))
-    assert batch_budget("en", ["a"], cfg.TRANSLATION_NOTE_PERSONALITY) < base
+    base = 20000 - len(render_prompt(BATCH_PROMPT, "en", None, cfg.TRANSLATION_NOTE_PERSONALITY, 5))
+    assert batch_budget("en", None, cfg.TRANSLATION_NOTE_PERSONALITY, 5) == base
+    assert batch_budget("en", ["a"], cfg.TRANSLATION_NOTE_PERSONALITY, 5) == 20000 - len(render_prompt(BATCH_PROMPT, "en", ["a"], cfg.TRANSLATION_NOTE_PERSONALITY, 5))
+    assert batch_budget("en", ["a"], cfg.TRANSLATION_NOTE_PERSONALITY, 5) < base
 
 
-def test_fit_to_budget_within_budget_is_untouched():
-    items = [TranslationItem("hello", "ctx"), TranslationItem("bye")]
-    assert fit_to_budget(items, 10000) == [("hello", "ctx"), ("bye", "")]
-    assert fit_to_budget(items, 43 + 48) == [("hello", "ctx"), ("bye", "")]  # total == budget fits
-    assert fit_to_budget([], 0) == []
-
-
-def test_fit_to_budget_hand_computed():
-    items = [TranslationItem("x" * 500, "c" * 100), TranslationItem("y" * 100, "d" * 100)]
-    (text0, ctx0), (text1, ctx1) = fit_to_budget(items, 400)
-    # item 0: share = int(400*640/880) = 290; text cap = max(290-100, 203) = 203; context cap = 290-203 = 87
-    assert (len(text0), len(ctx0)) == (203, 87)
-    assert text0 == "x" * 200 + "..." and ctx0 == "c" * 84 + "..."
-    # item 1: share = int(400*240/880) = 109; text cap = max(109-100, 76) = 76; context cap = 109-76 = 33
-    assert (len(text1), len(ctx1)) == (76, 33)
-    assert text1 == "y" * 73 + "..." and ctx1 == "d" * 30 + "..."
-
-
-def test_fit_to_budget_tiny_budget_can_empty_context():
-    [(text, context)] = fit_to_budget([TranslationItem("x" * 100, "c" * 50)], 10)
-    # share = 10; text cap = max(10-50, 7) = 7 -> 'xxxx...'; context cap = max(0, 10-7) = 3 -> 'ccc'
-    assert text == "xxxx..." and context == "ccc"
-    [(text, context)] = fit_to_budget([TranslationItem("x" * 100, "c" * 50)], 0)
-    assert (text, context) == ("", "")
+# fit_to_budget is gone (task 37, decisions.md P6: nothing is cut to fit); tests/regress/test_p_*.py covers the
+# never-trim behaviour.
 
 
 # ---------------------------------------------------------------- APIError, retry-after, skip

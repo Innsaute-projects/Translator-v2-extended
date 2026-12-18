@@ -40,11 +40,9 @@ def finding(finding_id, **xfail):
 def echo(prefix="EN: "):
     """Translates every batch or single request to prefix + text; English text comes from English, the rest from German."""
     def handle(request):
-        payload = request.payload
-        items = payload["messages"] if isinstance(payload.get("messages"), list) else [payload]
-        entries = [{"id": item.get("id", 0), "translation": prefix + item["text"],
-                    "source_language": "en" if item["text"].startswith("Good") else "de"} for item in items]
-        return {"translations": entries} if "messages" in payload else dict(entries[0], id=None)
+        entries = [{"id": item["id"], "translation": prefix + item["text"],
+                    "source_language": "en" if item["text"].startswith("Good") else "de"} for item in request.items]
+        return {"translations": entries} if "channels" in request.payload else dict(entries[0], id=None)
     return handle
 
 
@@ -53,8 +51,8 @@ def texts(channel):
 
 
 def into(request, language):
-    """True when a request's system prompt asks for a translation into `language`."""
-    return re.search(rf"into {language}\b", request.system) is not None
+    """True when a request's system prompt asks for a translation into `language` (task 37, P1: "into English (en)")."""
+    return re.search(rf"into [^\n(]*\({re.escape(language)}\)", request.system) is not None
 
 
 def alpha(fd):
@@ -116,7 +114,7 @@ async def test_the_glossary_and_personality_of_a_server_reach_only_its_own_calls
     await say_in(fake_discord, 111, alpha(fake_discord), GERMAN)
     await say_in(fake_discord, 222, beta(fake_discord), GERMAN_2)
     await fake_discord.settle()
-    by_text = {r.payload["messages"][0]["text"]: r for r in fake_model.requests}
+    by_text = {r.items[0]["text"]: r for r in fake_model.requests}
     assert '"Kirito"' in by_text[GERMAN].system and '"GG"' in by_text[GERMAN].system
     assert "Nakama" not in by_text[GERMAN].system and "pirate" not in by_text[GERMAN].system
     assert '"Nakama"' in by_text[GERMAN_2].system and "pirate" in by_text[GERMAN_2].system
@@ -142,9 +140,11 @@ async def test_context_size_is_per_server(flow_bot, fake_discord, fake_model):
             fake_discord.message(channel, fake_discord.member_of(guild_id, 205), earlier)
         await say_in(fake_discord, guild_id, channel, text)
     await fake_discord.settle()
-    contexts = {r.payload["messages"][0]["text"]: r.payload["messages"][0]["context"] for r in fake_model.requests}
-    assert contexts[GERMAN] == "Mod: Hallo zusammen, schön euch zu sehen.\nMod: Wie war euer Wochenende eigentlich?"
-    assert contexts[GERMAN_2] == ""
+    # Task 37 (P5): the earlier messages come as the transcript entries before the one with an "id".
+    contexts = {r.items[0]["text"]: [e for e in r.transcripts[0] if "id" not in e] for r in fake_model.requests}
+    assert contexts[GERMAN] == [{"author": "Mod", "text": "Hallo zusammen, schön euch zu sehen."},
+                                {"author": "Mod", "text": "Wie war euer Wochenende eigentlich?"}]
+    assert contexts[GERMAN_2] == []
 
 
 async def test_a_servers_batch_window_does_not_delay_another_server(flow_bot, fake_discord, fake_model):
@@ -169,7 +169,7 @@ async def test_a_packed_call_never_mixes_servers(flow_bot, fake_discord, fake_mo
     await fake_discord.until(lambda: len(flow_bot._queue) == 3)
     gate.set()
     await fake_discord.settle()
-    calls = {frozenset(item["text"] for item in r.payload["messages"]): r for r in fake_model.requests}
+    calls = {frozenset(item["text"] for item in r.items): r for r in fake_model.requests}
     assert set(calls) == {frozenset({GERMAN, GERMAN_3}), frozenset({GERMAN_2})}
     assert '"Kirito"' in calls[frozenset({GERMAN, GERMAN_3})].system and "pirate" not in calls[frozenset({GERMAN, GERMAN_3})].system
     assert '"Nakama"' in calls[frozenset({GERMAN_2})].system and "Kirito" not in calls[frozenset({GERMAN_2})].system

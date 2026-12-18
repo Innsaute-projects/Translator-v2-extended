@@ -1,6 +1,7 @@
 """Conversation context gathering and formatting for /ask and translation."""
 
-from typing import Any, List, Sequence
+from dataclasses import dataclass
+from typing import Any, Dict, List, Sequence
 
 import discord
 
@@ -29,10 +30,22 @@ def _context_text(msg: discord.Message, with_embeds: bool = True) -> str:
     return ""
 
 
+def author_name(user: Any) -> str:
+    """How the prompts name a person: "server name/username" ("Half_Redacted/innsaute"), or just the username when
+    the name they use in the server is the username itself."""
+    display, username = user.display_name, user.name
+    return username if display == username else f"{display}/{username}"
+
+
+def _transcript_text(msg: discord.Message) -> str:
+    """A context message's text in a transcript: _context_text, "…" when empty, cut to 500 characters."""
+    return (_context_text(msg) or "…")[:500]
+
+
 def _context_line(msg: discord.Message, with_embeds: bool) -> str:
     """The message's line in the prompt: "name: text", newlines flattened and the text cut to 500 characters."""
     text = (_context_text(msg, with_embeds) or "…").replace("\n", " ")[:500]
-    return f"{msg.author.display_name}: {text}"
+    return f"{author_name(msg.author)}: {text}"
 
 
 def _context_length(msg: discord.Message, with_embeds: bool) -> int:
@@ -52,6 +65,30 @@ def format_context(messages: Sequence[discord.Message], with_embeds: bool = True
     return "\n".join(_context_line(msg, with_embeds) for msg in messages)
 
 
+@dataclass(frozen=True)
+class ContextMessage:
+    """A channel message shown to the model as context: its id (for time order and deduplication), its author's
+    name (author_name) and its transcript text."""
+    message_id: int
+    author: str
+    text: str
+
+    @classmethod
+    def of(cls, msg: discord.Message) -> "ContextMessage":
+        return cls(msg.id, author_name(msg.author), _transcript_text(msg))
+
+    def entry(self) -> Dict[str, Any]:
+        """The message's transcript entry."""
+        return {"author": self.author, "text": self.text}
+
+
+def channel_label(channel: Any) -> str:
+    """A channel's name as the prompts give it; a thread is "<parent name> › <thread name>"."""
+    name = getattr(channel, "name", None) or ""
+    parent = getattr(channel, "parent", None) if isinstance(channel, discord.Thread) else None
+    return f"{parent.name} › {name}" if parent is not None else name
+
+
 def _referenced_channel(message: discord.Message, reference: discord.MessageReference) -> Any:
     """Where a reply's target lives: this channel, or None if it points somewhere the bot can't read."""
     if not reference.channel_id or reference.channel_id == message.channel.id:
@@ -60,22 +97,22 @@ def _referenced_channel(message: discord.Message, reference: discord.MessageRefe
     return channel if isinstance(channel, discord.abc.Messageable) else None
 
 
-async def _reply_chain(message: discord.Message, max_messages: int) -> List[discord.Message]:
-    """The messages `message` replies to (at most `max_messages`), nearest first. Stops at the first one that
-    can't be fetched."""
-    chain: List[discord.Message] = []
+async def reply_quote(message: discord.Message, known: Sequence[discord.Message] = ()) -> str:
+    """"name: text" of the message `message` replies to (its transcript text), or "" when it is not a reply or the
+    message can't be read. It is fetched unless it is among the `known` messages of the same channel."""
     reference = message.reference
-    while reference and reference.message_id and len(chain) < max_messages:
-        channel = _referenced_channel(message, reference)
-        if channel is None:
-            break
+    if not (reference and reference.message_id):
+        return ""
+    channel = _referenced_channel(message, reference)
+    if channel is None:
+        return ""
+    referenced = next((m for m in known if m.id == reference.message_id and channel is message.channel), None)
+    if referenced is None:
         try:
             referenced = await channel.fetch_message(reference.message_id)
         except discord.HTTPException:
-            break
-        chain.append(referenced)
-        reference = referenced.reference
-    return chain
+            return ""
+    return f"{author_name(referenced.author)}: {_transcript_text(referenced)}"
 
 
 async def _preceding_messages(message: discord.Message, max_messages: int) -> List[discord.Message]:
@@ -87,11 +124,11 @@ async def _preceding_messages(message: discord.Message, max_messages: int) -> Li
 
 
 async def gather_context(message: discord.Message, max_messages: int) -> List[discord.Message]:
-    """The reply chain above `message`, or the messages just before it if it isn't a reply; at most
-    `max_messages` (the server's MAX_CONTEXT_MESSAGES)."""
-    chain = await _reply_chain(message, max_messages)
-    context = chain[::-1] if chain else await _preceding_messages(message, max_messages)
-    return _trim_oldest(context, max(200, cfg.MAX_CONTEXT_TOKENS * CHARS_PER_TOKEN))
+    """The `max_messages` messages just before `message` in its channel (the server's MAX_CONTEXT_MESSAGES), oldest
+    first, whatever their language; [] if Discord refuses. Never trimmed to a budget (decisions.md P6)."""
+    if max_messages <= 0:
+        return []
+    return await _preceding_messages(message, max_messages)
 
 
 async def gather_channel_history(channel: Any, limit: int) -> List[discord.Message]:

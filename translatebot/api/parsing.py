@@ -1,27 +1,52 @@
-"""API response parsing: translation items, output budgets, APIError and batch-response parsing."""
+"""Translation items and the request payloads built from them, budgets, APIError and batch-response parsing."""
 
 import json
 from dataclasses import dataclass
-from typing import Any, List, Optional, Sequence, Tuple
+from functools import cached_property
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from translatebot.config import (
     logger, CHARS_PER_TOKEN, ITEM_OVERHEAD_CHARS, MAX_RATE_LIMIT_COOLDOWN, normalize_language, same_language, cfg,
 )
-from translatebot.text import _truncate
 from translatebot.prompts import SKIP_SENTINEL, BATCH_PROMPT, render_prompt
 from translatebot.cache import TranslationResult
+from translatebot.context import ContextMessage
 
 
 @dataclass
 class TranslationItem:
-    """One message to translate with the earlier conversation that explains it."""
-    text: str
-    context: str = ""
+    """One message to translate and what the model sees around it.
 
-    @property
+    `author` is its author_name ("" for text a user typed), `reply_to` the quote of the message it replies to ("" if
+    none), `context` the messages just before it in its channel, oldest first and with no gap between them or before
+    the message itself. `message_id` and `channel_id` place it in its channel's transcript (0 when it has no message);
+    `channel` and `server` are the names sent with it."""
+    text: str
+    author: str = ""
+    reply_to: str = ""
+    context: Sequence[ContextMessage] = ()
+    message_id: int = 0
+    channel_id: int = 0
+    channel: str = ""
+    server: str = ""
+
+    def entry(self, number: int) -> Dict[str, Any]:
+        """Its transcript entry with "id" `number`."""
+        entry: Dict[str, Any] = {"id": number}
+        if self.author:
+            entry["author"] = self.author
+        entry["text"] = self.text
+        if self.reply_to:
+            entry["reply_to"] = self.reply_to
+        return entry
+
+    @cached_property
     def size(self) -> int:
-        """Characters this item adds to the request."""
-        return len(self.text) + len(self.context) + ITEM_OVERHEAD_CHARS
+        """Characters this item adds to a batch request at most: the request it would make alone, its full context
+        and quote included (ITEM_OVERHEAD_CHARS covers its id and a gap marker)."""
+        alone = {"server": self.server, "channels": [
+            {"name": self.channel, "transcript": [c.entry() for c in self.context] + [self.entry(0)]}]}
+        return len(json.dumps(alone, ensure_ascii=False)) + ITEM_OVERHEAD_CHARS
 
 
 def _prompt_budget(system_prompt: str) -> int:
@@ -29,24 +54,60 @@ def _prompt_budget(system_prompt: str) -> int:
     return max(200, cfg.MAX_CONTEXT_TOKENS * CHARS_PER_TOKEN - len(system_prompt))
 
 
-def batch_budget(target_language: str, glossary_terms: Optional[List[str]], personality: str) -> int:
-    """The character budget for the items of one batch request (`personality`: the server's note tone, or "")."""
-    return _prompt_budget(render_prompt(BATCH_PROMPT, target_language, glossary_terms, personality))
+def batch_budget(target_language: str, glossary_terms: Optional[List[str]], personality: str, max_context: int) -> int:
+    """The character budget for the items of one batch request (`personality`: the server's note tone, or "";
+    `max_context`: its MAX_CONTEXT_MESSAGES)."""
+    return _prompt_budget(render_prompt(BATCH_PROMPT, target_language, glossary_terms, personality, max_context))
 
 
-def fit_to_budget(items: Sequence[TranslationItem], budget: int) -> List[Tuple[str, str]]:
-    """(text, context) per item, shrunk proportionally (context first) only if the total exceeds `budget`."""
-    total = sum(item.size for item in items)
-    if total <= budget:
-        return [(item.text, item.context) for item in items]
-    fitted = []
-    for item in items:
-        share = int(budget * item.size / total)
-        # Each item gets a share of the budget by its size. The text keeps at least 70% of that share, so the
-        # context is what shrinks first.
-        text = _truncate(item.text, max(share - len(item.context), int(share * 0.7)))
-        fitted.append((text, _truncate(item.context, max(0, share - len(text)))))
-    return fitted
+_GAP = {"skipped": True}
+
+
+def batch_payload(items: Sequence[TranslationItem], mark_gaps: bool) -> Tuple[Dict[str, Any], List[int]]:
+    """The batch user message for `items` (one server) and the item index of each "id" in turn.
+
+    One channel object per channel, in the order the items name them; each transcript holds every item and every
+    message of their contexts once, in time order, an item replacing its own message where that is another's
+    context. Ids count up in transcript order. With `mark_gaps`, {"skipped": true} sits between two consecutive
+    entries that no item's context shows to be neighbours."""
+    channels: Dict[int, Dict[str, Any]] = {}
+    for index, item in enumerate(items):
+        channel = channels.setdefault(item.channel_id, {"name": item.channel, "rows": {}, "links": set()})
+        run = [(message.message_id, 0, 0) for message in item.context]
+        # An item with no message (typed text, tests) goes right after its own context.
+        own = (item.message_id, 0, 0) if item.message_id else (run[-1][0] if run else 0, 1, index)
+        for key, message in zip(run, item.context):
+            channel["rows"].setdefault(key, message)
+        channel["rows"][own] = index
+        run.append(own)
+        channel["links"].update(zip(run, run[1:]))
+    order: List[int] = []
+    payload_channels = []
+    for channel in channels.values():
+        transcript: List[Dict[str, Any]] = []
+        previous = None
+        for key in sorted(channel["rows"]):
+            if mark_gaps and previous is not None and (previous, key) not in channel["links"]:
+                transcript.append(dict(_GAP))
+            row = channel["rows"][key]
+            if isinstance(row, int):
+                transcript.append(items[row].entry(len(order)))
+                order.append(row)
+            else:
+                transcript.append(row.entry())
+            previous = key
+        payload_channels.append({"name": channel["name"], "transcript": transcript})
+    server = items[0].server if items else ""
+    return {"server": server, "channels": payload_channels}, order
+
+
+def single_payload(item: TranslationItem, query: str) -> Dict[str, Any]:
+    """The single-translation user message: the item as "id" 0 after its context, and the user's `query`."""
+    return {
+        "server": item.server, "channel": item.channel,
+        "transcript": [message.entry() for message in item.context] + [item.entry(0)],
+        "query": query,
+    }
 
 
 class APIError(Exception):

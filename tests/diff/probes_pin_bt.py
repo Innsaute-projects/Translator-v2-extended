@@ -109,10 +109,9 @@ BATCH_REPLIES = [
 
 
 def _translate_batch(ns):
-    item = ns("TranslationItem")
     seen = []
     client = _client(ns, [], BATCH_REPLIES + [RuntimeError("down")], seen)
-    items = [item("Bonjour", "ctx a"), item("Hola" * 3000, "ctx b" * 2000)]
+    items = [sigcompat.translation_item(ns, "Bonjour", "ctx a"), sigcompat.translation_item(ns, "Hola" * 3000, "ctx b" * 2000)]
     out = []
     for terms in (None, ["Kirito"], None, None):
         results = ns.run(client.translate_batch(items, "en", terms, key="claimed", **sigcompat.personality(ns, client.translate_batch)))
@@ -130,8 +129,7 @@ def _translate_single(ns):
     out = []
     for text, context, query in [("Hallo", "", ""), ("Hello", "c", "q"), ("Hallo", "", "q" * 600), ("x", "", ""),
                                  ("x", "", ""), ("Hallo", "c" * 30000, ""), ("x", "", "")]:
-        r = ns.run(client.translate_single(text, "en", ["GG"], context=context, query=query,
-                                           **sigcompat.personality(ns, client.translate_single)))
+        r = ns.run(sigcompat.translate_single(ns, client, text, "en", ["GG"], context=context, query=query))
         out.append((r.translation, r.source_language, r.note, r.answer, r.skipped, r.failed))
     out.append([(m[0]["content"], m[1]["content"], t, k) for m, t, k in seen])
     return out
@@ -183,8 +181,8 @@ def _acquire(ns):
 
 def _take_packed(ns):
     bot = ns.build_bot()
-    item = ns("TranslationItem")
-    entries = [(ns("PendingMessage")(_message(i, guild_id=g)), item(text, ctx)) for i, (g, text, ctx) in enumerate([
+    entries = [(ns("PendingMessage")(_message(i, guild_id=g)), sigcompat.translation_item(ns, text, ctx))
+               for i, (g, text, ctx) in enumerate([
         (111, "a" * 10, ""), (222, "b", ""), (111, "c" * 18000, "x"), (111, "d" * 50, "ctx"), (222, "e", ""),
         (111, "f", "")])]
     out = []

@@ -21,7 +21,8 @@ async def test_foreign_message_in_activated_guild_is_translated_and_posted(flow_
     assert embed.timestamp == message.created_at
     [request] = fake_model.requests
     assert request.api_key == "test-key-1"
-    assert request.payload == {"messages": [{"id": 0, "text": GERMAN, "context": ""}]}
+    assert request.payload == {"server": channel.guild.name, "channels": [  # task 37 (P5): per-channel transcripts
+        {"name": channel.name, "transcript": [{"id": 0, "author": "Frieda", "text": GERMAN}]}]}
     assert "Kirito" in request.system  # guild 111's glossary goes into the prompt
     assert flow_bot.stats.get(111)["total"] == 13  # fixture total 12, plus this one
 
@@ -46,7 +47,9 @@ async def test_translate_with_typed_text_answers_ephemerally(flow_bot, fake_disc
     assert reply.embed.description == "Thank you very much"
     assert reply.embed.author.name == "Translate  (de → en)"
     assert channel.messages == []  # nothing public
-    assert fake_model.requests[0].payload == {"text": "Vielen Dank", "context": "", "query": ""}
+    assert fake_model.requests[0].payload == {  # task 37 (P5): typed text goes alone, with no author or context
+        "server": channel.guild.name, "channel": channel.name, "transcript": [{"id": 0, "text": "Vielen Dank"}],
+        "query": ""}
 
 
 async def test_glossary_add_persists_to_data_dir(flow_bot, fake_discord, data_dir):
@@ -135,7 +138,8 @@ async def test_settle_waits_for_batch_window_and_dispatch(flow_bot, fake_discord
     await fake_discord.say(channel, author, GERMAN)
     await fake_discord.settle()
     assert channel.sent[0].embed.description == ENGLISH
-    assert fake_model.requests[0].payload["messages"][0]["context"] == "Mod: Hallo Frieda!"
+    assert fake_model.requests[0].transcripts == [[{"author": "Mod", "text": "Hallo Frieda!"},
+                                                   {"id": 0, "author": "Frieda", "text": GERMAN}]]
 
 
 async def test_group_choice_and_autocomplete_commands(flow_bot, fake_discord, fake_model, data_dir):

@@ -114,22 +114,17 @@ def test_format_context_without_embeds_and_empty(world):
 
 # -- gather_context --------------------------------------------------------------------------
 
-async def test_gather_context_follows_the_reply_chain_oldest_first(world):
+# Task 37 (decisions.md P5): reply chains are no longer gathered. gather_context is the MAX_CONTEXT_MESSAGES
+# messages just before the message, reply or not, never trimmed to a budget (P6); a reply's target is quoted
+# separately by reply_quote.
+
+async def test_gather_context_ignores_the_reply_chain(world):
     first = world.say(world.ana, "one")
     second = world.say(world.frieda, "two", reply_to=first)
     third = world.say(world.ana, "three", reply_to=second)
     world.say(world.frieda, "unrelated")
     current = world.say(world.frieda, "now", reply_to=third)
-    assert names(await context.gather_context(current, cfg.MAX_CONTEXT_MESSAGES)) == ["one", "two", "three"]
-
-
-async def test_gather_context_chain_is_capped(world):
-    cfg.MAX_CONTEXT_MESSAGES = 2
-    first = world.say(world.ana, "one")
-    second = world.say(world.frieda, "two", reply_to=first)
-    third = world.say(world.ana, "three", reply_to=second)
-    current = world.say(world.frieda, "now", reply_to=third)
-    assert names(await context.gather_context(current, cfg.MAX_CONTEXT_MESSAGES)) == ["two", "three"]
+    assert names(await context.gather_context(current, cfg.MAX_CONTEXT_MESSAGES)) == ["one", "two", "three", "unrelated"]
 
 
 async def test_gather_context_without_reply_uses_previous_messages(world):
@@ -155,51 +150,77 @@ async def test_gather_context_zero_max_means_no_context(world):
     assert await context.gather_context(current, cfg.MAX_CONTEXT_MESSAGES) == []
 
 
-async def test_gather_context_reply_to_a_missing_message_falls_back_to_history(world):
-    first = world.say(world.ana, "one")
-    reply = world.say(world.frieda, "reply", reply_to=first)
-    world.d.remove_message(first)
-    world.say(world.ana, "other")
-    current = world.say(world.frieda, "now", reply_to=reply)
-    assert names(await context.gather_context(current, cfg.MAX_CONTEXT_MESSAGES)) == ["reply"]  # chain: reply found, its parent is gone
-
-
-async def test_gather_context_unfetchable_reference_gives_history(world):
-    gone = world.say(world.ana, "gone")
-    world.d.remove_message(gone)
-    world.say(world.ana, "kept")
-    current = world.say(world.frieda, "now", reply_to=gone)
-    assert names(await context.gather_context(current, cfg.MAX_CONTEXT_MESSAGES)) == ["kept"]
-
-
 async def test_gather_context_history_error_gives_empty(world):
     world.channel.raise_on["history"] = discord.HTTPException(type("R", (), {"status": 500, "reason": "x"})(), "boom")
     current = world.say(world.frieda, "now")
     assert await context.gather_context(current, cfg.MAX_CONTEXT_MESSAGES) == []
 
 
-async def test_gather_context_reply_in_another_channel(world):
-    other = world.d.channels[3001]
-    elsewhere = world.d.message(other, world.ana, "elsewhere")
-    current = world.say(world.frieda, "now", reply_to=elsewhere)
-    assert names(await context.gather_context(current, cfg.MAX_CONTEXT_MESSAGES)) == ["elsewhere"]
+async def test_gather_context_is_never_trimmed_to_the_budget(world):
+    cfg.MAX_CONTEXT_TOKENS = 50  # the call budget would be max(200, 50 * 4) = 200 chars
+    for text in ["a" * 100, "b" * 100, "c" * 100]:
+        world.say(world.ana, text)
+    current = world.say(world.frieda, "now")
+    assert [m.content[0] for m in await context.gather_context(current, cfg.MAX_CONTEXT_MESSAGES)] == ["a", "b", "c"]
 
 
-async def test_gather_context_reply_to_unknown_channel_breaks_chain(world):
+# -- reply_quote -----------------------------------------------------------------------------
+
+async def test_reply_quote_is_only_the_message_replied_to(world):
+    first = world.say(world.ana, "one")
+    second = world.say(world.frieda, "two\nlines", reply_to=first)
+    current = world.say(world.frieda, "now", reply_to=second)
+    assert await context.reply_quote(current) == "Frieda: two\nlines"
+    assert await context.reply_quote(first) == ""
+
+
+async def test_reply_quote_uses_transcript_text_rules(world):
+    own = world.bot_embed("Hi there")
+    blank = world.say(world.ana, "")
+    long = world.say(world.ana, "x" * 600)
+    assert await context.reply_quote(world.say(world.frieda, "a", reply_to=own)) == f"{context.author_name(world.bot)}: Hi there"
+    assert await context.reply_quote(world.say(world.frieda, "b", reply_to=blank)) == "Ana: …"
+    assert await context.reply_quote(world.say(world.frieda, "c", reply_to=long)) == "Ana: " + "x" * 500
+
+
+async def test_reply_quote_of_a_missing_message_is_empty(world):
+    gone = world.say(world.ana, "gone")
+    world.d.remove_message(gone)
+    assert await context.reply_quote(world.say(world.frieda, "now", reply_to=gone)) == ""
+
+
+async def test_reply_quote_in_another_channel(world):
+    elsewhere = world.d.message(world.d.channels[3001], world.ana, "elsewhere")
+    assert await context.reply_quote(world.say(world.frieda, "now", reply_to=elsewhere)) == "Ana: elsewhere"
+
+
+async def test_reply_quote_to_an_unknown_channel_is_empty(world):
     elsewhere = world.d.message(world.d.channels[3001], world.ana, "elsewhere")
     reference = elsewhere.to_reference()
     reference.channel_id = 999999
-    world.say(world.ana, "before")
-    current = world.say(world.frieda, "now", reference=reference)
-    assert names(await context.gather_context(current, cfg.MAX_CONTEXT_MESSAGES)) == ["before"]
+    assert await context.reply_quote(world.say(world.frieda, "now", reference=reference)) == ""
 
 
-async def test_gather_context_trims_oldest_to_the_budget(world):
-    cfg.MAX_CONTEXT_TOKENS = 50  # budget max(200, 50 * 4) = 200 chars
-    for text in ["a" * 100, "b" * 100, "c" * 100]:  # 110 each
-        world.say(world.ana, text)
-    current = world.say(world.frieda, "now")
-    assert [m.content[0] for m in await context.gather_context(current, cfg.MAX_CONTEXT_MESSAGES)] == ["c"]
+async def test_reply_quote_takes_a_known_message_without_fetching(world):
+    first = world.say(world.ana, "one")
+    current = world.say(world.frieda, "now", reply_to=first)
+    world.channel.raise_on["fetch_message"] = discord.HTTPException(type("R", (), {"status": 500, "reason": "x"})(), "boom")
+    assert await context.reply_quote(current) == ""
+    assert await context.reply_quote(current, [first]) == "Ana: one"
+
+
+# -- author_name / channel_label --------------------------------------------------------------
+
+def test_author_name_is_server_name_and_username(world):
+    nicked = world.d.member(world.guild, world.d.users[201], nick="Half_Redacted")
+    assert context.author_name(nicked) == f"Half_Redacted/{world.d.users[201].name}"
+    assert context.author_name(world.ana) == world.ana.name  # no nickname: the username alone
+
+
+def test_channel_label_names_a_thread_after_its_parent(world):
+    assert context.channel_label(world.channel) == world.channel.name
+    thread = world.d.channels[3100]
+    assert context.channel_label(thread) == f"{thread.parent.name} › {thread.name}"
 
 
 # -- gather_channel_history ------------------------------------------------------------------

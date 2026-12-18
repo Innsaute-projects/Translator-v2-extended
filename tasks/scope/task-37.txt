@@ -1,0 +1,19 @@
+# base baseline, 170 areas probed
+CHANGED translatebot/api/client.py:TranslationAPIClient.translate_batch[pin-bt]  diff: tasks/scope/task-37/translatebot_api_client.py_TranslationAPIClient.translate_batch_pin-bt_.diff
+CHANGED translatebot/api/client.py:TranslationAPIClient.translate_single[pin-bt]  diff: tasks/scope/task-37/translatebot_api_client.py_TranslationAPIClient.translate_single_pin-bt_.diff
+CHANGED translatebot/api/parsing.py:batch_budget  diff: tasks/scope/task-37/translatebot_api_parsing.py_batch_budget.diff
+CHANGED translatebot/api/parsing.py:budgets[pin]  diff: tasks/scope/task-37/translatebot_api_parsing.py_budgets_pin_.diff
+CHANGED translatebot/api/parsing.py:fit_to_budget  diff: tasks/scope/task-37/translatebot_api_parsing.py_fit_to_budget.diff
+CHANGED translatebot/api/parsing.py:parsing[pin]/TranslationItem.size  diff: tasks/scope/task-37/translatebot_api_parsing.py_parsing_pin__TranslationItem.size.diff
+CHANGED translatebot/api/parsing.py:parsing[tx]/batch_budget[glossary]  diff: tasks/scope/task-37/translatebot_api_parsing.py_parsing_tx__batch_budget_glossary_.diff
+CHANGED translatebot/bot/core.py:TranslateBot._take_packed[pin-bt]  diff: tasks/scope/task-37/translatebot_bot_core.py_TranslateBot._take_packed_pin-bt_.diff
+CHANGED translatebot/bot/core.py:TranslateBot.on_message[multi]  diff: tasks/scope/task-37/translatebot_bot_core.py_TranslateBot.on_message_multi_.diff
+CHANGED translatebot/bot/core.py:TranslateBot.on_raw_reaction_add[multi]  diff: tasks/scope/task-37/translatebot_bot_core.py_TranslateBot.on_raw_reaction_add_multi_.diff
+CHANGED translatebot/commands/translate.py:_range_fits_budget[multi]  diff: tasks/scope/task-37/translatebot_commands_translate.py__range_fits_budget_multi_.diff
+CHANGED translatebot/commands/translate.py:register[multi]/model  diff: tasks/scope/task-37/translatebot_commands_translate.py_register_multi__model.diff
+CHANGED translatebot/context.py:_context_text[pin-st]  diff: tasks/scope/task-37/translatebot_context.py__context_text_pin-st_.diff
+CHANGED translatebot/context.py:_trim_oldest[hunt-st]  diff: tasks/scope/task-37/translatebot_context.py__trim_oldest_hunt-st_.diff
+CHANGED translatebot/context.py:format_context[pin-st]  diff: tasks/scope/task-37/translatebot_context.py_format_context_pin-st_.diff
+CHANGED translatebot/prompts.py:render_prompt  diff: tasks/scope/task-37/translatebot_prompts.py_render_prompt.diff
+CHANGED translatebot/prompts.py:render_prompt[pin]  diff: tasks/scope/task-37/translatebot_prompts.py_render_prompt_pin_.diff
+CHANGED 17 areas

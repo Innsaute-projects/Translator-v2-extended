@@ -63,6 +63,25 @@ class Request:
         except ValueError:
             return None
 
+    @property
+    def transcripts(self) -> List[List[Dict[str, Any]]]:
+        """Each channel's transcript in a batch request ({"channels": [...]}), or the one transcript of a single
+        request ({"transcript": [...]}); [] for anything else."""
+        payload = self.payload
+        if not isinstance(payload, dict):
+            return []
+        if isinstance(payload.get("channels"), list):
+            return [channel.get("transcript", []) for channel in payload["channels"]]
+        if isinstance(payload.get("transcript"), list):
+            return [payload["transcript"]]
+        return []
+
+    @property
+    def items(self) -> List[Dict[str, Any]]:
+        """The entries with an "id" (the messages to translate) of a batch or single request, in transcript order."""
+        return [entry for transcript in self.transcripts for entry in transcript
+                if isinstance(entry, dict) and "id" in entry]
+
 
 Handler = Callable[[Request], Union[Reply, str, dict, list, None]]
 
@@ -178,6 +197,11 @@ def echo_translator(prefix: str = "EN: ", source: str = "de") -> Handler:
 
     def handle(request: Request) -> Any:
         payload = request.payload
+        if isinstance(payload, dict) and isinstance(payload.get("channels"), list):
+            return {"translations": [{"id": item["id"], "translation": prefix + item["text"], "source_language": source}
+                                     for item in request.items]}
+        if isinstance(payload, dict) and isinstance(payload.get("transcript"), list) and request.items:
+            return {"translation": prefix + request.items[0]["text"], "source_language": source}
         if isinstance(payload, dict) and isinstance(payload.get("messages"), list):
             return {"translations": [{"id": item["id"], "translation": prefix + item["text"], "source_language": source}
                                      for item in payload["messages"]]}

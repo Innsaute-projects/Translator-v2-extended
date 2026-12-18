@@ -230,6 +230,21 @@ def normalize_language(label: str) -> str:
     return base if base in _LANGUAGE_CODES else _LANGUAGE_BY_ALIAS.get(base, "unknown")
 
 
+# Names that are not the first alias of their code in _LANGUAGE_ALIASES.
+_LANGUAGE_NAME_OVERRIDES = {"zh-cn": "Simplified Chinese"}
+
+
+def language_name(label: str) -> str:
+    """A target language as the prompts write it: its English name and code ("English (en)", "Simplified Chinese
+    (zh-cn)"), or `label` unchanged when it is not a language normalize_language knows (a free-form /translate
+    language)."""
+    code = normalize_language(label)
+    if code == "unknown":
+        return label
+    name = _LANGUAGE_NAME_OVERRIDES.get(code) or _LANGUAGE_ALIASES[code].split()[0].replace("-", " ").title()
+    return f"{name} ({code})"
+
+
 def same_language(a: str, b: str) -> bool:
     """True when both labels are the same language once normalised ("zh", "zh-cn" and "zh-tw" count as the same;
     "English", "en_US" and "en" too). A label that is not recognised is compared by its own base code instead."""

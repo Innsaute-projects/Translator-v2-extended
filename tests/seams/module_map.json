@@ -149,7 +149,6 @@
   "TranslationItem",
   "_prompt_budget",
   "batch_budget",
-  "fit_to_budget",
   "APIError",
   "_retry_after",
   "_is_skip",
