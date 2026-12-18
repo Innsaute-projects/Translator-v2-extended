@@ -359,3 +359,4 @@
 2026-12-18 14:11:03	39	note	verify CONCERNS 2 (both CL-DC-4): CL-DC-4 dropped, migration kept until it has run on the host
 2026-12-18 14:11:52	39	built	CL-DC-4 held back (restored by a forward commit, no rebase); CL-DC-1..3,5..11 applied; check PASS, check-seams PASS, check-scope UNCHANGED vs 0baa23f
 2026-12-18 14:12:04	39	done	verify CONCERNS 2 (both CL-DC-4) resolved by holding CL-DC-4 back (a2db18f restores it; tree diff vs df3da38^ empty)
+2026-12-18 14:12:36	orch	note	task 39 merged: check 1272 PASS, seams PASS, scope UNCHANGED vs 0baa23f

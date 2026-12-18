@@ -56,7 +56,7 @@ Command groups (task 3's internal files; each has `register(bot: TranslateBot) -
 | `commands/apikey.py` | `apikey_group`, `key_name_autocomplete`, `/apikey add/list/remove` |
 | `commands/ask.py` | `/ask`, `/asksystem`, `/askreset`, `/askallow`, `/askaccess` |
 | `commands/moderation.py` | `/autotranslate`, `/translatemute`, `/translatelock`, `/translateunmute`, `/notme`, `/notmelist` |
-| `commands/glossary.py` | `/glossaryadd`, `/glossaryremove`, `/glossarylist`, `/stats` |
+| `commands/stats.py` (/stats); `commands/glossary.py` | `/glossaryadd`, `/glossaryremove`, `/glossarylist`, `` |
 | `commands/translate.py` | the `Translate` context menu, `run_translate`, `/translate`, `/translateto`, `/translaterange`, `translate_range` |
 
 ### Import rules
