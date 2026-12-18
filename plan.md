@@ -1013,6 +1013,12 @@ Owns:        translatebot/config.py (_force_emoji, _optional_id), translatebot/t
              tests/pin/TX/**, tests/regress/test_tx_17_*.py .. test_tx_19_*.py; in tests/hunt/TX/** only TX-17, -18, -19
 Produces:    TX-17 (W3-9), TX-18, TX-19
 
+
+### Task 45: /apikey reset   [orchestrator, small]   (after the wave-3 merge: client.py and apikey.py are in tasks 41 and 43)
+Produces:    `/apikey reset name:<key>` (owner only, key picker like remove): clears cooldown_until, strikes, disabled_reason
+             and alerted, keeps calls/failures/last_error; wakes anything waiting for a key; "✅ API key `<name>` is ready
+             again."; unknown name: the same reply remove gives; command snapshot row (decisions.md 2026-12-18 reset line)
+
 ---
 
 ## Fixtures and stubs
