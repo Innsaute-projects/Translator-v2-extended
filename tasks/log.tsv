@@ -336,3 +336,8 @@
 2026-12-18 13:39:29	38	note	BH-TX-21 is a duplicate of BH-TX-16 (wave-3 list); owner removes TX-16's markers
 2026-12-18 13:45:21	38	note	memory correction: lingua all-languages ~232 MB peak (not 140); asked the user (W3-D2 was +65 MB)
 2026-12-18 13:46:30	38	built	lingua detection, check PASS, report tasks/task-38.report.md
+2026-12-18 13:47:44	38	verify	CONCERNS 4
+2026-12-18 13:48:12	38	note	verify CONCERNS 4: 1 (CJK min 2 chars, jamo excluded) and 2 (preload off the loop) sent to owner; 3 with the user; 4 accepted
+2026-12-18 13:50:28	38	built	verify round 1 fixed (CJK >=2 chars, detector built in setup_hook thread), check PASS
+2026-12-18 13:51:03	38	verify	CONCERNS 1
+2026-12-18 13:51:32	38	done	verify round 2: 1-2 fixed, 4 accepted, 3 (memory) with the user; merging as built (all languages)

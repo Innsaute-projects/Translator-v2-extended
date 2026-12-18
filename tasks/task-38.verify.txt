@@ -1,0 +1,35 @@
+CONCERNS 4
+Reviewed 529989f..ee2b2ee
+Concerns:
+1. text.py detect_foreign_language, W3-D4 CJK bypass (_CJK_RE covers Hangul compatibility jamo and single Han/kana): one- or two-character reactions such as "ㅋㅋㅋ", "ㅎㅎ", "草", "笑" or "w" in halfwidth kana now pass the length check, and the shorthand list has no CJK entries. In busy Korean or Japanese channels each such message could become a paid model call (or get labelled "unknown"), where before MIN_TEXT_LENGTH dropped them.
+2. bot/core.py on_message / _edit_language: detection runs synchronously on the event loop, and lingua loads each language's model lazily on first need (about 140 MB in total). The first messages after start, or the first message in a new script, could block the loop long enough to delay heartbeats and the batch timers. langdetect loaded its profiles up front at import.
+3. Memory (W3-D2): the report measures about +157 MB RSS against langdetect, not the +65 MB the user accepted. The orchestrator ("main") kept it without going back to the user, so the user's acceptance was based on a figure that turned out to be wrong.
+4. "unknown" as a detected code (Q3): any text with letters that lingua cannot place (Sinhala, Khmer, Kannada, mixed symbols, and a kn/ml/ne server's own language) is now queued as foreign. That reaches the batch prompt's detected-language label (core.py around the batch log/prompt build) and stats.record_translation, which used to see only real codes. For kn/ml/ne targets every message that passes the filters becomes a model call.
+(Also looked beyond their own case: guild_config retired-key drop. The info line repeats on every restart until something saves the store, which is harmless. The .env old key is ignored. normalize_language for Bokmal maps to "no".)
+Design choices:
+- lingua with all languages, high accuracy, one cached detector (plan, W3-D1).
+- Foreign rule: top language not the target AND summed target confidence < DETECTION_TARGET_CONFIDENCE, default 0.05, range 0-1; the meaning is inverted from the old threshold (0 now means nothing is translated, 1 means top language alone decides) (plan, W3-D3).
+- Stored per-server LANGDETECT_CONFIDENCE_THRESHOLD is dropped silently on load (one info line); a server that had tuned it loses that tuning without notice, and an old value in .env is ignored (plan, W3-D3).
+- Shorthand words are stripped before detecting, and the text is kept if nothing else is left (plan, W3-D1).
+- MIN_TEXT_LENGTH is skipped for any text containing Han, kana or Hangul, including Hangul jamo and halfwidth kana (plan W3-D4; the exact character ranges are the owner's choice). Per plan, but doubtful: see concern 1.
+- Target "no"/"nb"/"nn" counts Bokmal and Nynorsk together (decisions.md Task 38 questions, orchestrator).
+- kn/ml/ne stay accepted targets, and on those servers every filtered message counts as foreign (decisions.md Task 38 questions, orchestrator). Per plan, but doubtful: those servers translate their own language on every message. This was decided by the orchestrator, and the user was only informed.
+- Letters with no detectable language give "unknown" and count as foreign (decisions.md Task 38 questions, orchestrator).
+- TARGET_LANGUAGE_CODES = lingua codes + zh-cn, zh-tw, no, kn, ml, ne. Codes langdetect accepted that are not in this set are now rejected by the TARGET_LANGUAGE parser (decisions.md Task 38 questions).
+- The .env.example comment is the only description of the new setting, because /config has no per-setting descriptions (owner/main, option (a)).
+- The extra RAM is kept as built (orchestrator; see concern 3).
+Approvals: task-38.tsv covers the /config key choices (W3-D3). Changed pins (wkwk -> "id", threshold 1.0 -> setting 0, the LangDetectException test replaced) are covered by the plan's "pins updated to lingua's". The worktree is clean. CLAUDE.md still names langdetect (the report lists this as open).
+--- Round 2 (re-check) ---
+CONCERNS 1
+Reviewed ee2b2ee..1dbc5b3
+Earlier concerns:
+1. Resolved: the bypass now needs at least 2 Han, kana or Hangul-syllable characters, so jamo, halfwidth kana and single-character reactions stay filtered (decisions.md "W3-D4 detail").
+2. Resolved: the detector is built with preloaded models in setup_hook via asyncio.to_thread, before login. The report measures 3 ms to build and at most 1.4 ms per call.
+3. Open, with the user (RSS +157 MB vs the +65 MB accepted in W3-D2). Preloading now makes whatever lingua maps in a startup cost instead of a gradual one.
+4. Accepted (the user).
+New concerns: none. Looked beyond their own case: detect_foreign_language now returns None (translates nothing) until the detector is built, and tests/conftest.py builds it for the whole session, so the suite would still pass if a later change dropped the setup_hook call. Only test_w3_d1_detector_startup guards that path. tests/diff/side.py is outside Owns (the report says it is an orchestrator file, one line).
+New design choices:
+- Until the detector exists, detection skips silently rather than loading on demand (owner, "chosen as simplest"). In production no gateway event comes before setup_hook.
+- The CJK minimum is 2 characters, and "・"/"ー" do not count (orchestrator, "W3-D4 detail"). Two- or three-character replies such as "はい", "笑笑" or "ははは" now pass the length check and get detected, and are translated if foreign.
+- Models are preloaded at startup instead of loading lazily (orchestrator, "W3-D4 detail").
+- The CLAUDE.md Runtime line now names lingua-language-detector instead of langdetect (owner; CLAUDE.md is not in the task's Owns, but the edit is accurate).
