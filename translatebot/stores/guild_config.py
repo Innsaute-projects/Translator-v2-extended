@@ -21,9 +21,9 @@ def _default_value(key: str) -> Any:
 
 
 class GuildConfigStore(JsonStore):
-    """Per-server overrides of the `server` and `guild` scope SETTINGS, plus the `.env` migration flag.
+    """Per-server overrides of the `server` and `guild` scope SETTINGS.
 
-    File: {"migrated_env": bool, "guilds": {"<guild>": {"<SETTING>": "<raw text as typed>"}}}. Values are kept as
+    File: {"guilds": {"<guild>": {"<SETTING>": "<raw text as typed>"}}}. Values are kept as
     typed (stripped), as .env keeps them, and parsed with the setting's own parser. A key that is unknown, of
     `global` scope or fails to parse is logged and left out, so that server inherits the global value. A missing
     key or guild means "inherit". The file is absent until something is written to it.
@@ -31,7 +31,6 @@ class GuildConfigStore(JsonStore):
     filename = "guild_config.json"
 
     def load(self, raw: Any) -> None:
-        self.migrated_env: bool = self._field(raw, "migrated_env", False, bool)
         self._raw: Dict[int, Dict[str, str]] = {}
         self._parsed: Dict[int, Dict[str, Any]] = {}
         retired = set()
@@ -56,7 +55,7 @@ class GuildConfigStore(JsonStore):
             str(guild_id): {key: values[key] for key in SETTINGS if key in values}
             for guild_id, values in self._raw.items()
         }
-        return {"migrated_env": self.migrated_env, "guilds": guilds}
+        return {"guilds": guilds}
 
     def _put(self, guild_id: int, key: str, raw: str) -> None:
         """Validate and keep one override in memory; ValueError (with the user-facing reason) if it can't be one."""
@@ -76,8 +75,7 @@ class GuildConfigStore(JsonStore):
 
         Resolution, per key: a `global`-scope key is always `cfg`'s value. A `guild` key is the server's override,
         else `cfg`'s value (which already holds the built-in default when .env sets nothing). A `server` key is the
-        server's override, else the built-in default: its .env value is only input to the one-time migration
-        (TranslateBot._migrate_env), never inherited.
+        server's override, else the built-in default: a .env value for it is never inherited.
         """
         overrides = self._parsed.get(guild_id, {}) if guild_id is not None else {}
         values: Dict[str, Any] = {}
@@ -91,28 +89,6 @@ class GuildConfigStore(JsonStore):
                 value = getattr(cfg, key)
                 values[key], sources[key] = value, "default" if value == _default_value(key) else "global"
         return GuildSettings(values, sources, revision)
-
-    @staticmethod
-    def env_translations_channel() -> Optional[int]:
-        """The .env TRANSLATIONS_CHANNEL_ID the one-time migration hands to its server: set only when .env has
-        OUTPUT_MODE=dedicated_channel (`server` keys are otherwise never read from .env)."""
-        return cfg.TRANSLATIONS_CHANNEL_ID if cfg.OUTPUT_MODE == "dedicated_channel" else None
-
-    def migrate_env(self, guild_id: Optional[int]) -> None:
-        """Finish the one-time .env migration of the `server` keys: server `guild_id`, which owns
-        env_translations_channel(), gets OUTPUT_MODE=dedicated_channel and that channel as its overrides (None: the
-        channel is gone, nothing migrates). Then `migrated_env` is set and the file saved. The .env lines stay, ignored."""
-        channel_id = self.env_translations_channel()
-        if channel_id is not None:
-            if guild_id is None:
-                logger.warning("Migration: translations channel %s not found; no server gets a dedicated channel.",
-                               channel_id)
-            else:
-                self._put(guild_id, "OUTPUT_MODE", "dedicated_channel")
-                self._put(guild_id, "TRANSLATIONS_CHANNEL_ID", str(channel_id))
-                logger.info("Migration: guild %s keeps translations channel %s.", guild_id, channel_id)
-        self.migrated_env = True
-        self.save()
 
     def set(self, guild_id: int, key: str, raw: str) -> None:
         """Override `key` for one server and save. Raises ValueError, changing nothing, if the value is refused."""

@@ -15,8 +15,8 @@ ROOT = Path(__file__).resolve().parents[2]
 GERMAN = "Guten Morgen, wie geht es euch allen heute?"
 
 
-def _write_config(data_dir, guilds, migrated=True):
-    (data_dir / "guild_config.json").write_text(json.dumps({"migrated_env": migrated, "guilds": guilds}), encoding="utf-8")
+def _write_config(data_dir, guilds):
+    (data_dir / "guild_config.json").write_text(json.dumps({"guilds": guilds}), encoding="utf-8")
 
 
 # --- Setting.scope ---
@@ -42,7 +42,6 @@ def test_parse_raw_uses_the_default_for_missing_or_blank():
 
 def test_store_loads_the_fixture_and_resolves_per_server(data_dir):
     store = GuildConfigStore()
-    assert store.migrated_env is True
     s333, s111, everyone = store.settings_for(333), store.settings_for(111), store.settings_for(None)
     assert (s333.TARGET_LANGUAGE, s333.OUTPUT_MODE, s333.TRANSLATIONS_CHANNEL_ID) == ("ja", "dedicated_channel", 3330001)
     assert s333.source("TARGET_LANGUAGE") == "server" and s333.source("MIN_TEXT_LENGTH") == "default"
@@ -57,7 +56,7 @@ def test_store_loads_the_fixture_and_resolves_per_server(data_dir):
 def test_store_without_a_file_inherits_everything_and_writes_nothing(data_dir):
     (data_dir / "guild_config.json").unlink()
     store = GuildConfigStore()
-    assert store.dump() == {"migrated_env": False, "guilds": {}}
+    assert store.dump() == {"guilds": {}}
     snapshot = store.settings_for(111)
     assert all(getattr(snapshot, key) == getattr(cfg, key) for key in SETTINGS)
     assert not (data_dir / "guild_config.json").exists()
@@ -93,7 +92,7 @@ def test_set_clear_and_save(data_dir):
     assert store.settings_for(111).TARGET_LANGUAGE == "fr" and store.settings_for(111).FORCE_TRANSLATE_EMOJI == ""
     saved = json.loads((data_dir / "guild_config.json").read_text(encoding="utf-8"))
     assert saved["guilds"]["111"] == {"TARGET_LANGUAGE": "fr", "FORCE_TRANSLATE_EMOJI": "off"}
-    assert saved["migrated_env"] is True and "333" in saved["guilds"]
+    assert "migrated_env" not in saved and "333" in saved["guilds"]
     assert store.clear(111, "TARGET_LANGUAGE") is True and store.clear(111, "TARGET_LANGUAGE") is False
     assert store.clear(111, "FORCE_TRANSLATE_EMOJI") is True
     assert "111" not in GuildConfigStore().dump()["guilds"]

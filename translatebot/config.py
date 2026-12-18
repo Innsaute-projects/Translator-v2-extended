@@ -96,7 +96,6 @@ def _id_set(env_name: str) -> Set[int]:
 TOKEN = os.getenv("DISCORD_BOT_TOKEN") or ""
 MASTER_PASSWORD = os.getenv("MASTER_PASSWORD") or ""
 OWNER_USER_ID = _env_number("OWNER_USER_ID", int, 0)
-WATCHED_CHANNEL_IDS = _id_set("WATCHED_CHANNEL_IDS")
 IGNORED_USER_IDS = _id_set("IGNORED_USER_IDS")
 CACHE_MAX_ENTRIES = _env_number("CACHE_MAX_ENTRIES", int, 20000)
 CACHE_MAX_CHARS = _env_number("CACHE_MAX_CHARS", int, 8000000)
@@ -108,7 +107,6 @@ ON_DEMAND_COOLDOWN = 5.0  # seconds, per user: reactions, the Translate menu, /t
 GLOSSARY_MAX_TERMS = 100  # per server
 GLOSSARY_MAX_TERM_CHARS = 50  # characters per term
 ASK_DAILY_LIMIT_MAX = 1000  # the largest per-user daily limit /askallow accepts
-MIGRATION_RETRY_DELAYS = (5.0, 10.0, 15.0)  # seconds; the one-time .env migration retries unresolved channels
 
 # Fixed limits (not configurable)
 CHARS_PER_TOKEN = 4
