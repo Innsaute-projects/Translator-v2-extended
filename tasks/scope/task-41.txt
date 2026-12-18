@@ -1,0 +1,5 @@
+# base baseline, 169 areas probed
+CHANGED translatebot/bot/core.py:TranslateBot._post_translations[pin-bt]/requeued  diff: tasks/scope/task-41/translatebot_bot_core.py_TranslateBot._post_translations_pin-bt__requeued.diff
+CHANGED translatebot/bot/core.py:TranslateBot._take_packed[bt]  diff: tasks/scope/task-41/translatebot_bot_core.py_TranslateBot._take_packed_bt_.diff
+CHANGED translatebot/bot/core.py:TranslateBot._take_packed[pin-bt]  diff: tasks/scope/task-41/translatebot_bot_core.py_TranslateBot._take_packed_pin-bt_.diff
+CHANGED 3 areas

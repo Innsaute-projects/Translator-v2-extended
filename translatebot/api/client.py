@@ -54,6 +54,19 @@ class TranslationAPIClient:
         self.on_alert = on_alert
         self._changed = asyncio.Condition()
         self._next_start = 0.0
+        self._session: Optional[aiohttp.ClientSession] = None  # one HTTP session for every call (see _http)
+
+    def _http(self) -> aiohttp.ClientSession:
+        """The client's HTTP session, created on first use (so connections to the endpoints are reused)."""
+        if self._session is None or self._session.closed:
+            self._session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=API_TIMEOUT_SECONDS))
+        return self._session
+
+    async def close(self) -> None:
+        """Close the HTTP session (at shutdown)."""
+        if self._session is not None and not self._session.closed:
+            await self._session.close()
+        self._session = None
 
     async def keys_changed(self) -> None:
         """Wake callers waiting in acquire() after keys were added or removed."""
@@ -142,15 +155,13 @@ class TranslationAPIClient:
             headers["Authorization"] = f"Bearer {key.api_key}"
         return payload, headers
 
-    @staticmethod
-    async def _post(key: ApiKey, payload: Dict[str, Any], headers: Dict[str, str]) -> Any:
+    async def _post(self, key: ApiKey, payload: Dict[str, Any], headers: Dict[str, str]) -> Any:
         """POST to the key's endpoint and return the decoded JSON body; any status but 200 raises APIError."""
-        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=API_TIMEOUT_SECONDS)) as session:
-            async with session.post(key.url, json=payload, headers=headers) as response:
-                if response.status != 200:
-                    logger.warning("API key %s got HTTP %s: %s", key.name, response.status, (await response.text())[:300])
-                    raise APIError(f"HTTP {response.status}", response.status, _retry_after(response.headers))
-                return await response.json(content_type=None)
+        async with self._http().post(key.url, json=payload, headers=headers) as response:
+            if response.status != 200:
+                logger.warning("API key %s got HTTP %s: %s", key.name, response.status, (await response.text())[:300])
+                raise APIError(f"HTTP {response.status}", response.status, _retry_after(response.headers))
+            return await response.json(content_type=None)
 
     @staticmethod
     def _message_content(key: ApiKey, data: Any) -> str:

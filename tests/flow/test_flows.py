@@ -102,7 +102,7 @@ async def test_password_activates_a_guild(flow_bot, fake_discord, data_dir):
     assert 333 in json.loads((data_dir / "authorized_servers.json").read_text())["authorized_guild_ids"]
 
 
-async def test_reaction_translates_publicly_and_delete_removes_the_post(flow_bot, fake_discord, fake_model):
+async def test_reaction_translates_publicly_and_delete_leaves_the_post(flow_bot, fake_discord, fake_model):
     fake_model.reply_json({"translation": ENGLISH, "source_language": "de"})
     channel = fake_discord.channels[3002]  # auto-translation is off here; the reaction still works
     message = fake_discord.message(channel, fake_discord.member_of(111, 206), GERMAN)
@@ -113,7 +113,7 @@ async def test_reaction_translates_publicly_and_delete_removes_the_post(flow_bot
     assert post.embed.author.name == "🔦 Frieda  (de → en)"
     assert post.embed.footer.text == "Requested by Mod via 🌐 reaction"
     await fake_discord.delete(message)
-    assert post.message.deleted and post.message not in channel.messages
+    assert not post.message.deleted and post.message in channel.messages  # decisions.md W3-1
 
 
 async def test_translate_context_menu_replies_privately(flow_bot, fake_discord, fake_model):

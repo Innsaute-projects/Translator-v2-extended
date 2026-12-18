@@ -124,7 +124,7 @@ def test_take_packed_takes_first_guild_within_budget(make_bot, fake_discord, set
     set_constant("batch_budget", lambda language, terms, personality, max_context: budget)
     assert core.batch_budget("en", None, "", 5) == budget
     bot._queue = [a1, b1, a2, a3]
-    assert bot._take_packed() == [a1, a3] and bot._queue == [b1, a2]
+    assert bot._take_packed() == [a1] and bot._queue == [b1, a2, a3]  # a2 doesn't fit: a3 waits behind it (BH-BT-17)
     big = _queued(fake_discord, 3001, "x" * 100)
     bot._queue = [big, a1]
     assert bot._take_packed() == [big] and bot._queue == [a1]  # the first item always goes, even over budget
@@ -146,7 +146,6 @@ async def test_edit_of_a_translated_message_posts_a_new_marked_translation(world
     assert second.embed.footer.text == "This message was edited after being translated."
     assert second.embed.fields[0].value == GERMAN_2
     assert not first.message.deleted  # the old translation stays
-    assert bot._posts[message.id] == [(3001, first.message.id), (3001, second.message.id)]
 
 
 async def test_edits_that_do_not_retranslate(world):
@@ -218,7 +217,8 @@ async def test_delete_while_in_flight_tells_requester_and_posts_nothing(world):
     assert channel.sent == []
 
 
-async def test_bulk_delete_removes_every_post(world):
+async def test_bulk_delete_leaves_every_post_up(world):
+    """decisions.md W3-1: a posted translation is never deleted by the bot."""
     bot, fake_discord, fake_model = world
     cfg.BATCH_WINDOW_SECONDS = 0.05
     fake_model.translations("one", "two", source="de")
@@ -227,19 +227,8 @@ async def test_bulk_delete_removes_every_post(world):
     m2 = await fake_discord.say(channel, fake_discord.member_of(111, 205), GERMAN_2)
     await fake_discord.until(lambda: len(channel.sent) == 2)
     await fake_discord.delete(m1, m2)
-    assert all(p.message.deleted for p in channel.sent)
-    assert m1.id not in bot._posts and m2.id not in bot._posts
-
-
-async def test_delete_of_a_post_that_is_already_gone_is_quiet(world):
-    bot, fake_discord, fake_model = world
-    fake_model.translations(ENGLISH, source="de")
-    channel = fake_discord.channels[3001]
-    message = await fake_discord.say(channel, fake_discord.member_of(111, 206), GERMAN)
-    [post] = await fake_discord.until(lambda: channel.sent)
-    bot._posts.remember(message.id, [(9999, 1), (3001, post.message.id)])
-    await fake_discord.delete(message)
-    assert post.message.deleted
+    assert not any(p.message.deleted for p in channel.sent)
+    assert m1.id in bot._deleted and m2.id in bot._deleted
 
 
 # --- reactions ---
@@ -259,12 +248,26 @@ async def test_reaction_is_deduplicated_per_revision(world):
     assert len(fake_model.requests) == 2 and channel.sent[-1].embed.footer.text == "Requested by Ana via 🌐 reaction"
 
 
-async def test_reaction_uses_cache_after_auto_translation(world):
+async def test_reaction_after_auto_translation_does_nothing(world):
+    """decisions.md W3-10: the translation is already posted under the same settings."""
     bot, fake_discord, fake_model = world
     fake_model.translations(ENGLISH, source="de")
     channel = fake_discord.channels[3001]
     message = await fake_discord.say(channel, fake_discord.member_of(111, 206), GERMAN)
     await fake_discord.until(lambda: channel.sent)
+    hits = bot.stats.get(111)["cache_hits"]
+    await fake_discord.react(message, fake_discord.member_of(111, 205))
+    assert len(fake_model.requests) == 1 and len(channel.sent) == 1 and bot.stats.get(111)["cache_hits"] == hits
+
+
+async def test_reaction_uses_cache_after_a_private_translation(world):
+    bot, fake_discord, fake_model = world
+    fake_model.translations(ENGLISH, source="de")
+    channel = fake_discord.channels[3002]
+    message = fake_discord.message(channel, fake_discord.member_of(111, 206), GERMAN)
+    interaction = fake_discord.interaction(fake_discord.member_of(111, 201), channel)
+    await fake_discord.context_menu("Translate", interaction, message)
+    await fake_discord.until(lambda: interaction.replies)
     hits = bot.stats.get(111)["cache_hits"]
     await fake_discord.react(message, fake_discord.member_of(111, 205))
     assert len(fake_model.requests) == 1 and bot.stats.get(111)["cache_hits"] == hits + 1

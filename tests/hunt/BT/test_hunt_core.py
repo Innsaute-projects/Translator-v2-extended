@@ -107,8 +107,6 @@ async def test_glossary_change_in_one_server_does_not_reopen_reactions_in_anothe
 
 # --- BH-BT-10: a failure in _flush tells requesters already handed to the queue that theirs failed ---
 
-@pytest.mark.finding("BH-BT-10")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-BT-10")
 async def test_flush_failure_does_not_fail_requests_already_queued(world):
     bot, fake_discord, fake_model = world
     cfg.BATCH_WINDOW_SECONDS = 0.3  # both requests in one batch
@@ -129,8 +127,6 @@ async def test_flush_failure_does_not_fail_requests_already_queued(world):
 
 # --- BH-BT-11: a reaction whose post failed counts as done ---
 
-@pytest.mark.finding("BH-BT-11")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-BT-11")
 async def test_reaction_whose_post_failed_can_be_retried(world):
     bot, fake_discord, fake_model = world
     fake_model.handler = echo_translator("EN: ")
@@ -146,8 +142,6 @@ async def test_reaction_whose_post_failed_can_be_retried(world):
 
 # --- BH-BT-12: reacting to an auto-translated message posts the same translation again ---
 
-@pytest.mark.finding("BH-BT-12")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-BT-12")
 async def test_reaction_on_an_auto_translated_message_does_not_repost(world):
     bot, fake_discord, fake_model = world
     fake_model.translations(ENGLISH, source="de")
@@ -170,11 +164,9 @@ async def test_reaction_skips_ignored_users(world, set_constant):
     assert fake_model.requests == [] and channel.sent == []
 
 
-# --- BH-BT-14: a message deleted while its translation is being sent keeps the translation ---
+# --- BH-BT-14 (moot by decisions.md W3-1): a translation stays up when its message is deleted, even mid-send ---
 
-@pytest.mark.finding("BH-BT-14")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-BT-14")
-async def test_delete_during_the_send_still_removes_the_post(world, monkeypatch):
+async def test_delete_during_the_send_leaves_the_post_up(world, monkeypatch):
     bot, fake_discord, fake_model = world
     fake_model.translations(ENGLISH, source="de")
     channel = fake_discord.channels[3001]
@@ -192,13 +184,11 @@ async def test_delete_during_the_send_still_removes_the_post(world, monkeypatch)
     gate.set()
     await fake_discord.until(lambda: channel.sent)
     await fake_discord.settle()
-    assert [post.message.deleted for post in channel.sent] == [True]
+    assert [post.message.deleted for post in channel.sent] == [False]
 
 
 # --- BH-BT-17: a later, smaller item overtakes one that did not fit ---
 
-@pytest.mark.finding("BH-BT-17")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-BT-17")
 def test_take_packed_keeps_the_order_of_one_server(make_bot, fake_discord):
     bot = make_bot()
     channel = fake_discord.channels[3001]
@@ -216,8 +206,6 @@ def test_take_packed_keeps_the_order_of_one_server(make_bot, fake_discord):
 
 # --- BH-BT-19: re-queueing an edited in-flight message skips the checks an edit event makes ---
 
-@pytest.mark.finding("BH-BT-19")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-BT-19")
 async def test_in_flight_message_edited_to_english_is_not_sent_again(world):
     bot, fake_discord, fake_model = world
     fake_model.translations("Old", source="de", delay=0.2)
