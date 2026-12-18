@@ -772,7 +772,9 @@ Owns:        translatebot/api/parsing.py, translatebot/config.py (only the langu
              `same_language` and a new label table there), translatebot/stores/usage.py (only `StatsStore`),
              tests/pin/TX/test_pin_prompts_parsing.py, tests/pin/TX/test_pin_config.py (language tests only),
              tests/pin/ST/test_pin_usage.py (StatsStore tests only), tests/regress/test_tx_7_*.py .. test_tx_10_*.py;
-             in tests/hunt/TX/test_hunt_parsing.py only the tests of BH-TX-7, -8, -9, -10
+             in tests/hunt/TX/test_hunt_parsing.py only the tests of BH-TX-7, -8, -9, -10; in tests/pin/CM/test_translate.py only
+             test_range_missing_entry_counts_as_skipped_and_other_failure_shows_in_footer and
+             test_range_long_output_is_split_with_author_first_and_footer_last (W2-3 changes their footers)
 Produces:    BH-TX-7 (W2-1: one normalising function for model labels; every path that records `by_language` gets the
              normalised code; old rows merged into normalised keys when stats.json loads), BH-TX-8 (W2-2),
              BH-TX-9 and BH-TX-10 (W2-3)
@@ -800,7 +802,8 @@ Produces:    BH-BT-6; BH-BT-7 at its cause (whether a request was sent is known 
              BH-CM-7 (W2-7: `chat` tells failure apart from a reply without string matching; the call is given back
              through a new `AskConfigStore` method; the failure text is shown but not stored); BH-CM-9 (W2-8)
 Does NOT:    embeds.py (BH-BT-5 not fixed); text.py, context.py, admin.py, app.py (task 36); StatsStore and parsing (34)
-Shared:      stores/usage.py and `record_translation` with task 34 (see there). `notify_log_channel` callers are
+Shared:      stores/usage.py and `record_translation` with task 34 (see there). tests/pin/CM/test_translate.py: task 34
+             edits only the two range tests named in its Owns. `notify_log_channel` callers are
              unchanged (its return value keeps its meaning).
 Group:       tasks/bugs/INDEX.md, section 2B; decisions W2-6..W2-9
 Done-check:  every listed hunt test passes without its @finding marker, BT-21 has a regress test; `check` PASS;

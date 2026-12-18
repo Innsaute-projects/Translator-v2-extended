@@ -13,8 +13,9 @@ _URL_RE = re.compile(r"https?://\S+|www\.\S+")
 _MENTION_RE = re.compile(r"<[@#]!?&?(\d+)>")
 _INLINE_EMOJI_RE = re.compile(r"<a?:\w+:\d+>")
 _CODE_RE = re.compile(r"```[\s\S]*?```|`[^`]+`")
-# A message ID, optionally preceded by "channels/<guild>/<channel>/" (group 1 = channel, group 2 = message).
-_MESSAGE_LINK_RE = re.compile(r"(?:channels/[^/]+/(\d+)/)?(\d+)$")
+# The whole input is a message link ".../channels/<guild>/<channel>/<message>" (groups 1 and 2), optionally in <>
+# and with a ?query or #fragment, or a bare message ID (group 3).
+_MESSAGE_LINK_RE = re.compile(r"<?(?:\S*channels/[^/\s]+/(\d+)/(\d+)(?:[?#]\S*)?|(\d+))>?")
 
 # Chat shorthand that is never worth translating; a message made up of these (see _is_shorthand) is skipped.
 SHORTHAND_WORDS = {
@@ -97,10 +98,13 @@ def _parse_duration(raw: str) -> Optional[int]:
 
 def _parse_message_link(link: str) -> Optional[Tuple[Optional[int], int]]:
     """(channel_id or None, message_id) from a message link or a bare message ID."""
-    match = _MESSAGE_LINK_RE.search(link.strip())
+    match = _MESSAGE_LINK_RE.fullmatch(link.strip())
     if not match:
         return None
-    return (int(match.group(1)) if match.group(1) else None), int(match.group(2))
+    channel_id, message_id, bare_id = match.groups()
+    if bare_id:
+        return None, int(bare_id)
+    return int(channel_id), int(message_id)
 
 
 def _truncate(text: str, max_chars: int) -> str:

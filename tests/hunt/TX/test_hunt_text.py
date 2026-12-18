@@ -46,8 +46,6 @@ def test_duration_rejects_other_shapes(raw):
 
 # --- BH-TX-13: message link parsing ---
 
-@pytest.mark.finding("BH-TX-13")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-TX-13")
 @pytest.mark.parametrize("link", [
     "https://discord.com/channels/1/2/3?x=1",
     "<https://discord.com/channels/1/2/3>",
@@ -56,8 +54,6 @@ def test_link_with_query_or_angle_brackets_is_understood(link):
     assert _parse_message_link(link) == (2, 3)
 
 
-@pytest.mark.finding("BH-TX-13")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-TX-13")
 def test_text_ending_in_digits_is_not_a_message_id():
     assert _parse_message_link("abc456") is None
 

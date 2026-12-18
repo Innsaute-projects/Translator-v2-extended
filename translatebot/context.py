@@ -29,8 +29,15 @@ def _context_text(msg: discord.Message, with_embeds: bool = True) -> str:
     return ""
 
 
+def _context_line(msg: discord.Message, with_embeds: bool) -> str:
+    """The message's line in the prompt: "name: text", newlines flattened and the text cut to 500 characters."""
+    text = (_context_text(msg, with_embeds) or "…").replace("\n", " ")[:500]
+    return f"{msg.author.display_name}: {text}"
+
+
 def _context_length(msg: discord.Message, with_embeds: bool) -> int:
-    return len(msg.author.display_name) + len(_context_text(msg, with_embeds)) + 4
+    """What the message adds to the formatted context: its line and the newline after it."""
+    return len(_context_line(msg, with_embeds)) + 1
 
 
 def _trim_oldest(messages: List[discord.Message], budget_chars: int, with_embeds: bool = True) -> List[discord.Message]:
@@ -42,11 +49,7 @@ def _trim_oldest(messages: List[discord.Message], budget_chars: int, with_embeds
 
 def format_context(messages: Sequence[discord.Message], with_embeds: bool = True) -> str:
     """One "name: text" line per message, newlines flattened and each text cut to 500 characters."""
-    lines = []
-    for msg in messages:
-        text = (_context_text(msg, with_embeds) or "…").replace("\n", " ")[:500]
-        lines.append(f"{msg.author.display_name}: {text}")
-    return "\n".join(lines)
+    return "\n".join(_context_line(msg, with_embeds) for msg in messages)
 
 
 def _referenced_channel(message: discord.Message, reference: discord.MessageReference) -> Any:

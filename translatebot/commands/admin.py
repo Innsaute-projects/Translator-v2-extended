@@ -34,6 +34,14 @@ _SERVER_DENIED = "Only the server owner, an administrator or the bot owner can v
 _SOURCE_LABELS = {"server": "this server", "global": "bot-wide", "default": "default"}
 
 
+def _shown_value(interaction: discord.Interaction, setting: Setting, value: Any, source: str) -> str:
+    """A value as /config shows it in a server. A bot-wide channel is a channel of the bot owner's server, so its ID is
+    shown to the bot owner only (decisions.md W2-10)."""
+    if source == "global" and setting.key in CHANNEL_SETTINGS and value and not is_owner(interaction):
+        return "(hidden)"
+    return display_value(value)
+
+
 def register(bot: TranslateBot) -> None:
     """Add the command error handler, /password, /status and /config to bot.tree."""
     @bot.tree.error
@@ -176,7 +184,8 @@ def register(bot: TranslateBot) -> None:
         owner = is_owner(interaction)
 
         def describe(setting: Setting) -> str:
-            text = f"`{display_value(getattr(settings, setting.key))}` · {_SOURCE_LABELS[settings.source(setting.key)]}"
+            source = settings.source(setting.key)
+            text = f"`{_shown_value(interaction, setting, getattr(settings, setting.key), source)}` · {_SOURCE_LABELS[source]}"
             if setting.scope == "global":
                 text += " · bot owner only"
             elif owner and setting.scope == "guild" and settings.source(setting.key) == "server":
@@ -259,10 +268,10 @@ def register(bot: TranslateBot) -> None:
         else:
             if setting.key not in bot.guild_config.overrides(guild_id):
                 current = bot.settings_for(guild_id)
+                source = current.source(setting.key)
                 await interaction.response.send_message(
-                    f"`{setting.key}` has no value of its own in this server; it uses the "
-                    f"{_SOURCE_LABELS[current.source(setting.key)]} value "
-                    f"`{display_value(getattr(current, setting.key))}`.", ephemeral=True)
+                    f"`{setting.key}` has no value of its own in this server; it uses the {_SOURCE_LABELS[source]} "
+                    f"value `{_shown_value(interaction, setting, getattr(current, setting.key), source)}`.", ephemeral=True)
                 return
             # What a server without its own value gets (the store's fallback rule decides it).
             inherited = bot.settings_for(None)
@@ -287,6 +296,7 @@ def register(bot: TranslateBot) -> None:
         logger.info("Config reset by %s in guild %s: %s = %s (%s)", interaction.user, guild_id, setting.key, shown,
                     "bot-wide" if bot_wide else "this server")
         await interaction.response.send_message(
-            f"✅ `{setting.key}` is back to the {_SOURCE_LABELS[source]} value `{shown}`." + note, ephemeral=True)
+            f"✅ `{setting.key}` is back to the {_SOURCE_LABELS[source]} value "
+            f"`{_shown_value(interaction, setting, value, source)}`." + note, ephemeral=True)
 
     bot.tree.add_command(config_group)

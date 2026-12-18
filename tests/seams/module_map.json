@@ -137,6 +137,7 @@
   "_LEGACY_FAILURE_PREFIXES",
   "_is_own_message",
   "_context_text",
+  "_context_line",
   "_context_length",
   "_trim_oldest",
   "format_context",

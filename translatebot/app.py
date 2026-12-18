@@ -16,4 +16,4 @@ def main() -> None:
         sys.exit(1)
     bot = TranslateBot()
     register_commands(bot)
-    bot.run(TOKEN)
+    bot.run(TOKEN, log_handler=None)  # config.py already logs to stdout; discord.py adding its own would print lines twice

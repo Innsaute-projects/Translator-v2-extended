@@ -1,0 +1,5 @@
+--- baseline
++++ current
+@@ -1 +1 @@
+-[(3001, 555), (None, 555), (None, 777), (3001, 555), None, None, None, (None, 123), (None, 34)]
++[(3001, 555), (None, 555), (None, 777), (3001, 555), None, None, None, None, None]

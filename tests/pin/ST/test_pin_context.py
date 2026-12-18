@@ -77,10 +77,12 @@ def test_context_text_uses_first_usable_embed(world):
 
 # -- _context_length / _trim_oldest / format_context -----------------------------------------
 
-def test_context_length_is_name_plus_text_plus_four(world):
+def test_context_length_is_the_formatted_line_plus_its_newline(world):
+    """BH-ST-13: the length is that of the line format_context writes ("name: text", text cut to 500, "…" if empty)."""
     message = world.say(world.frieda, "12345")
-    assert context._context_length(message, True) == len("Frieda") + 5 + 4
-    assert context._context_length(world.bot_embed("abc"), False) == len(world.bot.display_name) + 0 + 4
+    assert context._context_length(message, True) == len("Frieda: 12345") + 1
+    assert context._context_length(world.bot_embed("abc"), False) == len(world.bot.display_name + ": …") + 1
+    assert context._context_length(world.say(world.frieda, "x" * 600), True) == len("Frieda: ") + 500 + 1
 
 
 def test_trim_oldest_drops_from_the_front_in_place(world):
@@ -91,9 +93,9 @@ def test_trim_oldest_drops_from_the_front_in_place(world):
 
 
 def test_trim_oldest_budget_edge_and_zero(world):
-    messages = [world.say(world.frieda, "a" * 10) for _ in range(2)]
-    assert len(context._trim_oldest(list(messages), 40)) == 2   # exactly the budget stays
-    assert len(context._trim_oldest(list(messages), 39)) == 1
+    messages = [world.say(world.frieda, "a" * 10) for _ in range(2)]  # 19 each ("Frieda: " + 10 + newline)
+    assert len(context._trim_oldest(list(messages), 38)) == 2   # exactly the budget stays
+    assert len(context._trim_oldest(list(messages), 37)) == 1
     assert context._trim_oldest(list(messages), 0) == []
     assert context._trim_oldest([], 5) == []
 

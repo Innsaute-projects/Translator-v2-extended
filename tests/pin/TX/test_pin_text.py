@@ -116,8 +116,8 @@ def test_parse_duration(raw, expected):
     ("nonsense", None),
     ("", None),
     ("channels/1/2/3", (2, 3)),
-    ("abc123", (None, 123)),             # any trailing digits count
-    ("12/34", (None, 34)),               # the optional channel part needs the 'channels/<x>/' prefix
+    ("abc123", None),                    # BH-TX-13: the whole input must be a link or an ID
+    ("12/34", None),                     # the channel part needs the 'channels/<x>/' prefix
 ])
 def test_parse_message_link(raw, expected):
     assert _parse_message_link(raw) == expected

@@ -164,7 +164,6 @@ def _long_messages(fake_discord, count, length):
     return [fake_discord.message(channel, frieda, "x" * length) for _ in range(count)], channel
 
 
-@finding("BH-ST-13", raises=AssertionError)
 async def test_context_trimming_counts_what_the_prompt_will_contain(fake_discord):
     """format_context cuts every line to 500 characters, but the budget is spent on the full text."""
     messages, channel = _long_messages(fake_discord, 3, 2000)
