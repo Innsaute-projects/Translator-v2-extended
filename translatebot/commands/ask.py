@@ -15,6 +15,13 @@ from translatebot.context import format_context, gather_channel_history
 from translatebot.prompts import DEFAULT_ASK_SYSTEM_PROMPT
 from translatebot.text import _truncate
 
+_NO_SYSTEM_OVERRIDE = "❌ Only the bot owner and users allowed to set a system prompt can use `system_override`."
+_NO_SYSTEM_PERMISSION = (
+    "You're not allowed to use this command. Ask the bot owner to allow you with `/askallow` and `system:true`."
+)
+_NO_HISTORY_ACCESS = "❌ You need Read Message History in this channel to use `channel_history`."
+_CLOSING_TAG = re.compile(r"<\s*/\s*channel_history\s*>", re.IGNORECASE)
+_SOURCES = {"own": "your own prompt", "default": "the built-in default"}
 
 
 def register(bot: TranslateBot) -> None:
@@ -208,14 +215,6 @@ def register(bot: TranslateBot) -> None:
                 text += f"\nMay set their own system prompt: {with_prompt}"
         await interaction.response.send_message(text, ephemeral=True)
 
-
-_NO_SYSTEM_OVERRIDE = "❌ Only the bot owner and users allowed to set a system prompt can use `system_override`."
-_NO_SYSTEM_PERMISSION = (
-    "You're not allowed to use this command. Ask the bot owner to allow you with `/askallow` and `system:true`."
-)
-_NO_HISTORY_ACCESS = "❌ You need Read Message History in this channel to use `channel_history`."
-_CLOSING_TAG = re.compile(r"<\s*/\s*channel_history\s*>", re.IGNORECASE)
-_SOURCES = {"own": "your own prompt", "default": "the built-in default"}
 
 
 def _channel_history_note(shared_messages: List[discord.Message]) -> str:

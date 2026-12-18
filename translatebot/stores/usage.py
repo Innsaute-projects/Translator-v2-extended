@@ -93,13 +93,15 @@ class CommandSyncStore(JsonStore):
         return {"fingerprint": self.fingerprint}
 
 
-def _positive_or_zero(value: int) -> int:
+def _non_negative(value: int) -> int:
+    """`value`, or ValueError when it is below 0."""
     if value < 0:
         raise ValueError("expected 0 or more")
     return value
 
 
-def _positive(value: int) -> int:
+def _at_least_one(value: int) -> int:
+    """`value`, or ValueError when it is below 1."""
     if value < 1:
         raise ValueError("expected 1 or more")
     return value
@@ -126,11 +128,11 @@ class AskConfigStore(JsonStore):
         self.usage_counts: Dict[int, int] = {}
         for uid, count in self._field(raw, "usage_counts", {}, dict).items():
             with self._skip_if_bad(f"usage_counts {uid!r}"):
-                self.usage_counts[_snowflake(uid)] = _positive_or_zero(_checked(count, int))
+                self.usage_counts[_snowflake(uid)] = _non_negative(_checked(count, int))
         self.daily_limits: Dict[int, int] = {}
         for uid, limit in self._field(raw, "daily_limits", {}, dict).items():
             with self._skip_if_bad(f"daily_limits {uid!r}"):
-                self.daily_limits[_snowflake(uid)] = _positive(_checked(limit, int))
+                self.daily_limits[_snowflake(uid)] = _at_least_one(_checked(limit, int))
         self.user_system_prompts: Dict[int, str] = {}
         for uid, prompt in self._field(raw, "user_system_prompts", {}, dict).items():
             with self._skip_if_bad(f"user_system_prompts {uid!r}"):

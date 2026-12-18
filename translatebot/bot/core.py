@@ -417,9 +417,7 @@ class TranslateBot(commands.Bot):
 
     async def on_message(self, message: discord.Message):
         """Queue a message for auto-translation if it applies and is in a foreign language."""
-        if not self._auto_translate_applies(message):
-            return
-        language = detect_foreign_language(message.content, self.settings_for(message.guild.id))
+        language = self._foreign_language(message)
         if language:
             await self._enqueue(PendingMessage(message, language))
 
@@ -436,7 +434,7 @@ class TranslateBot(commands.Bot):
         if after.id in self._held_edits:
             self._held_edits[after.id] = after
             return
-        language = self._edit_language(after)
+        language = self._foreign_language(after)
         if not language:
             return
         wait = self.claim_on_demand(after.author.id, ON_DEMAND_COOLDOWN)
@@ -446,8 +444,9 @@ class TranslateBot(commands.Bot):
             return
         await self._enqueue(PendingMessage(after, language, updated=True))
 
-    def _edit_language(self, message: discord.Message) -> Optional[str]:
-        """The language to re-translate an edited message from, or None when it is no longer auto-translated."""
+    def _foreign_language(self, message: discord.Message) -> Optional[str]:
+        """The language code if `message` should be auto-translated (it applies, see _auto_translate_applies, and is in
+        a foreign language), else None."""
         if not self._auto_translate_applies(message):
             return None
         return detect_foreign_language(message.content, self.settings_for(message.guild.id))
@@ -461,7 +460,7 @@ class TranslateBot(commands.Bot):
                 message = self._held_edits.get(message_id)
                 if message is None:
                     return
-                language = self._edit_language(message)
+                language = self._foreign_language(message)
                 if not language:
                     del self._held_edits[message_id]
                     return
@@ -622,6 +621,7 @@ class TranslateBot(commands.Bot):
                     getattr(pending.message.channel, "name", "unknown"), len(batch.messages))
 
     async def _flush_after(self, channel_id: int, delay: float) -> None:
+        """Flush the channel's batch after `delay` seconds, unless a newer message restarts the window (cancelling this)."""
         try:
             await asyncio.sleep(delay)
         except asyncio.CancelledError:  # the window was restarted by a newer message
@@ -771,6 +771,7 @@ class TranslateBot(commands.Bot):
                 await self.api.release(key, used=False)
 
     async def _notify_deleted(self, pendings: Sequence[PendingMessage]) -> None:
+        """Tell the requesters of these requests that their message was deleted before it was translated."""
         await self._tell_requesters(pendings, "That message was deleted before it could be translated.")
 
     async def _fail_all(self, pendings: List[PendingMessage], log_text: str, guild_id: Optional[int] = None) -> None:

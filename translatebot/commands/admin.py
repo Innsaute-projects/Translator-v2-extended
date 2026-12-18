@@ -136,6 +136,7 @@ def register(bot: TranslateBot) -> None:
         return bot_wide if allowed else None
 
     async def _refuse(interaction: discord.Interaction, setting: Setting, reason: Any) -> None:
+        """Answer that `reason` makes the value invalid for `setting`, followed by its description."""
         await interaction.response.send_message(
             f"❌ Invalid value for `{setting.key}`: {reason}\n-# {setting.description}", ephemeral=True)
 

@@ -103,19 +103,18 @@ CACHE_MAX_CHARS = _env_number("CACHE_MAX_CHARS", int, 8000000)
 RANGE_TRANSLATE_COOLDOWN = _env_number("RANGE_TRANSLATE_COOLDOWN_SECONDS", float, 60.0)
 PASSWORD_ATTEMPT_COOLDOWN = _env_number("PASSWORD_ATTEMPT_COOLDOWN_SECONDS", float, 10.0)
 RANGE_QUEUE_MAX = _env_number("RANGE_QUEUE_MAX", int, 3)
-RANGE_QUEUE_PER_GUILD = 2  # one server may hold at most this many of the RANGE_QUEUE_MAX slots (contract v2, A4)
-ON_DEMAND_COOLDOWN = 5.0  # seconds, per user: reactions, the Translate menu, /translate text|message, edits (D4)
-GLOSSARY_MAX_TERMS = 100  # per server (D2)
-GLOSSARY_MAX_TERM_CHARS = 50  # (D2)
-ASK_DAILY_LIMIT_MAX = 1000  # the largest per-user daily limit /askallow accepts (D1)
-MIGRATION_RETRY_DELAYS = (5.0, 10.0, 15.0)  # seconds; the one-time .env migration retries unresolved channels (contract v2)
+RANGE_QUEUE_PER_GUILD = 2  # one server may hold at most this many of the RANGE_QUEUE_MAX slots
+ON_DEMAND_COOLDOWN = 5.0  # seconds, per user: reactions, the Translate menu, /translate text|message, edits
+GLOSSARY_MAX_TERMS = 100  # per server
+GLOSSARY_MAX_TERM_CHARS = 50  # characters per term
+ASK_DAILY_LIMIT_MAX = 1000  # the largest per-user daily limit /askallow accepts
+MIGRATION_RETRY_DELAYS = (5.0, 10.0, 15.0)  # seconds; the one-time .env migration retries unresolved channels
 
 # Fixed limits (not configurable)
 CHARS_PER_TOKEN = 4
-MAX_TRACKED_MESSAGES = _env_count("MAX_TRACKED_MESSAGES", 5000)  # per kind of remembered message, all servers together (MS-1)
+MAX_TRACKED_MESSAGES = _env_count("MAX_TRACKED_MESSAGES", 5000)  # per kind of remembered message, all servers together
 MAX_INPUT_CHARS = 4000
 MAX_LANGUAGE_CHARS = 30
-MAX_LANGUAGE_LABEL = 16
 RANGE_MAX_MESSAGES = 50
 ASK_HISTORY_MAX_TURNS = 12
 ASK_MAX_CHANNEL_HISTORY = 50
@@ -360,15 +359,14 @@ def _force_emoji(raw: str) -> str:
 #   "server": each server's own value, set by that server's owner, its administrators or the bot owner;
 #   "guild":  a bot-wide default (bot owner) that a server may override (as for "server");
 #   "global": one value for the whole bot, read from `cfg` only and set by the bot owner only.
-SETTING_SCOPES = ("server", "guild", "global")
 
 
 @dataclass(frozen=True)
 class Setting:
     """One editable setting. `key` is both the .env variable and the attribute on `cfg`; `parse` turns the raw
     text into the value (raising ValueError with a user-facing reason). `blank_means_default` is False only
-    where a blank value is meaningful (FORCE_TRANSLATE_EMOJI: blank turns it off). `scope` is one of
-    SETTING_SCOPES and decides who may change the value (see /config). `description` is the one line /config shows
+    where a blank value is meaningful (FORCE_TRANSLATE_EMOJI: blank turns it off). `scope` is "server", "guild" or
+    "global" (above) and decides who may change the value (see /config). `description` is the one line /config shows
     next to the key."""
     key: str
     default: str
@@ -514,8 +512,3 @@ def load_config() -> List[str]:
 def display_value(value: Any) -> str:
     """A setting's value as /config shows it."""
     return "(not set)" if value in (None, "") else str(value)
-
-
-def display_setting(setting: Setting) -> str:
-    """The current global value of a setting (in `cfg`) as /config shows it."""
-    return display_value(getattr(cfg, setting.key))

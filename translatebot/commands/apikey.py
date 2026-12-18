@@ -22,6 +22,7 @@ def register(bot: TranslateBot) -> None:
     )
 
     async def key_name_autocomplete(interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
+        """Up to 25 key names containing what the user typed."""
         names = [key.name for key in bot.keys.keys if current.lower() in key.name.lower()]
         return [app_commands.Choice(name=name, value=name) for name in names[:25]]
 

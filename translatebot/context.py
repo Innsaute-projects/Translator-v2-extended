@@ -13,6 +13,7 @@ _LEGACY_FAILURE_PREFIXES = ("[translation ", "[empty translation]")
 
 
 def _is_own_message(msg: discord.Message) -> bool:
+    """True when the bot itself wrote `msg`."""
     me = msg.guild.me if msg.guild else None
     return me is not None and msg.author.id == me.id
 
@@ -54,6 +55,7 @@ def _context_length(msg: discord.Message, with_embeds: bool) -> int:
 
 
 def _trim_oldest(messages: List[discord.Message], budget_chars: int, with_embeds: bool = True) -> List[discord.Message]:
+    """`messages` with the oldest dropped (in place) until their formatted context fits `budget_chars`."""
     total = sum(_context_length(m, with_embeds) for m in messages)
     while messages and total > budget_chars:
         total -= _context_length(messages.pop(0), with_embeds)
@@ -77,6 +79,7 @@ class ContextMessage:
 
     @classmethod
     def of(cls, msg: discord.Message) -> "ContextMessage":
+        """The context message for a Discord message."""
         return cls(msg.id, author_name(msg.author), _transcript_text(msg), msg.author.id in IGNORED_USER_IDS)
 
     def entry(self) -> Dict[str, Any]:
@@ -120,20 +123,15 @@ async def reply_quote(message: discord.Message, known: Sequence[discord.Message]
     return f"{author_name(referenced.author)}: {_transcript_text(referenced)}"
 
 
-async def _preceding_messages(message: discord.Message, max_messages: int) -> List[discord.Message]:
-    """The `max_messages` messages just before `message` in its channel, oldest first ([] if Discord refuses)."""
-    try:
-        return [m async for m in message.channel.history(limit=max_messages, before=message)][::-1]
-    except discord.HTTPException:
-        return []
-
-
 async def gather_context(message: discord.Message, max_messages: int) -> List[discord.Message]:
     """The `max_messages` messages just before `message` in its channel (the server's MAX_CONTEXT_MESSAGES), oldest
     first, whatever their language; [] if Discord refuses. Never trimmed to a budget (decisions.md P6)."""
     if max_messages <= 0:
         return []
-    return await _preceding_messages(message, max_messages)
+    try:
+        return [m async for m in message.channel.history(limit=max_messages, before=message)][::-1]
+    except discord.HTTPException:
+        return []
 
 
 # An item's history fetch stays one Discord page (HISTORY_PAGE messages): with its MAX_CONTEXT_MESSAGES context it

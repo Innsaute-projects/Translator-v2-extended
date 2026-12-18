@@ -5,8 +5,8 @@ from typing import Any, Dict, Optional
 from translatebot.config import SETTINGS, GuildSettings, cfg, logger
 from translatebot.stores.base import JsonStore, _checked, _snowflake
 
-# Settings that no longer exist (W3-D3: DETECTION_TARGET_CONFIDENCE replaced it). A server's stored value is dropped on
-# load with one info line and no .bad copy; the next save leaves it out of the file.
+# Settings that no longer exist (DETECTION_TARGET_CONFIDENCE replaced LANGDETECT_CONFIDENCE_THRESHOLD). A server's
+# stored value is dropped on load with one info line and no .bad copy; the next save leaves it out of the file.
 _RETIRED_SETTINGS = frozenset({"LANGDETECT_CONFIDENCE_THRESHOLD"})
 
 # The built-in default of each setting, parsed; filled on first use (the defaults never change).
@@ -14,6 +14,7 @@ _parsed_defaults: Dict[str, Any] = {}
 
 
 def _default_value(key: str) -> Any:
+    """The built-in default of setting `key`, parsed (cached)."""
     if key not in _parsed_defaults:
         _parsed_defaults[key] = SETTINGS[key].parse_raw(None)
     return _parsed_defaults[key]

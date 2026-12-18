@@ -83,7 +83,7 @@ def _config_state(ns):
             cfg.OUTPUT_MODE, cfg.TRANSLATIONS_CHANNEL_ID = mode, channel
             rows.append(sigcompat.config_problems(ns))
         cfg.TRANSLATIONS_CHANNEL_ID, cfg.ASK_DAILY_LIMIT, cfg.ENABLE_REASONING = None, 0, False
-        rows.append([ns("display_setting")(setting) for setting in ns("SETTINGS").values()])
+        rows.append([ns("display_value")(getattr(cfg, setting.key)) for setting in ns("SETTINGS").values()])
     finally:
         vars(cfg).clear()
         vars(cfg).update(saved)
@@ -187,7 +187,7 @@ def _parsing(ns):
 
 PROBES = {
     "translatebot/config.py:parsers[pin]/*": _parsers,
-    "translatebot/config.py:config_problems+display_setting[pin]": _config_state,
+    "translatebot/config.py:config_problems+display_value[pin]": _config_state,
     "translatebot/text.py:helpers[pin]/*": _text_helpers,
     "translatebot/text.py:detect_foreign_language[pin]": _detection_with_settings,
     "translatebot/prompts.py:render_prompt[pin]": _prompts,

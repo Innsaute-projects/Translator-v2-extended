@@ -80,12 +80,12 @@ def detect_foreign_language(text: str, settings: GuildSettings) -> Optional[str]
 
     `settings` (the server's snapshot) gives TARGET_LANGUAGE, MIN_TEXT_LENGTH and DETECTION_TARGET_CONFIDENCE.
     Skipped (None): everything until build_language_detector() has run; text shorter than MIN_TEXT_LENGTH once links,
-    mentions, emoji and code are removed (unless it has 2 or more Chinese, Japanese or Korean characters, see _CJK_RE),
-    text without letters, and shorthand. Otherwise the text, with
-    its shorthand words removed, is foreign when lingua's likeliest language isn't the target and its confidence in
-    the target is below DETECTION_TARGET_CONFIDENCE. The code is normalised like a model's labels ("zh" -> "zh-cn",
-    Bokmal -> "no"); "unknown" when lingua recognises no language at all. A target lingua can't detect ("kn", "ml",
-    "ne") is never confirmed, so for it every text that passes the filters is foreign (unless the setting is 0)."""
+    mentions, emoji and code are removed (unless it has 2 or more Chinese, Japanese or Korean characters, see
+    _CJK_RE), text without letters, and shorthand. Otherwise the text, with its shorthand words removed, is foreign
+    when lingua's likeliest language isn't the target and its confidence in the target is below
+    DETECTION_TARGET_CONFIDENCE. The code is normalised like a model's labels ("zh" -> "zh-cn", Bokmal -> "no");
+    "unknown" when lingua recognises no language at all. A target lingua can't detect ("kn", "ml", "ne") is never
+    confirmed, so for it every text that passes the filters is foreign (unless the setting is 0)."""
     detector = _language_detector()
     if detector is None:  # not built yet: never load models here, on the event loop
         return None

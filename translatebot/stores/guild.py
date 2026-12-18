@@ -28,6 +28,7 @@ class GuildAuthStore(JsonStore):
             logger.info("Guild %s has been authorized.", guild_id)
 
     def revoke(self, guild_id: int) -> None:
+        """Take the bot's activation away from a server (no-op if it had none)."""
         if guild_id in self.guild_ids:
             self.guild_ids.discard(guild_id)
             if self.save():
@@ -195,7 +196,7 @@ class GlossaryStore(JsonStore):
     def refusal(self, guild_id: int, term: str) -> Optional[str]:
         """Why `add` would refuse the term: "duplicate", "too_long" or "full"; None if it can be added.
 
-        The caps only stop new terms: a glossary that is already over them is kept as loaded (decisions.md D2).
+        The caps only stop new terms: a glossary that is already over them is kept as loaded.
         """
         if self._find(guild_id, term) is not None:
             return "duplicate"

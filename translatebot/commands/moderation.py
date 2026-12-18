@@ -153,6 +153,7 @@ def register(bot: TranslateBot) -> None:
 
 
 def _on_off(enabled: bool) -> str:
+    """"ON" or "OFF" as /autotranslate shows a switch."""
     return "ON" if enabled else "OFF"
 
 
