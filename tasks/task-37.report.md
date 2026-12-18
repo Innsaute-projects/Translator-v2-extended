@@ -1,8 +1,7 @@
 # Task 37 report: prompt redesign, chat transcripts (P1, P3-P8)
 Approach: an item carries its author, reply quote, context messages (ids, names, texts), channel and server;
 `batch_payload` merges a pack into per-channel transcripts (each message once, time order; a counted gap line where the
-contexts don't prove adjacency), ids in transcript order mapped back to items. Prompt texts are the plan's, verbatim.
-Rendered batch and single requests (system + user, the user's example): tasks/task-37.requests.md.
+contexts don't prove adjacency), ids in transcript order mapped back to items. Prompts verbatim; rendered: task-37.requests.md.
 Built: - config.language_name: "Name (code)" only for an exact code ("en", "PT", "zh-cn", "zh"→"Chinese (zh)"); else as typed; prompts: new texts,
   `{context_limit}` filled by render_prompt(..., max_context) (N=0 wordings as main specified).
 - context: author_name, ContextMessage, channel_label ("parent › thread"), reply_quote (known messages first, else
