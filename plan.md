@@ -765,6 +765,57 @@ Produces:    proposal section 4's M3: guilds 111 and 222 with different settings
              any crossing is filed as a finding (xfail strict, `finding("MS-<n>")`), not fixed
 Done-check:  `check` PASS (findings as xfail); the report lists each path covered
 
+### Wave 2 (wrong-result): tasks 34–36, one batch (decisions.md 2026-12-18 lines; tasks/bugs/INDEX.md "Wave 2")
+
+### Task 34: 2/A model reply parsing   [owner]
+Owns:        translatebot/api/parsing.py, translatebot/config.py (only the language-code helpers next to
+             `same_language` and a new label table there), translatebot/stores/usage.py (only `StatsStore`),
+             tests/pin/TX/test_pin_prompts_parsing.py, tests/pin/TX/test_pin_config.py (language tests only),
+             tests/pin/ST/test_pin_usage.py (StatsStore tests only), tests/regress/test_tx_7_*.py .. test_tx_10_*.py;
+             in tests/hunt/TX/test_hunt_parsing.py only the tests of BH-TX-7, -8, -9, -10
+Produces:    BH-TX-7 (W2-1: one normalising function for model labels; every path that records `by_language` gets the
+             normalised code; old rows merged into normalised keys when stats.json loads), BH-TX-8 (W2-2),
+             BH-TX-9 and BH-TX-10 (W2-3)
+Does NOT:    the prompt text (prompt snapshot unchanged); text.py detection (BH-TX-12 is not fixed); AskConfigStore
+Shared:      stores/usage.py with task 35: this task edits only `StatsStore`, 35 only `AskConfigStore`.
+             `stats.record_translation(guild_id, label)` with task 35 (CM-10 adds a caller on the range path): task 35
+             passes the result's source label as given; this task makes sure that label is already normalised when the
+             result is built (parsing), so no caller normalises.
+Group:       tasks/bugs/INDEX.md, section 2A; decisions W2-1..W2-3
+Done-check:  the four hunt tests pass without their @finding marker; a regress test for the stats merge on load;
+             `check` PASS; `check-scope --label task-34` changes only areas inside Owns
+
+### Task 35: 2/B bot core, /translate, /ask   [owner]
+Model:       opus
+Owns:        translatebot/bot/core.py, translatebot/commands/translate.py, translatebot/commands/ask.py,
+             translatebot/api/client.py, translatebot/stores/usage.py (only `AskConfigStore`), tests/pin/BT/test_core.py,
+             tests/pin/CM/test_translate.py, tests/pin/CM/test_ask.py, tests/ask/**, tests/pin/BT/test_client.py,
+             tests/pin/BT/test_post_failure_alerts.py, tests/pin/ST/test_pin_usage.py (AskConfigStore tests only), tests/regress/test_bt_6_*.py, test_bt_7_*.py, test_bt_21_*.py, test_cm_6_*.py,
+             test_cm_7_*.py, test_cm_9_*.py, test_cm_10_*.py, tasks/approved-changes/task-35.tsv;
+             in tests/hunt/BT/test_hunt_core.py only BH-BT-6 and -7; in tests/hunt/CM/test_hunt_translate.py only
+             BH-CM-6 and -10; in tests/hunt/CM/test_hunt_ask_admin.py only BH-CM-7 and -9
+Produces:    BH-BT-6; BH-BT-7 at its cause (whether a request was sent is known where it is sent: every caller that
+             counts today counts only sent requests); BH-BT-21 (W2-9: `notify_log_channel` writes an alert it could not
+             post to the console log as a warning, with the server id; no other channel); BH-CM-6 (W2-6); BH-CM-10;
+             BH-CM-7 (W2-7: `chat` tells failure apart from a reply without string matching; the call is given back
+             through a new `AskConfigStore` method; the failure text is shown but not stored); BH-CM-9 (W2-8)
+Does NOT:    embeds.py (BH-BT-5 not fixed); text.py, context.py, admin.py, app.py (task 36); StatsStore and parsing (34)
+Shared:      stores/usage.py and `record_translation` with task 34 (see there). `notify_log_channel` callers are
+             unchanged (its return value keeps its meaning).
+Group:       tasks/bugs/INDEX.md, section 2B; decisions W2-6..W2-9
+Done-check:  every listed hunt test passes without its @finding marker, BT-21 has a regress test; `check` PASS;
+             `check-scope --label task-35` changes only areas inside Owns
+
+### Task 36: 2/S small changes   [orchestrator, small]
+Owns:        translatebot/text.py (`_parse_message_link`), translatebot/context.py, translatebot/app.py,
+             translatebot/commands/admin.py, tests/pin/CM/test_admin_apikey.py, tests/pin/TX/test_pin_text.py (link tests),
+             tests/pin/ST/test_pin_context.py, tests/multi/test_config.py,
+             tests/regress/test_log_1_*.py, tests/regress/test_cm_18_*.py; in tests/hunt/TX/test_hunt_text.py only
+             BH-TX-13; in tests/hunt/ST/test_hunt_st.py only BH-ST-13
+Produces:    BH-TX-13, BH-ST-13, LOG-1, BH-CM-18 (W2-10)
+Shared:      none
+Done-check:  as task 34, label task-36
+
 ---
 
 ## Fixtures and stubs

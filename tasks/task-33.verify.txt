@@ -1,0 +1,12 @@
+CONCERNS 2
+Reviewed 098bfc4..ea68532
+Concerns:
+1. tests/seams/module_map.json gained `_env_count` and there is no tasks/approved-changes/task-33.tsv; if module_map counts as a contract snapshot, that edit is unapproved (the MS-1 decisions line is the only cover).
+2. translatebot/config.py MAX_TRACKED_MESSAGES: the single value now sizes four separate BoundedDicts (_translated, _reaction_translated, _deleted, _posts) in bot/core.py, so memory grows 4x per unit; a large .env value (say 100000) on the 512 MB host holds 400k entries, mostly message/post objects in _posts. There is no upper bound, only a lower bound of 1. Also tests/pin/TX/test_pin_config.py pins ==5000, which holds only because tests never load .env.
+Looked at beyond own case: config import order (_ENV_PROBLEMS defined before _env_count, dotenv loaded first), load_config error reporting, all readers of the constant (only bot/core.py), the rewritten isolation test (now asserts the accepted limit; covered by MS-1), uncommitted status (clean).
+Design choices:
+- One shared memory for all servers, not per-server (user, MS-1, decisions.md 2026-12-17).
+- Default stays 5000, settable via .env MAX_TRACKED_MESSAGES (user, MS-1).
+- Values below 1 keep the default and stop startup with a named error rather than being clamped (owner).
+- The setting is "per kind of message", so real capacity is 4 x the value in memory (owner; the .env.example text says "how many translated messages", which understates this).
+- A busy server can still push a quiet server's messages out: the isolation finding became a test pinning the limit (user accepted).

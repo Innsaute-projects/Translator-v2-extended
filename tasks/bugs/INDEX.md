@@ -74,3 +74,32 @@ Status 2026-12-15: all fixed and merged (tasks 18-25, last merge e4e154b); check
   BT-14, BT-15, BT-16, BT-17, BT-18, BT-19, BT-20, CM-11, CM-12, CM-13, CM-14, CM-15.
 
 - MS-1 (task 32): accepted 2026-12-17; size made an .env value MAX_TRACKED_MESSAGES (orchestrator, task 33).
+
+## Wave 2 (wrong-result)
+Decisions: decisions.md lines dated 2026-12-18 (W2-1 to W2-10). Base: see the log `note` "wave 2 base".
+
+### 2A model reply parsing (task 34)
+- BH-TX-7 language labels normalised to one code; unrecognised -> "unknown"; old stats rows merged once on load (W2-1).
+- BH-TX-8 only an exact `SKIP` is the marker (W2-2).
+- BH-TX-9 / BH-TX-10 an item with no matching entry fails; ids exactly 1..n are read as shifted by one (W2-3).
+
+### 2B bot core, /translate, /ask (task 35)
+- BH-BT-6 a newer edit replaces the one already queued; only the latest text is translated and posted.
+- BH-BT-7 api_calls counts only requests that were sent, on every path (core.translate_message, the batch path,
+  /translate text|message with a query, /translate range): the same cause in every caller.
+- BH-BT-21 (task 32 note) an alert that can't be posted in a server's own log channel is written to the console log
+  (W2-9); no fallback to another channel.
+- BH-CM-6 range links from two channels: "❌ Both messages must be in the same channel." (W2-6).
+- BH-CM-10 range translations are counted in /stats like /translate message.
+- BH-CM-7 a failed /ask gives its daily call back and is not stored in the history (W2-7).
+- BH-CM-9 a blank system_override falls back (W2-8).
+
+### 2S small changes (task 36; orchestrator)
+- BH-TX-13 message links anchored; `<…>` and `?query` accepted; bare text ending in digits is not an ID.
+- BH-ST-13 context trimming counts the formatted (cut to 500) length.
+- LOG-1 every log line printed twice: `bot.run(TOKEN, log_handler=None)`.
+- BH-CM-18 (task 32 note) /config shows a bot-wide channel value as `(hidden)` except to the bot owner (W2-10).
+
+## Not fixed in wave 2
+- BH-TX-12: decided later with lingua and other detectors (W2-4).
+- BH-BT-5: not fixed, Discord messages are at most 2000 characters (W2-5); its hunt test stays xfail as a record.

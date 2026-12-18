@@ -1,7 +1,7 @@
 # HANDOFF (orchestrator state; overwritten, not appended)
-**Where:** branch `restructure`. Multi-server build done (tasks 26-32 merged): check 1125 PASS + 38 xfail, seams PASS, scope UNCHANGED vs `baseline` = ad36f30.
-**In flight:** none; worktrees removed.
-**Open:** wave-2 candidates: LOG-1 (duplicate log lines), unreachable server log channel falls back to global (task 32 note). D8 needs the language list (wave 3).
-**Next:** plan wave 2 (wrong-result list in tasks/bugs/INDEX.md + LOG-1 + log-channel fallback) and settle its choices with the user.
-**Read first:** tasks/triage.md, tasks/proposals/multi-server.md, tasks/bugs/INDEX.md, decisions.md (2026-12-15 lines), plan.md tasks 18-25, ~/.claude/skills/dispatch/run-loop.md.
-**Notes:** never start the bot (.env has a live token). Hosting: 512 MB RAM, 1 GB disk. Merged worktrees may be removed without asking. Wave fixes: hunt tests lose their @finding marker in place; new tests go in tests/regress/.
+**Where:** branch `restructure`. Wave 2 batch (tasks 34, 35 owners; 36 orchestrator small) starting; base = the "wave 2 base" note in tasks/log.tsv.
+**In flight:** tasks 34 and 35 (task-owner, worktrees); task 36 in the main checkout.
+**Open:** TX-12 waits for a detector comparison (lingua etc., W2-4). BT-5 not fixed (W2-5). D8 for wave 3.
+**Next:** verify 34/35 as they log built; merge 34 -> 35 -> 36; check, seams, scope; move baseline (pre-approved, keep baseline-v5).
+**Read first:** tasks/bugs/INDEX.md "Wave 2", decisions.md 2026-12-18 lines, plan.md tasks 34-36, tasks/wave-brief.md.
+**Notes:** never start the bot (.env has a live token). Merged worktrees may be removed without asking.
