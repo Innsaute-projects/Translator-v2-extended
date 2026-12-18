@@ -100,3 +100,5 @@
 2026-12-18  W3-D2 revised: lingua keeps all languages at the corrected cost (about +155 MB RAM at worst) (user)
 2026-12-18  `baseline` tag moved 3a6d97d -> 48314af (task 38 lingua included); the old tag is kept as `baseline-v7`; check-scope UNCHANGED (user)
 2026-12-18  Setting descriptions approved as drafted (16 lines, BATCH_*, ASK_DAILY_LIMIT and DETECTION_TARGET_CONFIDENCE reworded by the user's review) (user)
+2026-12-18  Cleanup CL-DC-1..10 approved, incl. CL-DC-3's probe edit and CL-DC-4 (removing the finished .env migration); CL-DC-11 added and approved: /stats moves out of commands/glossary.py into its own module (user)
+2026-12-18  CL-DC-4 is applied as its own last commit, so it can be dropped if the host's data/guild_config.json lacks "migrated_env": true (orchestrator; the user was asked to confirm the flag before deploying)
