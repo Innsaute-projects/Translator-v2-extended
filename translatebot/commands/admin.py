@@ -3,7 +3,7 @@
 import hmac
 import time
 from types import SimpleNamespace
-from typing import Any, Optional
+from typing import Any, List, Optional
 
 import discord
 from discord import app_commands
@@ -98,7 +98,24 @@ def register(bot: TranslateBot) -> None:
         await interaction.response.send_message(text, ephemeral=True)
 
     config_group = app_commands.Group(name="config", description="View or change the bot's settings for this server.")
-    key_choices = [app_commands.Choice(name=key, value=key) for key in SETTINGS]
+
+    async def key_autocomplete(interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
+        """The settings to pick from while typing a `key`: "KEY: description", matched on key or description."""
+        needle = current.strip().lower()
+        return [
+            app_commands.Choice(name=f"{setting.key}: {setting.description}", value=setting.key)
+            for setting in SETTINGS.values()
+            if needle in setting.key.lower() or needle in setting.description.lower()
+        ][:25]
+
+    async def _setting_for(interaction: discord.Interaction, typed: str) -> Optional[Setting]:
+        """The setting named by what was typed in a `key` option: trimmed, case does not matter, and a pasted picker
+        entry "KEY: description" counts as KEY. None (after answering the user) when there is no such setting."""
+        name = typed.split(":", 1)[0].strip()
+        setting = SETTINGS.get(name.upper())
+        if setting is None:
+            await interaction.response.send_message(f"❌ Unknown setting `{name[:100]}`.", ephemeral=True)
+        return setting
     scope_choices = [app_commands.Choice(name="server", value="server"), app_commands.Choice(name="global", value="global")]
 
     async def _bot_wide_change(interaction: discord.Interaction, setting: Setting,
@@ -119,7 +136,8 @@ def register(bot: TranslateBot) -> None:
         return bot_wide if allowed else None
 
     async def _refuse(interaction: discord.Interaction, setting: Setting, reason: Any) -> None:
-        await interaction.response.send_message(f"❌ Invalid value for `{setting.key}`: {reason}", ephemeral=True)
+        await interaction.response.send_message(
+            f"❌ Invalid value for `{setting.key}`: {reason}\n-# {setting.description}", ephemeral=True)
 
     def _problems_with(settings: Any, setting: Setting, value: Any) -> str:
         """The cross-setting problems `settings` would have with `value` for `setting` ("" if none)."""
@@ -174,12 +192,17 @@ def register(bot: TranslateBot) -> None:
 
     @config_group.command(name="show", description="Show this server's settings and where each value comes from.")
     @app_commands.describe(key="One setting to show (leave empty for all)")
-    @app_commands.choices(key=key_choices)
-    async def config_show(interaction: discord.Interaction, key: Optional[app_commands.Choice[str]] = None):
+    @app_commands.autocomplete(key=key_autocomplete)
+    async def config_show(interaction: discord.Interaction, key: Optional[str] = None):
         if not await _require_activated(interaction, bot):
             return
         if not await _require(interaction, is_admin(interaction) or is_owner(interaction), _SERVER_DENIED):
             return
+        chosen = None
+        if key is not None:
+            chosen = await _setting_for(interaction, key)
+            if chosen is None:
+                return
         settings = bot.settings_for(_guild_id(interaction))
         owner = is_owner(interaction)
 
@@ -192,13 +215,13 @@ def register(bot: TranslateBot) -> None:
                 text += f" (bot-wide: `{display_value(getattr(cfg, setting.key))}`)"
             return text
 
-        if key is not None:
-            setting = SETTINGS[key.value]
-            await interaction.response.send_message(f"`{setting.key}`: {describe(setting)}", ephemeral=True)
+        if chosen is not None:
+            await interaction.response.send_message(
+                f"`{chosen.key}`: {describe(chosen)}\n-# {chosen.description}", ephemeral=True)
             return
         embed = discord.Embed(title="Settings for this server", color=discord.Color.blurple())
         for setting in SETTINGS.values():
-            embed.add_field(name=setting.key, value=describe(setting), inline=False)
+            embed.add_field(name=setting.key, value=f"{describe(setting)}\n*{setting.description}*", inline=False)
         embed.set_footer(text="Change one with /config set; /config reset goes back to the inherited value.")
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
@@ -207,12 +230,16 @@ def register(bot: TranslateBot) -> None:
         key="Setting to change", value="New value",
         scope="server (default): this server only; global: every server (bot owner only)",
     )
-    @app_commands.choices(key=key_choices, scope=scope_choices)
-    async def config_set(interaction: discord.Interaction, key: app_commands.Choice[str], value: str,
+    @app_commands.autocomplete(key=key_autocomplete)
+    @app_commands.choices(scope=scope_choices)
+    async def config_set(interaction: discord.Interaction, key: str, value: str,
                          scope: Optional[app_commands.Choice[str]] = None):
         if not await _require_activated(interaction, bot):
             return
-        setting = SETTINGS[key.value]
+        if not await _require(interaction, is_admin(interaction) or is_owner(interaction), _SERVER_DENIED):
+            return
+        if (setting := await _setting_for(interaction, key)) is None:
+            return
         bot_wide = await _bot_wide_change(interaction, setting, scope)
         if bot_wide is None:
             return
@@ -252,12 +279,16 @@ def register(bot: TranslateBot) -> None:
         key="Setting to reset",
         scope="server (default): drop this server's own value; global: back to the built-in default (bot owner only)",
     )
-    @app_commands.choices(key=key_choices, scope=scope_choices)
-    async def config_reset(interaction: discord.Interaction, key: app_commands.Choice[str],
+    @app_commands.autocomplete(key=key_autocomplete)
+    @app_commands.choices(scope=scope_choices)
+    async def config_reset(interaction: discord.Interaction, key: str,
                            scope: Optional[app_commands.Choice[str]] = None):
         if not await _require_activated(interaction, bot):
             return
-        setting = SETTINGS[key.value]
+        if not await _require(interaction, is_admin(interaction) or is_owner(interaction), _SERVER_DENIED):
+            return
+        if (setting := await _setting_for(interaction, key)) is None:
+            return
         bot_wide = await _bot_wide_change(interaction, setting, scope)
         if bot_wide is None:
             return

@@ -45,4 +45,5 @@ async def test_config_sets_it_per_server(flow_bot, fake_discord):
     assert flow_bot.settings_for(111).DETECTION_TARGET_CONFIDENCE == 0.05
     refused = fake_discord.interaction(fake_discord.member_of(222, 205), fake_discord.channels[4000])
     await fake_discord.command("config set", refused, key="DETECTION_TARGET_CONFIDENCE", value="2")
-    assert refused.last.content == "❌ Invalid value for `DETECTION_TARGET_CONFIDENCE`: must be between 0.0 and 1.0"
+    assert refused.last.content == ("❌ Invalid value for `DETECTION_TARGET_CONFIDENCE`: must be between 0.0 and 1.0\n"
+                                    "-# Sensitivity, 0-1: higher translates more messages, lower fewer.")

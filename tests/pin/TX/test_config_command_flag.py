@@ -14,7 +14,8 @@ async def _config(flow_bot, fake_discord, value):
 async def test_config_rejects_a_typo_and_a_blank_and_keeps_the_value(flow_bot, fake_discord):
     for bad in ("ture", ""):
         text = await _config(flow_bot, fake_discord, bad)
-        assert text == "❌ Invalid value for `ENABLE_REASONING`: must be 'true' or 'false'"
+        assert text == ("❌ Invalid value for `ENABLE_REASONING`: must be 'true' or 'false'\n"
+                        "-# Let the model think before answering (slower, often better).")
         assert cfg.ENABLE_REASONING is True
     assert "ENABLE_REASONING" not in config.ENV_FILE.read_text()
 

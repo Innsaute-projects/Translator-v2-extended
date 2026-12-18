@@ -1,0 +1,3 @@
+# task 40: /config key options become autocomplete entries "KEY: description" (decisions.md 2026-12-18 setting descriptions)
+command	*	config	2026-12-18  Setting descriptions: shown in /config show (one key and all), in the refusal reply of /config set, and in the /config key picker (choices become autocomplete entries "KEY: short text"); the descriptions are shown to the user before the task starts (user)
+command	*	config	2026-12-18  Setting descriptions approved as drafted (16 lines, BATCH_*, ASK_DAILY_LIMIT and DETECTION_TARGET_CONFIDENCE reworded by the user's review) (user)

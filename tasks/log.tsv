@@ -342,3 +342,15 @@
 2026-12-18 13:51:03	38	verify	CONCERNS 1
 2026-12-18 13:51:32	38	done	verify round 2: 1-2 fixed, 4 accepted, 3 (memory) with the user; merging as built (all languages)
 2026-12-18 13:52:13	orch	note	task 38 merged: check 1252 PASS + 16 xfail, seams PASS, scope 7 areas (task 38's)
+2026-12-18 13:57:35	orch	note	batch 39-40 base c381f6c
+2026-12-18 13:57:43	40	launched	worktree /home/innsaute/translator/.claude/worktrees/agent-abfd8e7457f544c43, branch worktree-agent-abfd8e7457f544c43
+2026-12-18 13:57:46	39	launched	worktree /home/innsaute/translator/.claude/worktrees/agent-a534e0b497776a848, branch worktree-agent-a534e0b497776a848
+2026-12-18 14:01:00	39	question	phase 1 done: proposals tasks/proposals/cleanup-2.md, CL-DC-1..10 (CL-DC-3 needs a tests/diff probe edit; CL-DC-4 optional, needs you to confirm migrated_env is true in live guild_config.json); stopped, awaiting approval
+2026-12-18 14:01:34	40	built	descriptions + key autocomplete; check PASS, seams PASS, scope in Owns
+2026-12-18 14:01:56	40	verify	CONCERNS 3
+2026-12-18 14:02:10	40	note	verify CONCERNS 3: 1 (permission before key) + 2 (accept pasted 'KEY: desc') sent to owner; 3 not a defect
+2026-12-18 14:02:46	39	note	user approved CL-DC-1..11 (11 = /stats out of glossary.py); phase 2 starts after task 40 merges
+2026-12-18 14:02:53	40	built	round 1: permission before key, pasted entry; check PASS
+2026-12-18 14:03:06	40	verify	NO CONCERNS
+2026-12-18 14:03:11	40	done	verify round 2 NO CONCERNS (r1: permission order + pasted entries fixed; 1 ruled not a defect)
+2026-12-18 14:03:46	orch	note	task 40 merged: check 1272 PASS + 16 xfail, seams PASS, scope 2 areas (/config)
