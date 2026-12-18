@@ -9,5 +9,5 @@ Plan (core.py / client.py):
 - BT-19: _deliver re-queue of non-forced runs _foreign_language; None -> dropped (requesters get a private forced one).
 - BT-20: one lazy aiohttp session per client, closed by TranslationAPIClient.close().
 Done: all fixes + tests; hunt markers removed; pins updated. Last: targeted PASS.
-Next: full check, scope, commit, report.
+Next: none (built). Last check: PASS 1281, seams PASS, scope 3 areas.
 Open: none.
