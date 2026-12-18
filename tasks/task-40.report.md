@@ -26,3 +26,8 @@ Assumptions
 - Not run in real Discord: whether `*...*` renders in embed field values is expected, not observed.
 
 Open: none. The contract snapshot for `config` was already approved by task 38's row; task 40's rows cover the autocomplete change as well.
+
+## Round 1 (verify)
+- set/reset now check "admin or bot owner" before resolving the key, so a plain member always gets the denial and a bad key never answers first (a plain member naming a bot-wide key now also gets that denial instead of "Only the bot owner can change X").
+- A pasted picker entry "KEY: description" is accepted (part before the first ":", trimmed, case-insensitive); the Unknown reply echoes that part.
+- Tests added in tests/regress/test_desc_config.py. check PASS (1272 passed); scope unchanged (admin.py only).

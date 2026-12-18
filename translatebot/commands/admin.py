@@ -109,11 +109,12 @@ def register(bot: TranslateBot) -> None:
         ][:25]
 
     async def _setting_for(interaction: discord.Interaction, typed: str) -> Optional[Setting]:
-        """The setting named by what was typed in a `key` option (case does not matter); None (after answering the
-        user) when there is no such setting."""
-        setting = SETTINGS.get(typed.strip().upper())
+        """The setting named by what was typed in a `key` option: trimmed, case does not matter, and a pasted picker
+        entry "KEY: description" counts as KEY. None (after answering the user) when there is no such setting."""
+        name = typed.split(":", 1)[0].strip()
+        setting = SETTINGS.get(name.upper())
         if setting is None:
-            await interaction.response.send_message(f"❌ Unknown setting `{typed.strip()[:100]}`.", ephemeral=True)
+            await interaction.response.send_message(f"❌ Unknown setting `{name[:100]}`.", ephemeral=True)
         return setting
     scope_choices = [app_commands.Choice(name="server", value="server"), app_commands.Choice(name="global", value="global")]
 
@@ -235,6 +236,8 @@ def register(bot: TranslateBot) -> None:
                          scope: Optional[app_commands.Choice[str]] = None):
         if not await _require_activated(interaction, bot):
             return
+        if not await _require(interaction, is_admin(interaction) or is_owner(interaction), _SERVER_DENIED):
+            return
         if (setting := await _setting_for(interaction, key)) is None:
             return
         bot_wide = await _bot_wide_change(interaction, setting, scope)
@@ -281,6 +284,8 @@ def register(bot: TranslateBot) -> None:
     async def config_reset(interaction: discord.Interaction, key: str,
                            scope: Optional[app_commands.Choice[str]] = None):
         if not await _require_activated(interaction, bot):
+            return
+        if not await _require(interaction, is_admin(interaction) or is_owner(interaction), _SERVER_DENIED):
             return
         if (setting := await _setting_for(interaction, key)) is None:
             return

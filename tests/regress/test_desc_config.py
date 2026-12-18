@@ -77,3 +77,22 @@ async def test_a_typed_key_that_is_not_a_setting_is_refused_and_changes_nothing(
 async def test_a_key_typed_in_lower_case_is_accepted(flow_bot, fake_discord):
     reply = await _run(fake_discord, "set", key=" min_text_length ", value="3")
     assert reply.content.startswith("✅ `MIN_TEXT_LENGTH` updated to `3`.")
+
+
+@pytest.mark.parametrize("action, options", [("set", {"value": "3"}), ("reset", {})])
+@pytest.mark.parametrize("key", ["MIN_TEXT", "MIN_TEXT_LENGTH", "ASK_DAILY_LIMIT"])
+async def test_a_plain_member_always_gets_the_denial_never_an_unknown_key(flow_bot, fake_discord, action, options, key):
+    denied = "Only the server owner, an administrator or the bot owner can view or change this server's settings."
+    reply = await _run(fake_discord, action, user_id=206, key=key, **options)
+    assert reply.content == denied
+    assert flow_bot.guild_config.overrides(111) == {}
+
+
+@pytest.mark.parametrize("action, options", [("show", {}), ("set", {"value": "3"}), ("reset", {})])
+async def test_a_pasted_picker_entry_names_its_setting(flow_bot, fake_discord, action, options):
+    entry = "MIN_TEXT_LENGTH: " + DESCRIPTIONS["MIN_TEXT_LENGTH"]
+    reply = await _run(fake_discord, action, key=entry, **options)
+    assert "MIN_TEXT_LENGTH" in reply.content and "Unknown setting" not in reply.content
+    assert (await _run(fake_discord, "set", key="  min_text_length : whatever", value="4")).content.startswith("✅")
+    assert flow_bot.settings_for(111).MIN_TEXT_LENGTH == 4
+    assert (await _run(fake_discord, "set", key=": x", value="4")).content == UNKNOWN.format("")
