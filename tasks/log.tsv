@@ -275,3 +275,12 @@
 2026-12-17 22:41:06	33	done	orchestrator small change: MAX_TRACKED_MESSAGES from .env (MS-1 accepted); check 1129 PASS, scope UNCHANGED
 2026-12-17 22:41:23	33	verify	CONCERNS 2
 2026-12-17 22:41:36	33	done	verify CONCERNS 2: 1 not an issue (module map is not a snapshot); 2 documented the RAM cost in .env.example (about 0.6 MB per 1,000), no cap: the owner sets it
+2026-12-18 11:41:08	orch	note	wave 2 base e7da1be (tasks 34, 35 owners; 36 orchestrator)
+2026-12-18 11:41:15	36	launched	orchestrator small: TX-13, ST-13, LOG-1, CM-18 in main checkout
+2026-12-18 11:41:20	34	launched	worktree /home/innsaute/translator/.claude/worktrees/agent-aa2ad2d57ddede498, branch worktree-agent-aa2ad2d57ddede498
+2026-12-18 11:41:25	35	launched	worktree /home/innsaute/translator/.claude/worktrees/agent-a0d0b3e1adf262c11, branch worktree-agent-a0d0b3e1adf262c11
+2026-12-18 11:43:49	34	assumption	normalize_language lives in config.py; MAX_LANGUAGE_LABEL no longer used by parsing (kept, pinned)
+2026-12-18 11:44:34	36	built	TX-13, ST-13, LOG-1, CM-18 fixed; check 1137 PASS + 33 xfail; scope 5 areas (context.py, text.py), all ST-13/TX-13; base e7da1be
+2026-12-18 11:44:54	35	question	CM-7: chat returns ChatReply(text, failed) needs 2 non-owned test edits; BT-7 probe fake complete needs **kwargs; asked main
+2026-12-18 11:45:01	36	verify	CONCERNS 3
+2026-12-18 11:45:02	35	note	questions answered: ChatReply, empty reply = failure, on_sent per HTTP request; 3 test files + 1 probe line added to Owns

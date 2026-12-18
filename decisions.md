@@ -71,3 +71,4 @@
 2026-12-18  W2-9 (BT-21): an alert whose server log channel can't be reached is not sent elsewhere; it is written to the console log only (user)
 2026-12-18  W2-10 (CM-18): /config in a server shows a channel setting whose value is the bot-wide one as `(hidden)` to everyone except the bot owner, in show, set and reset replies (user, per recommendation)
 2026-12-18  Baseline: the orchestrator may move `baseline` to the wave-2 merge without asking again (user, standing for wave 2)
+2026-12-18  Task 35 questions: `chat` returns ChatReply(text, failed); an empty model response counts as a failed /ask (call given back, not stored); api_calls counts each HTTP request sent (a failover retry counts again) (orchestrator; told to the user)

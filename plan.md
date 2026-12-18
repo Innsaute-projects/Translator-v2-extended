@@ -796,6 +796,8 @@ Owns:        translatebot/bot/core.py, translatebot/commands/translate.py, trans
              test_cm_7_*.py, test_cm_9_*.py, test_cm_10_*.py, tasks/approved-changes/task-35.tsv;
              in tests/hunt/BT/test_hunt_core.py only BH-BT-6 and -7; in tests/hunt/CM/test_hunt_translate.py only
              BH-CM-6 and -10; in tests/hunt/CM/test_hunt_ask_admin.py only BH-CM-7 and -9
+             (questions answered 2026-12-18:) in tests/hunt/BT/test_hunt_client.py and tests/regress/test_bt_1_ask_failure_text.py
+             only the `.text` edits for `ChatReply`; in tests/diff/probes_pin_bt.py only `**kwargs` on the fake `complete`
 Produces:    BH-BT-6; BH-BT-7 at its cause (whether a request was sent is known where it is sent: every caller that
              counts today counts only sent requests); BH-BT-21 (W2-9: `notify_log_channel` writes an alert it could not
              post to the console log as a warning, with the server id; no other channel); BH-CM-6 (W2-6); BH-CM-10;
