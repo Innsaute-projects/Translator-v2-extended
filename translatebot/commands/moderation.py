@@ -18,6 +18,7 @@ def register(bot: TranslateBot) -> None:
         name="autotranslate", description="Mod only. Auto-translation settings: server, channel, mutes.",
     )
     on_off = [app_commands.Choice(name="on", value="on"), app_commands.Choice(name="off", value="off")]
+    channel_choices = on_off + [app_commands.Choice(name="follow server", value="follow")]
 
     @autotranslate_group.command(name="server", description="Mod only. Turn auto-translation on or off for the whole server.")
     @app_commands.describe(enabled="Turn auto-translation on or off")
@@ -33,18 +34,32 @@ def register(bot: TranslateBot) -> None:
 
     @autotranslate_group.command(name="channel", description="Mod only. Turn auto-translation on or off for one channel.")
     @app_commands.describe(
-        enabled="Turn auto-translation on or off",
+        enabled="On or off for this channel, or follow server to drop its own setting",
         channel="A channel, forum or thread (default: this one; threads follow their channel unless set)",
     )
-    @app_commands.choices(enabled=on_off)
+    @app_commands.choices(enabled=channel_choices)
     async def autotranslate_channel(
         interaction: discord.Interaction, enabled: app_commands.Choice[str],
         channel: Optional[Union[discord.TextChannel, discord.ForumChannel, discord.VoiceChannel, discord.Thread]] = None,
     ):
         if not await _require_guild_admin(interaction, "change auto-translate settings"):
             return
-        turn_on = enabled.value == "on"
         target = channel or interaction.channel
+        if enabled.value == "follow":
+            guild_id = _guild_id(interaction)
+            cleared = bot.auto_translate.clear_channel(guild_id, target.id)
+            parent_id = getattr(target, "parent_id", None)
+            value = _on_off(bot.auto_translate.is_enabled(guild_id, target.id, parent_id))
+            # A thread follows its channel when that has a setting of its own, else the server.
+            follows = (f"<#{parent_id}>" if parent_id is not None and parent_id in dict(bot.auto_translate.settings(guild_id)[1])
+                       else "the server setting")
+            if cleared:
+                text = f"✅ {target.mention} now follows {follows} (**{value}**)." + _save_note(bot.auto_translate)
+            else:
+                text = f"ℹ️ {target.mention} has no setting of its own; it already follows {follows} (**{value}**)."
+            await interaction.response.send_message(text, ephemeral=True)
+            return
+        turn_on = enabled.value == "on"
         bot.auto_translate.set_channel(_guild_id(interaction), target.id, turn_on)
         await interaction.response.send_message(
             f"✅ Auto-translation is now **{_on_off(turn_on)}** in {target.mention}." + _save_note(bot.auto_translate),
@@ -167,7 +182,16 @@ def _user_list(guild: discord.Guild, entries: List[Tuple[int, str]]) -> str:
 
 
 def _field_value(lines: List[str]) -> str:
-    """The lines as one embed field value, "*(none)*" if empty, capped near 1000 characters."""
+    """The lines as one embed field value, "*(none)*" if empty. A list that doesn't fit in 1000 characters (embed
+    field values are limited to 1024) shows whole lines, then "…and N more" for the ones left out."""
     listing = "\n".join(lines) or "*(none)*"
-    # Embed field values are limited to 1024 characters.
-    return listing if len(listing) <= 1000 else listing[:1000] + f"\n…and {len(lines)} total"
+    if len(listing) <= 1000:
+        return listing
+    shown: List[str] = []
+    length = 0
+    for line in lines:
+        if length + len(line) + 1 > 980:  # keeps room for the "…and N more" line
+            break
+        shown.append(line)
+        length += len(line) + 1
+    return "\n".join(shown + [f"…and {len(lines) - len(shown)} more"])

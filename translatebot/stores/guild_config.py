@@ -1,8 +1,8 @@
 """GuildConfigStore: each server's setting overrides (data/guild_config.json) and how a server's settings resolve."""
 
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional, Set
 
-from translatebot.config import SETTINGS, GuildSettings, cfg, logger
+from translatebot.config import CHANNEL_SETTINGS, SETTINGS, GuildSettings, cfg, logger
 from translatebot.stores.base import JsonStore, _checked, _snowflake
 
 # Settings that no longer exist (DETECTION_TARGET_CONFIDENCE replaced LANGDETECT_CONFIDENCE_THRESHOLD). A server's
@@ -138,3 +138,29 @@ class GuildConfigStore(JsonStore):
         """The server's overrides as typed, in SETTINGS order."""
         values = self._raw.get(guild_id, {})
         return {key: values[key] for key in SETTINGS if key in values}
+
+    def forget_channel(self, guild_id: int, channel_id: int) -> List[str]:
+        """Clear the server's own channel settings (CHANNEL_SETTINGS) that name a deleted channel, back to
+        inheriting; returns the keys cleared. When that is its translations channel, its own OUTPUT_MODE goes too
+        (the server falls back to same_channel, not to a dedicated channel that no longer exists)."""
+        values = self._parsed.get(guild_id, {})
+        cleared = [key for key in CHANNEL_SETTINGS if values.get(key) == channel_id]
+        if "TRANSLATIONS_CHANNEL_ID" in cleared and "OUTPUT_MODE" in values:
+            cleared.append("OUTPUT_MODE")
+        for key in cleared:
+            self.clear(guild_id, key)
+        return cleared
+
+    def forget_guild(self, guild_id: int) -> bool:
+        """Drop all overrides of a server the bot has left. False if it had none."""
+        if guild_id not in self._raw:
+            return False
+        del self._raw[guild_id]
+        del self._parsed[guild_id]
+        if self.save():
+            logger.info("Guild %s overrides have been deleted.", guild_id)
+        return True
+
+    def known_guilds(self) -> Set[int]:
+        """Every server this store holds data for."""
+        return set(self._raw)

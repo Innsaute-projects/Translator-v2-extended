@@ -138,7 +138,8 @@
   "GuildAuthStore",
   "AutoTranslateStore",
   "MuteStore",
-  "GlossaryStore"
+  "GlossaryStore",
+  "MissingGuildStore"
  ],
  "translatebot.stores.usage": [
   "_empty_stats",
@@ -242,5 +243,12 @@
  ],
  "translatebot.commands.moderation": [
   "_user_list"
+ ],
+ "translatebot.bot.forget": [
+  "FORGET_AFTER_SECONDS",
+  "forget_guild",
+  "forget_channel",
+  "forget_stale",
+  "register"
  ]
 }

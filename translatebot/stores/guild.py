@@ -27,12 +27,49 @@ class GuildAuthStore(JsonStore):
         if self.save():
             logger.info("Guild %s has been authorized.", guild_id)
 
-    def revoke(self, guild_id: int) -> None:
-        """Take the bot's activation away from a server (no-op if it had none)."""
-        if guild_id in self.guild_ids:
-            self.guild_ids.discard(guild_id)
-            if self.save():
-                logger.info("Guild %s authorization has been revoked.", guild_id)
+    def revoke(self, guild_id: int) -> bool:
+        """Take the bot's activation away from a server. False (nothing changes) if it had none."""
+        if guild_id not in self.guild_ids:
+            return False
+        self.guild_ids.discard(guild_id)
+        if self.save():
+            logger.info("Guild %s authorization has been revoked.", guild_id)
+        return True
+
+    def forget_guild(self, guild_id: int) -> bool:
+        """Drop everything kept for a server the bot has left: its activation. False if there was none."""
+        return self.revoke(guild_id)
+
+    def known_guilds(self) -> Set[int]:
+        """Every server this store holds data for."""
+        return set(self.guild_ids)
+
+
+class MissingGuildStore(JsonStore):
+    """guild -> time.time() when a server with stored data was first found missing from the bot's server list.
+
+    Only bot/forget.py uses it: a server's data is deleted once it has been missing long enough (see there)."""
+    filename = "missing_guilds.json"
+
+    def load(self, raw: Any) -> None:
+        self.since: Dict[int, float] = {}
+        for gid, when in raw.items():
+            with self._skip_if_bad(f"guild {gid!r}"):
+                self.since[_snowflake(gid)] = float(_checked(when, int, float))
+
+    def dump(self) -> Any:
+        return {str(gid): when for gid, when in self.since.items()}
+
+    def mark(self, guild_id: int, now: float) -> None:
+        """Record the server as missing since `now` (keeps an earlier record)."""
+        if guild_id not in self.since:
+            self.since[guild_id] = now
+            self.save()
+
+    def unmark(self, guild_id: int) -> None:
+        """The server is back (or its data is gone): forget that it was missing."""
+        if self.since.pop(guild_id, None) is not None:
+            self.save()
 
 
 class AutoTranslateStore(JsonStore):
@@ -105,6 +142,36 @@ class AutoTranslateStore(JsonStore):
         self._entry(guild_id)["channels"][channel_id] = enabled
         self.save()
 
+    def clear_channel(self, guild_id: int, channel_id: int) -> bool:
+        """Drop one channel's (or thread's) override so it follows the server setting again. False if it had none."""
+        entry = self.guilds.get(guild_id)
+        if entry is None or channel_id not in entry["channels"]:
+            return False
+        del entry["channels"][channel_id]
+        self.save()
+        return True
+
+    def forget_channel(self, guild_id: int, channel_id: int) -> bool:
+        """Drop a deleted channel's (or thread's) override and its exclusion. False if it had neither."""
+        entry = self.guilds.get(guild_id)
+        if entry is None or not (channel_id in entry["channels"] or channel_id in entry["excluded"]):
+            return False
+        entry["channels"].pop(channel_id, None)
+        entry["excluded"].discard(channel_id)
+        self.save()
+        return True
+
+    def forget_guild(self, guild_id: int) -> bool:
+        """Drop everything kept for a server the bot has left. False if there was nothing."""
+        if self.guilds.pop(guild_id, None) is None:
+            return False
+        self.save()
+        return True
+
+    def known_guilds(self) -> Set[int]:
+        """Every server this store holds data for."""
+        return set(self.guilds)
+
     def set_excluded(self, guild_id: int, channel_id: int, excluded: bool) -> None:
         """Exclude a channel from (or return it to) the shared translations channel; its threads follow it."""
         entry = self._entry(guild_id)
@@ -152,13 +219,35 @@ class MuteStore(JsonStore):
         self.save()
 
     def unmute(self, guild_id: int, user_id: int) -> bool:
-        """False if the user wasn't muted."""
-        users = self.mutes.get(guild_id, {})
-        if user_id not in users:
+        """False if the user wasn't muted (a mute that had already run out counts as none)."""
+        if not self.is_muted(guild_id, user_id):
             return False
-        del users[user_id]
+        del self.mutes[guild_id][user_id]
         self.save()
         return True
+
+    def drop_expired(self) -> int:
+        """Delete every mute that has run out (is_muted only deletes the ones it is asked about) and save once.
+        Returns how many went."""
+        now = time.time()
+        expired = [(guild_id, user_id) for guild_id, users in self.mutes.items()
+                   for user_id, expiry in users.items() if expiry is not None and expiry <= now]
+        for guild_id, user_id in expired:
+            del self.mutes[guild_id][user_id]
+        if expired:
+            self.save()
+        return len(expired)
+
+    def forget_guild(self, guild_id: int) -> bool:
+        """Drop every mute of a server the bot has left. False if there was nothing."""
+        if self.mutes.pop(guild_id, None) is None:
+            return False
+        self.save()
+        return True
+
+    def known_guilds(self) -> Set[int]:
+        """Every server this store holds data for."""
+        return set(self.mutes)
 
     def active(self, guild_id: int) -> List[Tuple[int, Optional[float]]]:
         """(user_id, expiry or None) for every unexpired mute."""
@@ -222,3 +311,14 @@ class GlossaryStore(JsonStore):
         self.guilds[guild_id].remove(existing)
         self.save()
         return True
+
+    def forget_guild(self, guild_id: int) -> bool:
+        """Drop the glossary of a server the bot has left. False if there was none."""
+        if self.guilds.pop(guild_id, None) is None:
+            return False
+        self.save()
+        return True
+
+    def known_guilds(self) -> Set[int]:
+        """Every server this store holds data for."""
+        return set(self.guilds)

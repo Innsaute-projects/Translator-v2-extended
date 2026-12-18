@@ -72,14 +72,15 @@ def test_entry_count_limit_evicts_least_recently_used():
     assert cache.get(msg(1, "t"), "en", 0) is not None and cache.get(msg(3, "t"), "en", 0) is not None
 
 
-def test_char_limit_evicts_oldest_and_can_evict_the_new_entry_itself():
+def test_char_limit_evicts_oldest_and_an_oversize_entry_is_not_stored():
     cache = TranslationCache(max_chars=10)
     cache.put(1, "a", "en", result("12345"), 0)       # 6 chars
     cache.put(2, "b", "en", result("12345"), 0)       # 12 > 10: entry 1 goes
     assert len(cache) == 1 and cache.total_chars == 6
     assert cache.get(msg(2, "b"), "en", 0) is not None
-    cache.put(3, "c", "en", result("x" * 50), 0)      # bigger than the whole budget: everything goes
-    assert len(cache) == 0 and cache.total_chars == 0
+    cache.put(3, "c", "en", result("x" * 50), 0)      # bigger than the whole budget: not stored (BH-ST-14), nothing goes
+    assert len(cache) == 1 and cache.total_chars == 6
+    assert cache.get(msg(2, "b"), "en", 0) is not None
 
 
 def test_put_replacing_a_key_moves_it_to_the_newest_position():

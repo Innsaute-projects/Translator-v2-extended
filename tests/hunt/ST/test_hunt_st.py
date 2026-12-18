@@ -121,7 +121,6 @@ def test_a_failed_save_keeps_the_old_file_intact(data_dir, monkeypatch):
 
 # -- cache ---------------------------------------------------------------------------------------------------------------
 
-@finding("BH-ST-14", raises=AssertionError)
 def test_an_entry_too_big_for_the_cache_does_not_flush_the_others():
     cache = TranslationCache(max_entries=100, max_chars=100)
     for message_id in range(1, 5):
@@ -217,7 +216,6 @@ def test_a_mute_in_one_guild_does_not_touch_another(data_dir):
     assert store.is_muted(222, 5) is False and store.active(222) == []
 
 
-@finding("BH-ST-16", raises=AssertionError)
 def test_unmuting_a_user_whose_mute_already_ran_out_says_they_were_not_muted(data_dir):
     store = MuteStore()
     store.mute(111, 5, 60)
