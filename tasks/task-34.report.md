@@ -21,3 +21,8 @@ Assumptions / notes
 - "zh" -> "zh-cn"; Hant/TW/HK/MO -> "zh-tw"; Cantonese -> "zh-tw"; "English (US)"-style names map by their first word.
 - The target language (from /translate language:) is still compared as typed via `same_language` (BH-TX-15 area, not touched).
 - Old stats rows are only rewritten on disk at the next save.
+
+## Review round 1 (verify defects)
+1. Typed target name vs normalised label: `config.same_language` now compares both sides through `normalize_language` (base of the normalised codes); when either side is "unknown" it falls back to the old base-code comparison, so two unrecognised labels are not equal. translate.py untouched. Regress: `test_typed_target_name_matches_the_models_label` in tests/regress/test_tx_7_language_labels.py (typed "english", model "English" -> skipped, source "en").
+2. Recognition is no longer limited to langdetect profiles: `_LANGUAGE_ALIASES` (config.py) now holds every ISO 639-1 code with its English name(s) and ISO 639-2 code(s), plus zh-cn/zh-tw; nb/nn (Bokmal, Nynorsk) count as "no". Only labels outside that set are "unknown". Tests: "Latin"/"la", "Esperanto" -> "eo" (and a stats row merge la/Esperanto/eo), alias uniqueness check.
+Check: PASS (1176 passed, 1 skipped, 29 xfailed).
