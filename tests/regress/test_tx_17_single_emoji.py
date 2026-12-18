@@ -5,12 +5,12 @@ import pytest
 from translatebot.config import _force_emoji
 
 
-@pytest.mark.parametrize("raw", ["🌐", "👍🏽", "🇯🇵", "👨‍👩‍👧", "❤️", "1️⃣", "🏴󠁧󠁢󠁳󠁣󠁴󠁿", "<:flag:123>", "<a:spin:456>"])
+@pytest.mark.parametrize("raw", ["🌐", "👍🏽", "🇯🇵", "👨‍👩‍👧", "❤️", "1️⃣", "🏴󠁧󠁢󠁳󠁣󠁴󠁿", "‼️", "ℹ️", "↔️", "〰️", "<:flag:123>", "<a:spin:456>"])
 def test_one_emoji_is_accepted(raw):
     assert _force_emoji(raw) == raw
 
 
-@pytest.mark.parametrize("raw", ["!!", "日本語", "😀😀", "a", "1", "🇯", "👍 👍", "👨‍", "x🌐"])
+@pytest.mark.parametrize("raw", ["!!", "日本語", "😀😀", "a", "1", "🇯", "👍 👍", "👨‍", "x🌐", "!!", "‼", "a\ufe0f"])
 def test_anything_else_is_refused(raw):
     with pytest.raises(ValueError, match="must be a single emoji"):
         _force_emoji(raw)

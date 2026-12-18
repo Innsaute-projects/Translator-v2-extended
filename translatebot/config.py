@@ -365,8 +365,8 @@ def _is_regional_indicator(ch: str) -> bool:
 
 
 def _is_one_emoji(value: str) -> bool:
-    """True when `value` is exactly one emoji: one emoji character (a symbol, or a keycap base followed by U+20E3) with its
-    modifiers, a flag (two regional indicators), or a zero-width-joiner sequence of these."""
+    """True when `value` is exactly one emoji: one emoji character (a symbol, a keycap base followed by U+20E3, or a sign
+    followed by the emoji selector U+FE0F) with its modifiers, a flag (two regional indicators), or a zero-width-joiner sequence of these."""
     chars = list(value)
     if not chars:
         return False
@@ -377,7 +377,9 @@ def _is_one_emoji(value: str) -> bool:
             if i + 1 >= len(chars) or not _is_regional_indicator(chars[i + 1]):
                 return False
             i += 2
-        elif unicodedata.category(ch) == "So" or (ch in "#*0123456789" and "\u20e3" in chars[i + 1:i + 3]):
+        elif (unicodedata.category(ch) == "So" or (ch in "#*0123456789" and "\u20e3" in chars[i + 1:i + 3])
+              or (not (ch.isascii() and ch.isalnum()) and not ch.isspace() and chars[i + 1:i + 2] == ["\ufe0f"])):
+            # a symbol, a keycap, or any other sign shown as an emoji by U+FE0F (‼️, ℹ️, ↔️, 〰️)
             i += 1
         else:
             return False
