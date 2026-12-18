@@ -108,8 +108,6 @@ async def test_a_blank_system_override_falls_back_to_the_saved_prompt(flow_bot, 
 
 # --- BH-CM-15: removing a user from /ask keeps their conversation -----------------------------------------------
 
-@pytest.mark.finding("BH-CM-15")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-CM-15")
 async def test_askallow_remove_forgets_the_users_conversation(flow_bot, fake_discord, fake_model):
     allow(flow_bot, 206)
     fake_model.reply("Paris.")
@@ -122,8 +120,6 @@ async def test_askallow_remove_forgets_the_users_conversation(flow_bot, fake_dis
 
 # --- BH-CM-13: /apikey list breaks past Discord's embed limits ------------------------------------------------------
 
-@pytest.mark.finding("BH-CM-13")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-CM-13")
 async def test_apikey_list_answers_with_more_than_25_keys(flow_bot, fake_discord):
     for n in range(26):
         flow_bot.keys.keys.append(ApiKey(f"spare{n}", "http://127.0.0.1:9/chat/completions", "sk-abcd", "m", 0))

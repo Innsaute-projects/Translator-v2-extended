@@ -313,7 +313,7 @@ async def test_apikey_list_without_keys(flow_bot, fake_discord, data_dir):
     first = await fake_discord.command("apikey remove", fake_discord.interaction(owner, channel), name="key1")
     assert first.last.content == "✅ Removed `key1`."
     last = await fake_discord.command("apikey remove", fake_discord.interaction(owner, channel), name="key2")
-    assert last.last.content == "✅ Removed `key2`.\n-# No keys left — translation is paused until you add one."
+    assert last.last.content == "✅ Removed `key2`.\n-# No keys left: nothing is translated until you add one; messages sent meanwhile are skipped."
 
     empty = await fake_discord.command("apikey list", fake_discord.interaction(owner, channel))
     assert (empty.last.content, empty.last.ephemeral) == ("No API keys yet. Add one with `/apikey add`.", True)
@@ -352,7 +352,7 @@ async def test_apikey_remove_existing_unknown_and_last(flow_bot, fake_discord, d
     wrong_case = await fake_discord.command("apikey remove", fake_discord.interaction(owner, channel), name="KEY2")
     assert wrong_case.last.content == "There's no key named `KEY2`."
     last = await fake_discord.command("apikey remove", fake_discord.interaction(owner, channel), name="key2")
-    assert last.last.content == "✅ Removed `key2`.\n-# No keys left — translation is paused until you add one."
+    assert last.last.content == "✅ Removed `key2`.\n-# No keys left: nothing is translated until you add one; messages sent meanwhile are skipped."
     assert json.loads((data_dir / "api_keys.json").read_text()) == {"keys": []}
 
 

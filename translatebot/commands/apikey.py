@@ -12,6 +12,10 @@ from translatebot.commands.helpers import _require_owner, _save_note
 from translatebot.config import DEFAULT_KEY_INTERVAL, cfg
 
 
+# Characters of field text per list message: Discord allows 6,000 per message including title and footer.
+_LIST_PAGE_CHARS = 5000
+
+
 def register(bot: TranslateBot) -> None:
     """Add the /apikey group (add, list, remove) to bot.tree."""
     # --- /apikey ---
@@ -60,7 +64,11 @@ def register(bot: TranslateBot) -> None:
         if not bot.keys.keys:
             await interaction.response.send_message("No API keys yet. Add one with `/apikey add`.", ephemeral=True)
             return
-        embed = discord.Embed(title="API keys", color=discord.Color.blurple())
+        # Discord caps an embed at 25 fields and a message at 6,000 characters in all its embeds, so the list goes
+        # out as several messages (one embed each), each kept under the budget.
+        footer = f"Calls start at least {cfg.API_CALL_INTERVAL_SECONDS:g}s apart across all keys · counters reset on restart"
+        pages: List[List[tuple]] = [[]]
+        used = 0
         for api_key in bot.keys.keys:
             lines = [
                 f"`{api_key.model}` at `{urlparse(api_key.url).netloc}`",
@@ -69,9 +77,25 @@ def register(bot: TranslateBot) -> None:
             ]
             if api_key.last_error:
                 lines.append(f"Last error: {api_key.last_error}")
-            embed.add_field(name=f"{api_key.name} — {api_key.status()}", value="\n".join(lines), inline=False)
-        embed.set_footer(text=f"Calls start at least {cfg.API_CALL_INTERVAL_SECONDS:g}s apart across all keys · counters reset on restart")
-        await interaction.response.send_message(embed=embed, ephemeral=True)
+            field = (f"{api_key.name} — {api_key.status()}", "\n".join(lines))
+            size = len(field[0]) + len(field[1])
+            if pages[-1] and (len(pages[-1]) >= 25 or used + size > _LIST_PAGE_CHARS):
+                pages.append([])
+                used = 0
+            pages[-1].append(field)
+            used += size
+        embeds = []
+        for number, fields in enumerate(pages, start=1):
+            title = "API keys" if len(pages) == 1 else f"API keys ({number}/{len(pages)})"
+            embed = discord.Embed(title=title, color=discord.Color.blurple())
+            for name, value in fields:
+                embed.add_field(name=name, value=value, inline=False)
+            if number == len(pages):
+                embed.set_footer(text=footer)
+            embeds.append(embed)
+        await interaction.response.send_message(embed=embeds[0], ephemeral=True)
+        for embed in embeds[1:]:
+            await interaction.followup.send(embed=embed, ephemeral=True)
 
     @apikey_group.command(name="remove", description="Remove an API key.")
     @app_commands.describe(name="The key to remove")
@@ -81,7 +105,7 @@ def register(bot: TranslateBot) -> None:
             return
         if bot.keys.remove(name):
             await bot.api.keys_changed()
-            text = f"✅ Removed `{name}`." + ("" if bot.keys.keys else "\n-# No keys left — translation is paused until you add one.")
+            text = f"✅ Removed `{name}`." + ("" if bot.keys.keys else "\n-# No keys left: nothing is translated until you add one; messages sent meanwhile are skipped.")
             text += _save_note(bot.keys)
         else:
             text = f"There's no key named `{name}`."

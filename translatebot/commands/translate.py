@@ -106,7 +106,7 @@ def register(bot: TranslateBot) -> None:
         now = time.monotonic()
         last_used = bot.range_cooldowns.get(user_id, float("-inf"))
         if now - last_used < RANGE_TRANSLATE_COOLDOWN:
-            remaining = int(RANGE_TRANSLATE_COOLDOWN - (now - last_used))
+            remaining = math.ceil(RANGE_TRANSLATE_COOLDOWN - (now - last_used))
             await interaction.response.send_message(f"⏱️ Please wait {remaining}s before using this command again.", ephemeral=True)
             return
         if bot.range_queue_size >= RANGE_QUEUE_MAX:

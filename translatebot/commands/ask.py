@@ -155,6 +155,7 @@ def register(bot: TranslateBot) -> None:
         config = bot.ask_config
         changed = False
         if remove:
+            bot.ask_history.pop(user.id, None)  # they can no longer run /askreset, and it would return if re-allowed
             if config.disallow(user.id):
                 text = f"✅ Removed {user.mention} from the `/ask` allow-list."
             else:
