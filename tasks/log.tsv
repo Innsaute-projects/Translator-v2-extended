@@ -353,3 +353,4 @@
 2026-12-18 14:02:53	40	built	round 1: permission before key, pasted entry; check PASS
 2026-12-18 14:03:06	40	verify	NO CONCERNS
 2026-12-18 14:03:11	40	done	verify round 2 NO CONCERNS (r1: permission order + pasted entries fixed; 1 ruled not a defect)
+2026-12-18 14:03:46	orch	note	task 40 merged: check 1272 PASS + 16 xfail, seams PASS, scope 2 areas (/config)
