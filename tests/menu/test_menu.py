@@ -76,7 +76,7 @@ async def test_translate_message_with_language_like_translateto(flow_bot, fake_d
     message = fake_discord.message(channel, fake_discord.member_of(111, 206), GERMAN)
     ia = _ia(fake_discord, 206)
     await fake_discord.command("translate message", ia, message=str(message.id), language="Spanish")
-    assert "into Spanish (es)" in fake_model.requests[0].system  # task 37 (P1): name and code
+    assert "spanish" in fake_model.requests[0].system
     assert (ia.last.kind, ia.last.ephemeral) == ("followup", True)
     assert ia.last.embed.author.name == "Frieda  (de → spanish)"
     assert ia.last.embed.description == "Buenos dias a todos"
@@ -128,7 +128,7 @@ async def test_translate_range_with_language(flow_bot, fake_discord, fake_model)
     ia = _ia(fake_discord, 206)
     await fake_discord.command("translate range", ia, from_message=str(messages[0].id), to_message=str(messages[1].id),
                                language="  Spanish ")
-    assert "into Spanish (es)" in fake_model.requests[0].system  # task 37 (P1): name and code
+    assert "spanish" in fake_model.requests[0].system
     assert ia.last.embed.author.name == "Range: 2 messages → spanish"
     assert ia.last.embed.description == "**Mod:** Hola\n**Frieda:** Mundo"
     assert flow_bot.cache.get(messages[0], "spanish", flow_bot.revision_for(111)).translation == "Hola"

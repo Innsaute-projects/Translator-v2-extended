@@ -238,7 +238,9 @@ async def _translate_range(bot: TranslateBot, interaction: discord.Interaction, 
     fetched = await _fetch_range(interaction, from_message, to_message)
     if fetched is None:
         return False
-    messages = [m for m in fetched if m.author.id not in IGNORED_USER_IDS]  # never translated or sent (D3)
+    # Never translated (D3), and left out of the range itself; the context before the range is not filtered (as on
+    # every other path).
+    messages = [m for m in fetched if m.author.id not in IGNORED_USER_IDS]
 
     guild_id = _guild_id(interaction)
     settings = bot.settings_for(guild_id)

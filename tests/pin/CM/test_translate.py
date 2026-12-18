@@ -337,8 +337,7 @@ async def test_translate_message_spanish_for_a_message(flow_bot, fake_discord, f
     request = fake_model.requests[0]
     assert request.payload == {"server": ch.guild.name, "channel": ch.name,  # task 37 (P5)
                                "transcript": [{"id": 0, "author": "Frieda", "text": GERMAN}], "query": ""}
-    # the target is the lower-cased argument; the prompt names it as language and code (task 37, P1)
-    assert "into Spanish (es)" in request.system and "spanish" not in request.system
+    assert "spanish" in request.system and "Spanish" not in request.system  # target is the lower-cased argument
     [reply] = interaction.replies
     assert reply.embed.author.name == "Frieda  (de → spanish)"
     assert reply.embed.description == "Buenos dias a todos"

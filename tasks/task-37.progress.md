@@ -16,3 +16,5 @@ single N=0: 'It comes without earlier messages (a server setting).'; batch N=0: 
 9. regress tests, tsv, requests file, report  [done]
 ## Last check
 check PASS (1213 passed, 19 xfailed); check-seams PASS; check-scope 17 areas, all in Owns
+## Verify round 1 [done]
+1 language_name only for exact codes; 2 duplicate items get own id rows; 3 D3 comment. check PASS (1215), seams PASS, scope 17

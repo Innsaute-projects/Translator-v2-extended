@@ -3,7 +3,7 @@
 import json
 from dataclasses import dataclass
 from functools import cached_property
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from translatebot.config import (
     logger, CHARS_PER_TOKEN, ITEM_OVERHEAD_CHARS, MAX_RATE_LIMIT_COOLDOWN, normalize_language, same_language, cfg,
@@ -63,6 +63,17 @@ def batch_budget(target_language: str, glossary_terms: Optional[List[str]], pers
 _GAP = {"skipped": True}
 
 
+def _message_row(row: Tuple[int, int, int]) -> Tuple[int, int, int]:
+    """The row of the message itself: the copies of one message (the same message queued twice) count as one."""
+    return (row[0], 0, 0) if row[1] == 0 else row
+
+
+def _neighbours(previous: Tuple[int, int, int], key: Tuple[int, int, int], links: Set[Tuple[Any, Any]]) -> bool:
+    """True when two consecutive rows are copies of one message, or an item's context shows they are next to each
+    other in their channel (`links` holds message rows, see _message_row)."""
+    return _message_row(previous) == _message_row(key) or (_message_row(previous), _message_row(key)) in links
+
+
 def batch_payload(items: Sequence[TranslationItem], mark_gaps: bool) -> Tuple[Dict[str, Any], List[int]]:
     """The batch user message for `items` (one server) and the item index of each "id" in turn.
 
@@ -74,20 +85,26 @@ def batch_payload(items: Sequence[TranslationItem], mark_gaps: bool) -> Tuple[Di
     for index, item in enumerate(items):
         channel = channels.setdefault(item.channel_id, {"name": item.channel, "rows": {}, "links": set()})
         run = [(message.message_id, 0, 0) for message in item.context]
-        # An item with no message (typed text, tests) goes right after its own context.
-        own = (item.message_id, 0, 0) if item.message_id else (run[-1][0] if run else 0, 1, index)
         for key, message in zip(run, item.context):
             channel["rows"].setdefault(key, message)
+        if item.message_id:
+            # Its message's row (replacing a context row); the same message queued twice gets a row per item.
+            copy = 0
+            while isinstance(channel["rows"].get((item.message_id, 0, copy)), int):
+                copy += 1
+            own = (item.message_id, 0, copy)
+        else:  # an item with no message (typed text, tests) goes right after its own context
+            own = (run[-1][0] if run else 0, 1, index)
         channel["rows"][own] = index
         run.append(own)
-        channel["links"].update(zip(run, run[1:]))
+        channel["links"].update((_message_row(a), _message_row(b)) for a, b in zip(run, run[1:]))
     order: List[int] = []
     payload_channels = []
     for channel in channels.values():
         transcript: List[Dict[str, Any]] = []
         previous = None
         for key in sorted(channel["rows"]):
-            if mark_gaps and previous is not None and (previous, key) not in channel["links"]:
+            if mark_gaps and previous is not None and not _neighbours(previous, key, channel["links"]):
                 transcript.append(dict(_GAP))
             row = channel["rows"][key]
             if isinstance(row, int):

@@ -48,14 +48,26 @@ def hold_keys(bot):
 
 # --- P1, P4: the prompt text ---
 
-def test_language_name_is_name_and_code():
+def test_language_name_is_name_and_code_for_a_code_only():
     assert language_name("en") == "English (en)"
+    assert language_name("PT") == "Portuguese (pt)"
     assert language_name("zh-cn") == "Simplified Chinese (zh-cn)"
-    assert language_name("zh") == "Simplified Chinese (zh-cn)"
-    assert language_name("zh-tw") == "Traditional Chinese (zh-tw)"
-    assert language_name("spanish") == "Spanish (es)"
-    assert language_name("nb") == "Norwegian (no)"
-    assert language_name("klingon") == "klingon"  # not a language we know: as typed
+    assert language_name("ZH_TW") == "Traditional Chinese (zh-tw)"
+    assert language_name("nb") == "Norwegian Bokmal (nb)"
+    # anything but a code goes to the prompt as typed: its detail (region, script, variety) is the user's (verify 1)
+    for typed in ("pt-BR", "Brazilian Portuguese", "cantonese", "en-GB", "spanish", "zh", "klingon"):
+        assert language_name(typed) == typed
+
+
+async def test_a_typed_language_reaches_the_prompt_as_typed(flow_bot, fake_discord, fake_model):
+    fake_model.reply_json({"translation": "Obrigado", "source_language": "de"}, times=2)
+    channel = fake_discord.channels[3000]
+    for language in ("pt-BR", "cantonese"):
+        interaction = fake_discord.interaction(frieda(fake_discord), channel)
+        flow_bot.on_demand_cooldowns.clear()
+        await fake_discord.command("translate text", interaction, text="Danke", language=language)
+    assert "into pt-br at a user's" in fake_model.requests[0].system  # the option is lower-cased, nothing else
+    assert "into cantonese at a user's" in fake_model.requests[1].system
 
 
 def test_rendered_prompts_name_the_language_and_the_context_setting():
@@ -180,6 +192,22 @@ async def test_one_call_has_one_transcript_per_channel_and_a_thread_is_named_aft
     assert [item["id"] for item in request.items] == [0, 1, 2]  # ids count up in transcript order
     assert [p.embed.description for p in on.sent] == ["EN: " + GERMAN, "EN: " + GERMAN_3]
     assert [p.embed.description for p in thread.sent] == ["EN: " + GERMAN_2]
+
+
+async def test_the_same_message_twice_in_one_pack_gets_a_result_for_each(flow_bot, fake_discord, fake_model):
+    """Verify 2: two queued items of one message each get their own "id" row; neither comes back failed."""
+    from translatebot.bot.core import translation_item
+    fake_model.handler = echo_translator("EN: ")
+    channel = fake_discord.channels[3001]
+    earlier(fake_discord, channel, "before")
+    message = fake_discord.message(channel, frieda(fake_discord), GERMAN)
+    item = await translation_item(message, 5)
+    key = await flow_bot.api.acquire()
+    results = await flow_bot.api.translate_batch([item, item], "en", None, key=key, personality="", max_context=5)
+    assert [(r.translation, r.failed) for r in results] == [("EN: " + GERMAN, False), ("EN: " + GERMAN, False)]
+    [transcript] = fake_model.requests[0].transcripts
+    assert transcript == [ctx("before"), {"id": 0, "author": "Frieda", "text": GERMAN},
+                          {"id": 1, "author": "Frieda", "text": GERMAN}]  # no gap marker between the copies
 
 
 # --- P6: never trimmed ---

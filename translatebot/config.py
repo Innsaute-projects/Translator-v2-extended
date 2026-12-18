@@ -235,11 +235,11 @@ _LANGUAGE_NAME_OVERRIDES = {"zh-cn": "Simplified Chinese"}
 
 
 def language_name(label: str) -> str:
-    """A target language as the prompts write it: its English name and code ("English (en)", "Simplified Chinese
-    (zh-cn)"), or `label` unchanged when it is not a language normalize_language knows (a free-form /translate
-    language)."""
-    code = normalize_language(label)
-    if code == "unknown":
+    """A target language as the prompts write it: "Name (code)" ("English (en)", "Simplified Chinese (zh-cn)") when
+    `label` is exactly a code of _LANGUAGE_ALIASES (case and `_` versus `-` do not matter); any other label ("pt-BR",
+    "Brazilian Portuguese", "cantonese", "klingon") as typed, so a typed /translate language keeps its detail."""
+    code = label.strip().lower().replace("_", "-")
+    if code not in _LANGUAGE_ALIASES:
         return label
     name = _LANGUAGE_NAME_OVERRIDES.get(code) or _LANGUAGE_ALIASES[code].split()[0].replace("-", " ").title()
     return f"{name} ({code})"
