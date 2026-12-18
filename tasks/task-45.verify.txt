@@ -1,0 +1,10 @@
+NO CONCERNS
+Reviewed 0d4a98f..99dbe44
+Concerns: none. Looked beyond the command at ApiKey.reset() vs api/client.py (an in-flight request finishing after a reset re-applies cooldown/strikes/disabled from its own result, the normal path; the interval gap via finished_at is not cleared), keys_changed() wake-up for waiters, and the contract.json apikey part (new "reset" subcommand with one string option "name", described "The key to reset", matching the command).
+Design choices:
+- Reset keeps calls, failures and last_error (plan, decisions 2026-12-18 reset line).
+- Reset does not clear the per-key interval spacing (finished_at), so a just-used key still waits its interval (owner).
+- Reset on a healthy or busy key succeeds with the same "ready again" text (owner).
+- Unknown name reuses remove's "There's no key named `x`." (plan).
+- Bot-owner only via _require_owner; reply ephemeral (plan).
+- Reset is in memory only; disabled state is never persisted, so a restart also clears it (existing behaviour).
