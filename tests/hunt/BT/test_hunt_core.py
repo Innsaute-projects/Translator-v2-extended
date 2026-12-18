@@ -55,8 +55,6 @@ async def test_long_translation_with_a_note_is_still_posted(world):
 
 # --- BH-BT-6: an older queued edit is translated and posted after a newer edit ---
 
-@pytest.mark.finding("BH-BT-6")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-BT-6")
 async def test_superseded_edit_is_not_posted(world):
     bot, fake_discord, fake_model = world
     fake_model.handler = echo_translator("EN: ")
@@ -67,6 +65,7 @@ async def test_superseded_edit_is_not_posted(world):
         key.busy = True
     await fake_discord.edit(message, GERMAN_2)
     await fake_discord.until(lambda: len(bot._queue) == 1)
+    bot.on_demand_cooldowns.clear()  # the author's edit cooldown (D4, newer than this test) would hold the next edit
     await fake_discord.edit(message, GERMAN_3)
     await fake_discord.until(lambda: any(item.text == GERMAN_3 for _, item in bot._queue))
     for key in bot.keys.keys:
@@ -77,8 +76,6 @@ async def test_superseded_edit_is_not_posted(world):
 
 # --- BH-BT-7: api_calls counts a "call" that never reached the API ---
 
-@pytest.mark.finding("BH-BT-7")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-BT-7")
 async def test_api_calls_not_counted_without_a_request(world):
     bot, fake_discord, fake_model = world
     for key in bot.keys.keys:

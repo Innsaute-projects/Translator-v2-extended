@@ -5,7 +5,7 @@ import time
 
 import pytest
 
-from translatebot.api.client import TranslationAPIClient
+from translatebot.api.client import ChatReply, TranslationAPIClient
 from translatebot.api.keys import ApiKey, ApiKeyStore
 from translatebot.api.parsing import APIError, TranslationItem
 from translatebot.config import MAX_COOLDOWN_WAIT
@@ -286,7 +286,7 @@ async def test_chat_keeps_recent_history_within_budget(model_client, fake_model)
     history = [{"role": "user", "content": "a" * 300}, {"role": "assistant", "content": "b" * 300},
                {"role": "user", "content": "c" * 200}]
     reply = await model_client.chat("question", "sys", history)
-    assert reply == "answer"
+    assert reply == ChatReply("answer", failed=False)
     request = fake_model.requests[0]
     assert [m["content"][:1] for m in request.messages] == ["s", "b", "c", "q"]
     assert request.body["temperature"] == 0.7
@@ -302,16 +302,17 @@ async def test_chat_budget_minimum_and_exact_fit(model_client, fake_model):
 
 async def test_chat_errors(model_client, fake_model):
     fake_model.reply("   ")
-    assert await model_client.chat("p", "s", []) == "⚠️ Empty response from the model."
+    assert await model_client.chat("p", "s", []) == ChatReply("⚠️ Empty response from the model.", failed=True)
     fake_model.reply(status=500, times=2)
-    assert await model_client.chat("p", "s", []) == "⚠️ Request failed. The details are in the bot's log."
+    assert await model_client.chat("p", "s", []) == ChatReply("⚠️ Request failed. The details are in the bot's log.",
+                                                              failed=True)
 
 
 async def test_chat_timeout_message(model_client, monkeypatch):
     async def timeout(*args, **kwargs):
         raise asyncio.TimeoutError()
     monkeypatch.setattr(model_client, "complete", timeout)
-    assert await model_client.chat("p", "s", []) == "⚠️ Request timed out. Try again in a moment."
+    assert await model_client.chat("p", "s", []) == ChatReply("⚠️ Request timed out. Try again in a moment.", failed=True)
 
 
 async def test_chat_truncates_prompt(model_client, monkeypatch):

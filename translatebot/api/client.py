@@ -3,7 +3,7 @@
 import asyncio
 import json
 import time
-from typing import Any, Awaitable, Callable, Collection, Dict, List, Optional, Set, Tuple
+from typing import Any, Awaitable, Callable, Collection, Dict, List, NamedTuple, Optional, Set, Tuple
 
 import aiohttp
 
@@ -26,6 +26,16 @@ def _log_request_failure(exc: Exception) -> None:
         logger.error("API request failed on every available key: %s", exc)
     else:
         logger.exception("API request failed: %s", exc)
+
+
+class NoKeyAvailable(APIError):
+    """No API key could be claimed, so no request was sent."""
+
+
+class ChatReply(NamedTuple):
+    """What /ask shows: the model's answer, or (`failed`) the warning to show instead of one."""
+    text: str
+    failed: bool = False
 
 
 class TranslationAPIClient:
@@ -87,9 +97,10 @@ class TranslationAPIClient:
             self._changed.notify_all()
 
     async def complete(self, messages: List[Dict[str, str]], temperature: float, key: Optional[ApiKey] = None) -> str:
-        """Chat completion on `key` (already claimed) or the next available key, failing over on errors."""
+        """Chat completion on `key` (already claimed) or the next available key, failing over on errors. Raises
+        NoKeyAvailable when no request was sent at all, else the last request's error."""
         tried: Set[str] = set()
-        error: Exception = APIError("no API key available")
+        error: Exception = NoKeyAvailable("no API key available")
         while True:
             key = key or await self.acquire(tried)
             if key is None:
@@ -184,26 +195,35 @@ class TranslationAPIClient:
 
     async def _complete_translation(
         self, system_prompt: str, user_payload: Dict[str, Any], key: Optional[ApiKey] = None,
+        on_sent: Optional[Callable[[], None]] = None,
     ) -> str:
-        """A translation call: the system prompt, then the payload as JSON in the user message, at TRANSLATION_TEMPERATURE."""
-        return await self.complete([
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": json.dumps(user_payload, ensure_ascii=False)},
-        ], temperature=TRANSLATION_TEMPERATURE, key=key)
+        """A translation call: the system prompt, then the payload as JSON in the user message, at TRANSLATION_TEMPERATURE.
+        `on_sent` is called once when the call reached the API (it succeeded, or a request was sent and failed)."""
+        try:
+            return await self.complete([
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": json.dumps(user_payload, ensure_ascii=False)},
+            ], temperature=TRANSLATION_TEMPERATURE, key=key)
+        except NoKeyAvailable:
+            on_sent = None  # nothing was sent
+            raise
+        finally:
+            if on_sent is not None:
+                on_sent()
 
     async def translate_batch(
         self, items: List[TranslationItem], target_language: str, glossary_terms: Optional[List[str]],
-        key: Optional[ApiKey] = None, *, personality: str,
+        key: Optional[ApiKey] = None, *, personality: str, on_sent: Optional[Callable[[], None]] = None,
     ) -> List[TranslationResult]:
         """One result per item, in order. Items already in the target language come back skipped.
-        `personality` is the server's note tone ("" for none)."""
+        `personality` is the server's note tone ("" for none). `on_sent` is called once if the call reached the API."""
         system_prompt = render_prompt(BATCH_PROMPT, target_language, glossary_terms, personality)
         payload_items = [
             {"id": index, "text": text, "context": context}
             for index, (text, context) in enumerate(fit_to_budget(items, _prompt_budget(system_prompt)))
         ]
         try:
-            content = await self._complete_translation(system_prompt, {"messages": payload_items}, key=key)
+            content = await self._complete_translation(system_prompt, {"messages": payload_items}, key=key, on_sent=on_sent)
         except Exception as exc:
             _log_request_failure(exc)
             return [TranslationResult("", failed=True) for _ in items]
@@ -211,15 +231,15 @@ class TranslationAPIClient:
 
     async def translate_single(
         self, text: str, target_language: str, glossary_terms: Optional[List[str]],
-        context: str = "", query: str = "", *, personality: str,
+        context: str = "", query: str = "", *, personality: str, on_sent: Optional[Callable[[], None]] = None,
     ) -> TranslationResult:
         """Forced translation of one text, optionally answering `query` about it. `personality` is the server's note
-        tone ("" for none)."""
+        tone ("" for none). `on_sent` is called once if the call reached the API."""
         system_prompt = render_prompt(SINGLE_PROMPT, target_language, glossary_terms, personality)
         [(fitted_text, fitted_context)] = fit_to_budget([TranslationItem(text, context)], _prompt_budget(system_prompt))
         user_payload = {"text": fitted_text, "context": fitted_context, "query": _truncate(query, 500)}
         try:
-            content = await self._complete_translation(system_prompt, user_payload)
+            content = await self._complete_translation(system_prompt, user_payload, on_sent=on_sent)
         except Exception as exc:
             _log_request_failure(exc)
             return TranslationResult("", failed=True)
@@ -234,8 +254,9 @@ class TranslationAPIClient:
             return TranslationResult("", failed=True)
         return _result_from_entry(data, text, target_language)
 
-    async def chat(self, prompt: str, system_prompt: str, history: List[Dict[str, str]]) -> str:
-        """Plain-text chat completion for /ask, keeping as much recent history as fits."""
+    async def chat(self, prompt: str, system_prompt: str, history: List[Dict[str, str]]) -> ChatReply:
+        """Plain-text chat completion for /ask, keeping as much recent history as fits. A failed request or an empty
+        answer comes back `failed`, with the warning to show."""
         prompt = _truncate(prompt, MAX_INPUT_CHARS)
         budget = max(MIN_ASK_HISTORY_CHARS, cfg.MAX_CONTEXT_TOKENS * CHARS_PER_TOKEN - len(system_prompt) - len(prompt))
         kept = self._recent_turns(history, budget)
@@ -246,11 +267,12 @@ class TranslationAPIClient:
             )
         except asyncio.TimeoutError:
             logger.error("Ask API request timed out")
-            return "⚠️ Request timed out. Try again in a moment."
+            return ChatReply("⚠️ Request timed out. Try again in a moment.", failed=True)
         except Exception as exc:
             _log_request_failure(exc)
-            return "⚠️ Request failed. The details are in the bot's log."
-        return content.strip() or "⚠️ Empty response from the model."
+            return ChatReply("⚠️ Request failed. The details are in the bot's log.", failed=True)
+        content = content.strip()
+        return ChatReply(content) if content else ChatReply("⚠️ Empty response from the model.", failed=True)
 
     @staticmethod
     def _recent_turns(history: List[Dict[str, str]], budget: int) -> List[Dict[str, str]]:

@@ -23,13 +23,13 @@ def closed_client(data_dir):
 
 
 async def test_ask_failure_reply_does_not_show_the_endpoint(closed_client):
-    reply = await closed_client.chat("hello", "system", [])
+    reply = (await closed_client.chat("hello", "system", [])).text
     assert reply.startswith("⚠️")
     assert "127.0.0.1" not in reply and ":9" not in reply
 
 
 async def test_ask_failure_is_still_a_warning_reply_and_cools_the_key(closed_client):
-    reply = await closed_client.chat("hello", "system", [])
+    reply = (await closed_client.chat("hello", "system", [])).text
     [key] = closed_client.keys.keys
     assert reply.startswith("⚠️ Request failed")
     assert key.failures == 1 and key.calls == 1 and not key.busy

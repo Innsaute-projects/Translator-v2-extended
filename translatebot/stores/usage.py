@@ -185,6 +185,18 @@ class AskConfigStore(JsonStore):
         self.save()
         return True
 
+    def give_back_daily_quota(self, user_id: int, day: str) -> None:
+        """Undo one use_daily_quota of this user made on `day` (a usage_day value), e.g. for a call that failed.
+        Nothing happens once the day has changed: the counters were reset then."""
+        used = self.usage_counts.get(user_id, 0)
+        if self.usage_day != day or used < 1:
+            return
+        if used == 1:
+            del self.usage_counts[user_id]
+        else:
+            self.usage_counts[user_id] = used - 1
+        self.save()
+
     def set_daily_limit(self, user_id: int, limit: int) -> bool:
         """Give the user their own daily limit (0 removes it, so the default applies). False if nothing changed."""
         if limit <= 0:

@@ -53,7 +53,7 @@ def test_every_cm_probe_returns_real_answers(data_dir):
     links = out["translatebot/commands/helpers.py+translate.py:links[cm]/*"]
     assert set(links) == {"_readable_channel", "_fetch_range", "translate message"}
     assert (205, 3101) in links["_readable_channel"]  # the admin path works, so the probe reaches the thread
-    assert links["_fetch_range"][0]  # one message fetched from the first link's channel
+    assert links["_fetch_range"][0] == [] and "same channel" in links["_fetch_range"][1][-1][1]  # BH-CM-6: refused
 
     note = out["translatebot/commands/ask.py:_channel_history_note[cm]"]
     assert isinstance(note, str) and "<channel_history>" in note

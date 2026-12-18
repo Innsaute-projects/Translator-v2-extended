@@ -85,24 +85,20 @@ async def test_closing_tag_variants_cannot_close_the_channel_history_fence(flow_
 
 # --- BH-CM-7: a failed /ask is charged and remembered as an answer ----------------------------------------------------
 
-@pytest.mark.finding("BH-CM-7")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-CM-7")
 async def test_a_failed_ask_is_not_charged_or_kept_in_history(flow_bot, fake_discord, fake_model):
     fake_model.reply("upstream down", status=500, times=len(flow_bot.keys.keys))  # every key fails
     flow_bot.ask_config.use_daily_quota(100, 0)  # start the count for today
     used = flow_bot.ask_config.usage_counts[100]
     interaction = await fake_discord.command("ask", in_channel(fake_discord, 100), prompt="hello")
-    assert interaction.last.embed.description == "⚠️ Request failed: HTTP 500"
-    # Today the failure costs one of the day's calls, and the warning is stored as the model's answer, so a later
-    # include_history call sends "⚠️ Request failed: HTTP 500" back to the model as an assistant turn.
+    assert interaction.last.embed.description == "⚠️ Request failed. The details are in the bot's log."  # W5 text
+    # Before W2-7 the failure cost one of the day's calls, and the warning was stored as the model's answer, so a
+    # later include_history call sent it back to the model as an assistant turn.
     assert flow_bot.ask_history.get(100, []) == []
     assert flow_bot.ask_config.usage_counts[100] == used
 
 
 # --- BH-CM-9: a blank system_override wipes the system prompt -------------------------------------------------------
 
-@pytest.mark.finding("BH-CM-9")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-CM-9")
 async def test_a_blank_system_override_falls_back_to_the_saved_prompt(flow_bot, fake_discord, fake_model):
     fake_model.reply("ok")
     flow_bot.ask_config.set_system_prompt("Answer like a pirate.")

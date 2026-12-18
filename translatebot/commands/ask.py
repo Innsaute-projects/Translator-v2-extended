@@ -39,6 +39,7 @@ def register(bot: TranslateBot) -> None:
     ):
         if not await _require_ask_access(interaction, bot):
             return
+        system_override = (system_override or "").strip()  # a blank override is no override
         if system_override and not await _require(
             interaction, bot.ask_config.can_set_system_prompt(interaction.user.id), _NO_SYSTEM_OVERRIDE
         ):
@@ -55,18 +56,23 @@ def register(bot: TranslateBot) -> None:
                 f"📵 You've used all {limit} of your `/ask` calls for today. They reset at midnight UTC.", ephemeral=True
             )
             return
+        # The day's call is reserved now (parallel calls can't pass the limit) and given back if the request fails.
+        quota_day = bot.ask_config.usage_day
         await interaction.response.defer(ephemeral=not public)
 
         saved_prompt, _ = bot.ask_config.effective_system_prompt(interaction.user.id)
-        system_prompt = (system_override or saved_prompt or DEFAULT_ASK_SYSTEM_PROMPT).strip()
+        system_prompt = (system_override or saved_prompt.strip() or DEFAULT_ASK_SYSTEM_PROMPT).strip()
         shared_messages = await gather_channel_history(interaction.channel, channel_history)
         if shared_messages:
             system_prompt += _channel_history_note(shared_messages)
 
         history = bot.ask_history.setdefault(interaction.user.id, [])
         reply = await bot.api.chat(prompt, system_prompt, list(history) if include_history else [])
-        history += [{"role": "user", "content": prompt}, {"role": "assistant", "content": reply}]
-        del history[:-ASK_HISTORY_MAX_TURNS * 2]
+        if reply.failed:  # shown, but neither charged nor kept as the model's answer
+            bot.ask_config.give_back_daily_quota(interaction.user.id, quota_day)
+        else:
+            history += [{"role": "user", "content": prompt}, {"role": "assistant", "content": reply.text}]
+            del history[:-ASK_HISTORY_MAX_TURNS * 2]
 
         footer_bits = []
         if system_override:
@@ -75,7 +81,7 @@ def register(bot: TranslateBot) -> None:
             footer_bits.append("history included")
         if shared_messages:
             footer_bits.append(f"{len(shared_messages)} channel messages included")
-        for embed in _reply_embeds(reply, prompt, footer_bits):
+        for embed in _reply_embeds(reply.text, prompt, footer_bits):
             await interaction.followup.send(embed=embed, ephemeral=not public)
 
     @bot.tree.command(name="asksystem", description="Set your own /ask system prompt (owner, or users allowed to).")

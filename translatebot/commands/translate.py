@@ -221,9 +221,8 @@ async def _translate_text_or_message(bot: TranslateBot, source: Optional[discord
     context = format_context(await gather_context(source, settings.MAX_CONTEXT_MESSAGES)) if source else ""
     result = await bot.api.translate_single(
         text, target, bot.glossary.terms(guild_id), context=context, query=query,
-        personality=settings.TRANSLATION_NOTE_PERSONALITY,
+        personality=settings.TRANSLATION_NOTE_PERSONALITY, on_sent=lambda: bot.stats.record_api_call(guild_id),
     )
-    bot.stats.record_api_call(guild_id)
     return result
 
 
@@ -253,18 +252,24 @@ async def _translate_range(bot: TranslateBot, interaction: discord.Interaction, 
         await _followup(interaction, content=f"Nothing in that range needs translating into `{target}`.")
         return True
     await _send_range(interaction, lines, target, failed)
+    for msg in messages:  # each translation shown counts in /stats, as for /translate message
+        if msg.id in translated:
+            bot.stats.record_translation(guild_id, translated[msg.id].source_language)
     return True
 
 
 async def _fetch_range(interaction: discord.Interaction, from_message: str,
                        to_message: str) -> Optional[List[discord.Message]]:
-    """The messages between two links (inclusive), oldest first, from the first link's channel.
+    """The messages between two links (inclusive) of one channel, oldest first.
 
     Sends the error itself and returns None when the links, the channel or the size of the range are unusable.
     """
     start, end = _parse_message_link(from_message), _parse_message_link(to_message)
     if not start or not end:
         await _followup(interaction, content="❌ Couldn't parse message IDs from those links.")
+        return None
+    if (start[0] or interaction.channel_id) != (end[0] or interaction.channel_id):  # a bare ID is this channel's
+        await _followup(interaction, content="❌ Both messages must be in the same channel.")
         return None
     low, high = sorted((start[1], end[1]))
     channel = await _readable_channel(interaction, start[0])
@@ -329,9 +334,8 @@ async def _translate_range_messages(bot: TranslateBot, messages: List[discord.Me
     if uncached:
         results = await bot.api.translate_batch(
             [TranslationItem(m.content) for m in uncached], target, glossary_terms,
-            personality=settings.TRANSLATION_NOTE_PERSONALITY,
+            personality=settings.TRANSLATION_NOTE_PERSONALITY, on_sent=lambda: bot.stats.record_api_call(guild_id),
         )
-        bot.stats.record_api_call(guild_id)
         for msg, result in zip(uncached, results):
             failed += result.failed
             if not (result.failed or result.skipped):

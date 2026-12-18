@@ -142,8 +142,8 @@ class TranslateBot(commands.Bot):
         return 0.0
 
     async def notify_log_channel(self, text: str, guild_id: Optional[int] = None) -> bool:
-        """Post an operator alert in a log channel, if one is set and reachable. True if it was sent; failures are
-        otherwise ignored (most callers don't check).
+        """Post an operator alert in a log channel, if one is set and reachable. True if it was sent; an alert that
+        could not be posted is written to the console log as a warning, with its server id (most callers don't check).
 
         An alert about one server (`guild_id`) goes to that server's own LOG_CHANNEL_ID when it set one and the
         channel is one of its own; otherwise, like bot-wide alerts (API keys), to the global LOG_CHANNEL_ID.
@@ -153,13 +153,21 @@ class TranslateBot(commands.Bot):
             log_channel_id = self.settings_for(None).LOG_CHANNEL_ID
             channel = self.get_channel(log_channel_id) if log_channel_id else None
         if not isinstance(channel, discord.abc.Messageable):
+            self._log_unposted_alert(text, guild_id, "no reachable log channel")
             return False
         embed = discord.Embed(description=_truncate(text, 4000), color=discord.Color.orange(), timestamp=discord.utils.utcnow())
         try:
             await channel.send(embed=embed)
-        except discord.HTTPException:
+        except discord.HTTPException as exc:
+            self._log_unposted_alert(text, guild_id, f"posting in {getattr(channel, 'id', 'unknown')} failed: {exc}")
             return False
         return True
+
+    @staticmethod
+    def _log_unposted_alert(text: str, guild_id: Optional[int], reason: str) -> None:
+        """An alert no log channel got goes to the console log instead (never to another channel)."""
+        logger.warning("Log channel alert for %s not posted (%s): %s",
+                       f"guild {guild_id}" if guild_id is not None else "the bot", reason, text)
 
     def _server_log_channel(self, guild_id: int) -> Optional[Any]:
         """The server's own log channel (its LOG_CHANNEL_ID override), if it is a reachable channel of that server."""
@@ -546,9 +554,8 @@ class TranslateBot(commands.Bot):
         result = await self.api.translate_single(
             text, target_language, self.glossary.terms(guild_id),
             context=format_context(await gather_context(message, settings.MAX_CONTEXT_MESSAGES)),
-            personality=settings.TRANSLATION_NOTE_PERSONALITY,
+            personality=settings.TRANSLATION_NOTE_PERSONALITY, on_sent=lambda: self.stats.record_api_call(guild_id),
         )
-        self.stats.record_api_call(guild_id)
         if not (result.failed or result.skipped):
             self.cache.put(message.id, text, target_language, result, revision)
         return result
@@ -616,7 +623,8 @@ class TranslateBot(commands.Bot):
     ) -> Tuple[List[QueuedItem], List[TranslationResult], List[QueuedItem]]:
         """Sort a batch of one server, oldest message first, into cached translations (entries and their results) and
         new entries (with context) still to translate. A message already queued absorbs its duplicate unless that
-        was edited. Each new entry carries `settings`, the flush's snapshot, to its call and post."""
+        was edited; an edit replaces it, so only the latest text is translated. Each new entry carries `settings`, the
+        flush's snapshot, to its call and post."""
         revision = settings.revision
         cached_entries: List[QueuedItem] = []
         cached_results = []
@@ -629,9 +637,13 @@ class TranslateBot(commands.Bot):
                 cached_results.append(cached)
                 continue
             queued = next((p for p, _ in self._queue if p.message.id == pending.message.id), None)
-            if queued and not pending.updated:
+            if queued:
                 queued.absorb(pending)
-                continue
+                if not pending.updated:
+                    continue
+                # A newer edit: the queued entry (now holding the latest message) is rebuilt with the latest text.
+                self._queue = [entry for entry in self._queue if entry[0] is not queued]
+                pending = queued
             context = format_context(await gather_context(pending.message, settings.MAX_CONTEXT_MESSAGES))
             pending.settings = settings
             new_entries.append((pending, TranslationItem(pending.message.content, context)))
@@ -697,9 +709,8 @@ class TranslateBot(commands.Bot):
             logger.info("Sending %d message(s) to %s", len(entries), key.name)
             results = await self.api.translate_batch(
                 [item for _, item in entries], settings.TARGET_LANGUAGE, self.glossary.terms(guild_id), key=key,
-                personality=settings.TRANSLATION_NOTE_PERSONALITY,
+                personality=settings.TRANSLATION_NOTE_PERSONALITY, on_sent=lambda: self.stats.record_api_call(guild_id),
             )
-            self.stats.record_api_call(guild_id)
             for (pending, item), result in zip(entries, results):
                 if not (result.failed or result.skipped):
                     self.cache.put(pending.message.id, item.text, settings.TARGET_LANGUAGE, result,
@@ -793,10 +804,18 @@ class TranslateBot(commands.Bot):
     async def _deliver(self, channel: Any, pending: PendingMessage, result: TranslationResult, text: str,
                        settings: GuildSettings) -> None:
         """Post `result`, the translation of `text`, with its server's `settings`. If the message was edited since,
-        re-queue it once instead."""
+        re-queue it once instead; if a request with newer text is already waiting, leave the posting to that one."""
         message_id = pending.message.id
         if message_id in self._deleted:
             await self._notify_deleted([pending])
+            return
+        newer = self._waiting_request(pending)
+        if newer is not None and newer.message.content != text:
+            # A later edit is already waiting: this result is stale, its requesters get the newer one instead.
+            newer.interactions.extend(pending.interactions)
+            newer.forced = newer.forced and pending.forced
+            newer.public = newer.public or pending.public
+            newer.updated = newer.updated or pending.updated
             return
         if pending.message.content != text and not pending.updated:
             pending.updated = True
@@ -820,6 +839,15 @@ class TranslateBot(commands.Bot):
         if delivered:
             self._translated.remember(message_id)
             self.stats.record_translation(pending.message.guild.id, result.source_language)
+
+    def _waiting_request(self, pending: PendingMessage) -> Optional[PendingMessage]:
+        """Another request for the same message still waiting to be translated (in its channel's open batch or in
+        the queue), or None."""
+        message_id = pending.message.id
+        batch = self._batches.get(pending.message.channel.id)
+        waiting = list(batch.messages) if batch else []
+        waiting += [p for p, _ in self._queue]
+        return next((p for p in waiting if p.message.id == message_id and p is not pending), None)
 
     @staticmethod
     def _embed_for(pending: PendingMessage, result: TranslationResult, text: str, settings: GuildSettings) -> discord.Embed:
