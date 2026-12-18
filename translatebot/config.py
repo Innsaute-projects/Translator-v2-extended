@@ -103,16 +103,16 @@ CACHE_MAX_CHARS = _env_number("CACHE_MAX_CHARS", int, 8000000)
 RANGE_TRANSLATE_COOLDOWN = _env_number("RANGE_TRANSLATE_COOLDOWN_SECONDS", float, 60.0)
 PASSWORD_ATTEMPT_COOLDOWN = _env_number("PASSWORD_ATTEMPT_COOLDOWN_SECONDS", float, 10.0)
 RANGE_QUEUE_MAX = _env_number("RANGE_QUEUE_MAX", int, 3)
-RANGE_QUEUE_PER_GUILD = 2  # one server may hold at most this many of the RANGE_QUEUE_MAX slots (contract v2, A4)
-ON_DEMAND_COOLDOWN = 5.0  # seconds, per user: reactions, the Translate menu, /translate text|message, edits (D4)
-GLOSSARY_MAX_TERMS = 100  # per server (D2)
-GLOSSARY_MAX_TERM_CHARS = 50  # (D2)
-ASK_DAILY_LIMIT_MAX = 1000  # the largest per-user daily limit /askallow accepts (D1)
-MIGRATION_RETRY_DELAYS = (5.0, 10.0, 15.0)  # seconds; the one-time .env migration retries unresolved channels (contract v2)
+RANGE_QUEUE_PER_GUILD = 2  # one server may hold at most this many of the RANGE_QUEUE_MAX slots
+ON_DEMAND_COOLDOWN = 5.0  # seconds, per user: reactions, the Translate menu, /translate text|message, edits
+GLOSSARY_MAX_TERMS = 100  # per server
+GLOSSARY_MAX_TERM_CHARS = 50  # characters per term
+ASK_DAILY_LIMIT_MAX = 1000  # the largest per-user daily limit /askallow accepts
+MIGRATION_RETRY_DELAYS = (5.0, 10.0, 15.0)  # seconds; the one-time .env migration retries unresolved channels
 
 # Fixed limits (not configurable)
 CHARS_PER_TOKEN = 4
-MAX_TRACKED_MESSAGES = _env_count("MAX_TRACKED_MESSAGES", 5000)  # per kind of remembered message, all servers together (MS-1)
+MAX_TRACKED_MESSAGES = _env_count("MAX_TRACKED_MESSAGES", 5000)  # per kind of remembered message, all servers together
 MAX_INPUT_CHARS = 4000
 MAX_LANGUAGE_CHARS = 30
 RANGE_MAX_MESSAGES = 50

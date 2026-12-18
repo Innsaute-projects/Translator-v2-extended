@@ -195,7 +195,7 @@ class GlossaryStore(JsonStore):
     def refusal(self, guild_id: int, term: str) -> Optional[str]:
         """Why `add` would refuse the term: "duplicate", "too_long" or "full"; None if it can be added.
 
-        The caps only stop new terms: a glossary that is already over them is kept as loaded (decisions.md D2).
+        The caps only stop new terms: a glossary that is already over them is kept as loaded.
         """
         if self._find(guild_id, term) is not None:
             return "duplicate"

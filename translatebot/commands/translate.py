@@ -167,7 +167,7 @@ async def _run_translate(bot: TranslateBot, interaction: discord.Interaction, li
             f"❌ That's too long — please keep `text` under {MAX_INPUT_CHARS} characters.", ephemeral=True
         )
         return
-    # The one on-demand cooldown (D4), charged before the slow work; given back when no model call is made.
+    # The one on-demand cooldown, charged before the slow work; given back when no model call is made.
     user_id = interaction.user.id
     previous = bot.on_demand_cooldowns.get(user_id)
     wait = bot.claim_on_demand(user_id, ON_DEMAND_COOLDOWN)
@@ -237,7 +237,7 @@ async def _translate_range(bot: TranslateBot, interaction: discord.Interaction, 
     fetched = await _fetch_range(interaction, from_message, to_message)
     if fetched is None:
         return False
-    # Never translated (D3); they stay in the transcript as context marked "ignored" (decisions.md P7).
+    # Never translated; they stay in the transcript as context marked "ignored" (decisions.md P7).
     messages = [m for m in fetched if m.author.id not in IGNORED_USER_IDS]
 
     guild_id = _guild_id(interaction)

@@ -115,7 +115,7 @@ class JsonStore:
         return ids
 
     def _restrict_mode(self) -> None:
-        """Make an existing file owner-only (0600) when group or others may access it (decision W8)."""
+        """Make an existing file owner-only (0600) when group or others may access it."""
         if os.name != "posix":  # elsewhere the mode bits do not describe who may read the file
             return
         try:
