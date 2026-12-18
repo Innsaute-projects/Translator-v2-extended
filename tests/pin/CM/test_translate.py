@@ -389,7 +389,7 @@ async def test_range_success_then_cooldown_text(flow_bot, fake_discord, fake_mod
     clock.now = 1015.5
     second = await run_range(fake_discord, fake_discord.interaction(frieda, ch), messages)
     assert [(s.kind, s.content, s.ephemeral) for s in second.sent] == [
-        ("response", "⏱️ Please wait 44s before using this command again.", True)]
+        ("response", "⏱️ Please wait 45s before using this command again.", True)]
     assert flow_bot.range_cooldowns == {206: 1000.0} and flow_bot.range_queue_size == 0
     assert len(fake_model.requests) == 1
 

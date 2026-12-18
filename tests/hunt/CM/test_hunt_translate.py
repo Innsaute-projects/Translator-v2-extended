@@ -104,8 +104,6 @@ async def test_range_with_links_from_two_channels_is_refused(flow_bot, fake_disc
 
 # --- BH-CM-12: the range cooldown reply rounds the wait down -------------------------------------------------------
 
-@pytest.mark.finding("BH-CM-12")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-CM-12")
 async def test_range_cooldown_never_says_wait_0s(flow_bot, fake_discord, fake_model, monkeypatch):
     clock = types.SimpleNamespace(now=1000.0)
     monkeypatch.setattr("translatebot.commands.translate.time", types.SimpleNamespace(monotonic=lambda: clock.now))
