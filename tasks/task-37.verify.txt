@@ -17,3 +17,30 @@ Design choices:
 - /translate range sends one transcript: the N messages before the range, then the range with the uncached messages marked; ignored users are left out of the range itself only (owner).
 - A thread is named "parent › thread" (plan).
 - Approvals: task-37.tsv covers BATCH_PROMPT, SINGLE_PROMPT and render_prompt with P1/P3/P4/P5. collect.py and module_map.json edits were approved per the plan's 2026-12-18 answer. Test edits cite P1/P5/P6; BH-TX-11 was weakened from "text is 500 uncut" to "item size fits the budget" (P6).
+--- Round 2 (re-check) ---
+CONCERNS 1
+Reviewed 0b35df3..746da7a
+Earlier concerns:
+1. Resolved. language_name now names only exact codes ("en", "zh-cn", "zh" with any case and "_" or "-"); any other label ("pt-BR", "cantonese", "flemish") goes to the model as typed.
+2. Resolved. Two copies of the same message in one pack now get separate rows and separate ids.
+3. Resolved, superseded by P7. Ignored users' messages are now sent as context with "ignored": true on every path, the range included, and the comment says so.
+4. Ruled not a defect by the orchestrator (P6). Not re-raised.
+New concerns:
+5. The gap counts in bot/core (_translate_queued -> gap_counts -> context.count_between): each gap in a pack now costs one more Discord history call. The calls run one after another, after the API key is claimed and before the translation call. A pack spread over many channels, or a Discord 429 (discord.py waits it out), therefore holds the key and delays every queued translation. Any exception other than HTTPException here fails the whole pack, for example a channel_id missing from the pendings map.
+New design choices:
+- A gap is a plain string "... N more messages ..." inside the transcript array; "1 more message" in the singular; "100+" at the limit; "... more messages ..." when the count failed. A gap that counts 0 (the messages in between were deleted) gets no line (P8; the 100 cap is the orchestrator's; the unknown-count and zero wordings are the owner's).
+- Gaps are counted when the call is sent, not when the context was gathered, so messages deleted in between lower the count (owner).
+- Ignored users' messages carry "ignored": true with the prompt line 'A message marked "ignored": true is from someone the bot never translates: use it as context only.' A "reply_to" quote of an ignored user's message is not marked (P7 + owner).
+- "zh" renders as "Chinese (zh)". Typed names such as "English" or "japanese" now go through as typed rather than as "English (en)", and the code is shown lowercased (owner, after round 1).
+- The same message queued twice appears twice in the transcript with two ids (owner).
+- Approvals: P7 rows for BATCH_PROMPT, SINGLE_PROMPT and render_prompt; P8 rows for BATCH_PROMPT and render_prompt (SINGLE_PROMPT has no gaps). The range tests that pinned ignored users' exclusion were changed under P7. The worktree commit also adds the P7 and P8 lines to decisions.md; they match main.
+--- Round 3 (re-check) ---
+NO CONCERNS
+Reviewed 746da7a..7daf4da
+Earlier concerns:
+5. Resolved. count_between and gap_counts are gone. Each queued item's own context fetch (one page: MAX_CONTEXT_MESSAGES plus up to 50) now also takes the ids of the messages before its context, so sending a batch makes no extra Discord call while the key is held.
+New concerns: none. Looked beyond their own case: the edit re-queue path (rebuilt with count_gaps), packs mixing channels, an empty or failed fetch (earlier_ids None, giving "... more messages ..."), MAX_CONTEXT_MESSAGES of 100 or more (limit 0, so no ids and an uncounted gap), and the range and single paths (contiguous, no count).
+New design choices:
+- The gap count cap is 50, or whatever is left of one 100-message page when MAX_CONTEXT_MESSAGES is above 50 (e.g. 90 gives "10+"). At 100 or more every gap reads "... more messages ..." with no number ("P8 detail" line in decisions.md, orchestrator; the shrinking cap is the owner's).
+- A gap whose earlier ids are all newer than the previous entry, from a fetch shorter than the cap, is shown without a number rather than as a count (owner).
+- Each auto-translation context fetch now asks Discord for up to MAX_CONTEXT_MESSAGES + 50 messages instead of MAX_CONTEXT_MESSAGES. It is still one call, but with a larger reply (decisions.md "P8 detail").
