@@ -310,3 +310,12 @@
 2026-12-18 12:48:18	37	question	collect.py render_prompt max_context param; module_map drop fit_to_budget; single N=0 wording (sent to main)
 2026-12-18 12:48:31	37	note	questions answered: collect.py + module_map edits allowed; single N=0 wording; N=0 = no gap markers (plan.md updated)
 2026-12-18 12:48:39	37	assumption	orchestrator answered: collect.py+module_map edits allowed; single N=0 'It comes without earlier messages'; N=0 batch: no gap markers, new N=0 line
+2026-12-18 13:04:13	37	assumption	range transcript keeps IGNORED_USER_IDS messages out (tests/multi/test_range.py pins that their text is never sent); reverses my earlier assumption
+2026-12-18 13:08:54	37	built	commit 22f0153; report tasks/task-37.report.md
+2026-12-18 13:10:39	37	verify	CONCERNS 4
+2026-12-18 13:11:07	37	note	verify CONCERNS 4: 1-3 sent to owner (typed labels pass as typed; per-item ids; comment), 4 not a defect (P6)
+2026-12-18 13:11:41	37	launched	verify round 1 fixes (language label, duplicate items, D3 comment)
+2026-12-18 13:13:25	37	built	verify round 1 fixed: 1172ef0
+2026-12-18 13:14:38	37	built	zh follow-up: 5e65325
+2026-12-18 13:15:44	37	launched	P7/P8 amendment (ignored as context, counted gap lines)
+2026-12-18 13:15:45	37	note	P7/P8 sent; owner appends P7/P8 lines to its decisions.md (take main's at merge); count-failure and zero-gap assumptions accepted

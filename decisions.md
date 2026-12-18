@@ -88,3 +88,5 @@
 2026-12-18  W3-D2: the host cost (about +65 MB RAM, +292 MB disk) is accepted (user)
 2026-12-18  W3-D3: new setting DETECTION_TARGET_CONFIDENCE (default 0.05, 0-1, scope as LANGDETECT_CONFIDENCE_THRESHOLD); LANGDETECT_CONFIDENCE_THRESHOLD is removed, and stored per-server values of it are dropped quietly (user)
 2026-12-18  W3-D4 (BH-TX-21, new): MIN_TEXT_LENGTH is not applied to text containing Chinese, Japanese or Korean characters (Han, kana, Hangul); the shorthand filter still is (user, per recommendation)
+2026-12-18  P7: messages of IGNORED_USER_IDS appear as context on every path (range included) with "ignored": true and never an "id"; the prompts say such messages are context only and never translated; tests that pinned their exclusion change (user)
+2026-12-18  P8: a gap in a transcript is a plain line "... N more messages ..." (N = the messages left out, counted; "100+" past 100), replacing {"skipped": true}; with MAX_CONTEXT_MESSAGES 0 still no gap lines (user; orchestrator for the count cap)
