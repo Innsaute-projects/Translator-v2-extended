@@ -5,7 +5,7 @@ import types
 
 def _message(author, content):
     return types.SimpleNamespace(id=1, content=content, embeds=[], guild=None,
-                                 author=types.SimpleNamespace(id=7, display_name=author))
+                                 author=types.SimpleNamespace(id=7, display_name=author, name=author.lower()))
 
 
 def _cache_oversize(ns):

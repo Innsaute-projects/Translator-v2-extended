@@ -34,8 +34,7 @@ MODEL_REPLIES = [
 
 
 def _items(ns, *texts):
-    item = ns("TranslationItem")
-    return [item(text, context=f"ctx {i}") for i, text in enumerate(texts)]
+    return [sigcompat.translation_item(ns, text, f"ctx {i}") for i, text in enumerate(texts)]
 
 
 def _results(results):
@@ -101,7 +100,7 @@ PROBES = {
     "translatebot/api/parsing.py:_parse_batch[single]": lambda ns: [
         _results(ns("_parse_batch")(reply, _items(ns, "Bonjour"), "en")) for reply in MODEL_REPLIES],
     "translatebot/api/parsing.py:fit_to_budget": lambda ns: [
-        ns("fit_to_budget")(_items(ns, "x" * 500, "y" * 100), budget) for budget in (10000, 400, 100)],
+        sigcompat.fit_to_budget(ns, _items(ns, "x" * 500, "y" * 100), budget) for budget in (10000, 400, 100)],
     "translatebot/api/parsing.py:batch_budget": lambda ns: [sigcompat.batch_budget(ns, "en", None), sigcompat.batch_budget(ns, "ja", ["a", "b"])],
     "translatebot/api/parsing.py:_retry_after": lambda ns: [ns("_retry_after")(h) for h in
                                                           [{}, {"Retry-After": "12"}, {"Retry-After": "-3"}, {"Retry-After": "soon"}]],

@@ -8,6 +8,7 @@ import pytest
 from translatebot.api.client import ChatReply, TranslationAPIClient
 from translatebot.api.keys import ApiKey, ApiKeyStore
 from translatebot.api.parsing import APIError, TranslationItem
+from translatebot.context import ContextMessage
 from translatebot.config import MAX_COOLDOWN_WAIT
 from translatebot.config import cfg
 
@@ -239,44 +240,54 @@ async def test_timeout_error_text(model_client):
 # --- translate_batch / translate_single / chat ---
 
 async def test_translate_batch_payload_and_parse(model_client, fake_model):
+    # Task 37 (P5, P8): one transcript per channel; a counted gap line where nothing shows the two are neighbours.
     fake_model.translations("Hello", "Hi", source="de")
-    items = [TranslationItem("Hallo", "ctx"), TranslationItem("Servus")]
-    results = await model_client.translate_batch(items, "en", ["Kirito"], personality="")
+    items = [TranslationItem("Hallo", author="Ana/ana.k", context=(ContextMessage(1, "Ben", "ctx"),), message_id=2,
+                             channel_id=9, channel="general", server="Alpha"),
+             TranslationItem("Servus", author="Ben", message_id=10, channel_id=9, channel="general", server="Alpha",
+                             earlier_ids=(1, 2, 5, 6, 7, 8))]  # 5-8 lie between the two: 4 left out
+    results = await model_client.translate_batch(items, "en", ["Kirito"], personality="", max_context=5)
     assert [(r.translation, r.source_language) for r in results] == [("Hello", "de"), ("Hi", "de")]
     [request] = fake_model.requests
-    assert request.payload == {"messages": [{"id": 0, "text": "Hallo", "context": "ctx"},
-                                            {"id": 1, "text": "Servus", "context": ""}]}
+    assert request.payload == {"server": "Alpha", "channels": [{"name": "general", "transcript": [
+        {"author": "Ben", "text": "ctx"}, {"id": 0, "author": "Ana/ana.k", "text": "Hallo"}, "... 4 more messages ...",
+        {"id": 1, "author": "Ben", "text": "Servus"}]}]}
     assert request.body["temperature"] == 0.2 and "Kirito" in request.system
 
 
 async def test_translate_batch_failure_gives_failed_results(model_client, fake_model):
     fake_model.reply(status=500, times=2)
-    results = await model_client.translate_batch([TranslationItem("a"), TranslationItem("b")], "en", None, personality="")
+    results = await model_client.translate_batch([TranslationItem("a"), TranslationItem("b")], "en", None, personality="",
+                                                 max_context=5)
     assert [(r.translation, r.failed) for r in results] == [("", True), ("", True)]
 
 
 async def test_translate_single_paths(model_client, fake_model):
     fake_model.reply("SKIP")
-    skipped = await model_client.translate_single("Hello", "en", None, personality="")
+    skipped = await model_client.translate_single(TranslationItem("Hello"), "en", None, personality="", max_context=5)
     assert (skipped.translation, skipped.skipped) == ("Hello", True)
 
     fake_model.reply_json([1, {"translation": "Hi", "source_language": "de", "answer": "A"}])
-    listed = await model_client.translate_single("Hallo", "en", None, context="c", query="q?", personality="")
+    item = TranslationItem("Hallo", author="Ana", context=(ContextMessage(1, "Ben", "c"),), message_id=2, channel="general",
+                           server="Alpha")
+    listed = await model_client.translate_single(item, "en", None, query="q?", personality="", max_context=5)
     assert (listed.translation, listed.answer) == ("Hi", "A")
-    assert fake_model.requests[-1].payload == {"text": "Hallo", "context": "c", "query": "q?"}
+    assert fake_model.requests[-1].payload == {"server": "Alpha", "channel": "general", "transcript": [
+        {"author": "Ben", "text": "c"}, {"id": 0, "author": "Ana", "text": "Hallo"}], "query": "q?"}
 
     fake_model.reply("garbage")
-    garbage = await model_client.translate_single("Hallo", "en", None, personality="")
+    garbage = await model_client.translate_single(TranslationItem("Hallo"), "en", None, personality="", max_context=5)
     assert (garbage.translation, garbage.failed) == ("", True)
 
     fake_model.reply(status=500, times=2)
-    failed = await model_client.translate_single("Hallo", "en", None, personality="")
+    failed = await model_client.translate_single(TranslationItem("Hallo"), "en", None, personality="", max_context=5)
     assert failed.failed
 
 
 async def test_translate_single_truncates_query(model_client, fake_model):
     fake_model.reply_json({"translation": "Hi", "source_language": "de"})
-    await model_client.translate_single("Hallo", "en", None, query="q" * 600, personality="")
+    await model_client.translate_single(TranslationItem("Hallo"), "en", None, query="q" * 600, personality="",
+                                        max_context=5)
     assert fake_model.requests[0].payload["query"] == "q" * 497 + "..."
 
 

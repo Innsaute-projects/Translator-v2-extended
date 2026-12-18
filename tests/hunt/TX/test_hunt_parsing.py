@@ -9,7 +9,6 @@ from translatebot.api.client import TranslationAPIClient
 from translatebot.api.keys import ApiKeyStore
 from translatebot.api.parsing import (
     APIError, TranslationItem, _extract_json, _parse_batch, _result_from_entry, _retry_after, batch_budget,
-    fit_to_budget,
 )
 from translatebot.config import MAX_RATE_LIMIT_COOLDOWN, cfg
 from translatebot.prompts import render_prompt, SINGLE_PROMPT
@@ -125,19 +124,19 @@ def test_one_based_ids_do_not_hand_item_0s_translation_to_item_1():
 def test_big_glossary_does_not_truncate_every_message():
     from translatebot.config import GLOSSARY_MAX_TERM_CHARS, GLOSSARY_MAX_TERMS
     terms = ["x" * GLOSSARY_MAX_TERM_CHARS] * GLOSSARY_MAX_TERMS  # the largest glossary the cap allows (D2)
-    assert batch_budget("en", terms, cfg.TRANSLATION_NOTE_PERSONALITY) > 200
-    [(text, _)] = fit_to_budget([item("m" * 500)], batch_budget("en", terms, cfg.TRANSLATION_NOTE_PERSONALITY))
-    assert len(text) == 500
+    assert batch_budget("en", terms, cfg.TRANSLATION_NOTE_PERSONALITY, 5) > 200
+    # Task 37 (P6): nothing is cut any more; the message still fits a call of its own with room to spare.
+    assert item("m" * 500).size <= batch_budget("en", terms, cfg.TRANSLATION_NOTE_PERSONALITY, 5)
 
 
 def test_budget_without_glossary_is_large_and_floor_is_200():
-    assert batch_budget("en", None, cfg.TRANSLATION_NOTE_PERSONALITY) > 10000
+    assert batch_budget("en", None, cfg.TRANSLATION_NOTE_PERSONALITY, 5) > 10000
     cfg.MAX_CONTEXT_TOKENS = 1
-    assert batch_budget("en", None, cfg.TRANSLATION_NOTE_PERSONALITY) == 200
+    assert batch_budget("en", None, cfg.TRANSLATION_NOTE_PERSONALITY, 5) == 200
 
 
 # --- BH-TX-15: the `language` option goes into the system prompt as typed ---
 # (no test: whether free text is wanted there is a product decision; see the finding)
 
 def test_language_is_substituted_into_the_system_prompt():
-    assert "into klingon at" in render_prompt(SINGLE_PROMPT, "klingon", None, cfg.TRANSLATION_NOTE_PERSONALITY)
+    assert "into klingon at" in render_prompt(SINGLE_PROMPT, "klingon", None, cfg.TRANSLATION_NOTE_PERSONALITY, 5)

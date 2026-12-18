@@ -202,7 +202,8 @@ async def test_delete_during_the_send_still_removes_the_post(world, monkeypatch)
 def test_take_packed_keeps_the_order_of_one_server(make_bot, fake_discord):
     bot = make_bot()
     channel = fake_discord.channels[3001]
-    budget = batch_budget(cfg.TARGET_LANGUAGE, bot.glossary.terms(111), cfg.TRANSLATION_NOTE_PERSONALITY)
+    budget = batch_budget(cfg.TARGET_LANGUAGE, bot.glossary.terms(111), cfg.TRANSLATION_NOTE_PERSONALITY,
+                          cfg.MAX_CONTEXT_MESSAGES)
 
     def queued(text):
         message = fake_discord.message(channel, fake_discord.member_of(111, 206), text)

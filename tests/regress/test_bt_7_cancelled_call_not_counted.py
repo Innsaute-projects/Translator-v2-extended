@@ -2,6 +2,7 @@
 import asyncio
 
 from translatebot.api.client import TranslationAPIClient
+from translatebot.api.parsing import TranslationItem
 from translatebot.api.keys import ApiKeyStore
 from translatebot.config import cfg
 
@@ -13,7 +14,8 @@ async def test_call_cancelled_while_waiting_for_a_key_is_not_counted(data_dir, f
         key.url, key.interval, key.busy = fake_model.endpoint, 0.0, True  # every key busy: acquire() waits
     client = TranslationAPIClient(store, lambda text: None)
     sent = []
-    task = asyncio.create_task(client.translate_single("Hallo", "en", [], personality="", on_sent=lambda: sent.append(1)))
+    task = asyncio.create_task(client.translate_single(TranslationItem("Hallo"), "en", [], personality="", max_context=5,
+                                                    on_sent=lambda: sent.append(1)))
     await asyncio.sleep(0.05)
     task.cancel()
     try:

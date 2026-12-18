@@ -14,7 +14,10 @@ from translatebot.config import (
 from translatebot.text import _truncate
 from translatebot.prompts import BATCH_PROMPT, SINGLE_PROMPT, render_prompt
 from translatebot.cache import TranslationResult
-from translatebot.api.parsing import TranslationItem, _prompt_budget, fit_to_budget, APIError, _retry_after, _extract_json, _result_from_entry, _is_whole_skip, _parse_batch
+from translatebot.api.parsing import (
+    TranslationItem, _prompt_budget, APIError, _retry_after, _extract_json, _result_from_entry, _is_whole_skip, _parse_batch,
+    batch_payload, single_payload,
+)
 from translatebot.api.keys import ApiKey, ApiKeyStore
 
 
@@ -195,15 +198,22 @@ class TranslationAPIClient:
 
     async def _complete_translation(
         self, system_prompt: str, user_payload: Dict[str, Any], key: Optional[ApiKey] = None,
-        on_sent: Optional[Callable[[], None]] = None,
+        on_sent: Optional[Callable[[], None]] = None, what: str = "",
     ) -> str:
         """A translation call: the system prompt, then the payload as JSON in the user message, at TRANSLATION_TEMPERATURE.
-        `on_sent` is called once when the call reached the API (it succeeded, or a request was sent and failed)."""
+        Nothing is cut to fit (decisions.md P6): a user message over the budget is sent whole and logged (`what`
+        names the request). `on_sent` is called once when the call reached the API (it succeeded, or a request was
+        sent and failed)."""
         sent = on_sent or (lambda: None)
+        user_message = json.dumps(user_payload, ensure_ascii=False)
+        budget = _prompt_budget(system_prompt)
+        if len(user_message) > budget:
+            logger.warning("%s is %d characters, over the %d-character budget (MAX_CONTEXT_TOKENS); sending it whole.",
+                           what or "A translation request", len(user_message), budget)
         try:
             content = await self.complete([
                 {"role": "system", "content": system_prompt},
-                {"role": "user", "content": json.dumps(user_payload, ensure_ascii=False)},
+                {"role": "user", "content": user_message},
             ], temperature=TRANSLATION_TEMPERATURE, key=key)
         except NoKeyAvailable:  # nothing was sent
             raise
@@ -215,37 +225,44 @@ class TranslationAPIClient:
 
     async def translate_batch(
         self, items: List[TranslationItem], target_language: str, glossary_terms: Optional[List[str]],
-        key: Optional[ApiKey] = None, *, personality: str, on_sent: Optional[Callable[[], None]] = None,
+        key: Optional[ApiKey] = None, *, personality: str, max_context: int,
+        on_sent: Optional[Callable[[], None]] = None,
     ) -> List[TranslationResult]:
-        """One result per item, in order. Items already in the target language come back skipped.
-        `personality` is the server's note tone ("" for none). `on_sent` is called once if the call reached the API."""
-        system_prompt = render_prompt(BATCH_PROMPT, target_language, glossary_terms, personality)
-        payload_items = [
-            {"id": index, "text": text, "context": context}
-            for index, (text, context) in enumerate(fit_to_budget(items, _prompt_budget(system_prompt)))
-        ]
+        """One result per item, in order. Items already in the target language come back skipped. The items (one
+        server) go as per-channel transcripts (batch_payload), with gap lines unless `max_context` (the server's
+        MAX_CONTEXT_MESSAGES) is 0. `personality` is the server's note tone ("" for none). `on_sent` is called once
+        if the call reached the API."""
+        system_prompt = render_prompt(BATCH_PROMPT, target_language, glossary_terms, personality, max_context)
+        payload, order = batch_payload(items, max_context)
+        what = f"A batch of {len(items)} message(s)"
         try:
-            content = await self._complete_translation(system_prompt, {"messages": payload_items}, key=key, on_sent=on_sent)
+            content = await self._complete_translation(system_prompt, payload, key=key, on_sent=on_sent, what=what)
         except Exception as exc:
             _log_request_failure(exc)
             return [TranslationResult("", failed=True) for _ in items]
-        return _parse_batch(content, items, target_language)
+        by_id = _parse_batch(content, [items[index] for index in order], target_language)
+        results: List[TranslationResult] = [TranslationResult("", failed=True) for _ in items]
+        for number, index in enumerate(order):
+            results[index] = by_id[number]
+        return results
 
     async def translate_single(
-        self, text: str, target_language: str, glossary_terms: Optional[List[str]],
-        context: str = "", query: str = "", *, personality: str, on_sent: Optional[Callable[[], None]] = None,
+        self, item: TranslationItem, target_language: str, glossary_terms: Optional[List[str]],
+        query: str = "", *, personality: str, max_context: int, on_sent: Optional[Callable[[], None]] = None,
     ) -> TranslationResult:
-        """Forced translation of one text, optionally answering `query` about it. `personality` is the server's note
-        tone ("" for none). `on_sent` is called once if the call reached the API."""
-        system_prompt = render_prompt(SINGLE_PROMPT, target_language, glossary_terms, personality)
-        [(fitted_text, fitted_context)] = fit_to_budget([TranslationItem(text, context)], _prompt_budget(system_prompt))
-        user_payload = {"text": fitted_text, "context": fitted_context, "query": _truncate(query, 500)}
+        """Forced translation of one item (single_payload), optionally answering `query` about it. `personality` is
+        the server's note tone ("" for none), `max_context` its MAX_CONTEXT_MESSAGES. `on_sent` is called once if
+        the call reached the API."""
+        system_prompt = render_prompt(SINGLE_PROMPT, target_language, glossary_terms, personality, max_context)
+        user_payload = single_payload(item, _truncate(query, 500))
         try:
-            content = await self._complete_translation(system_prompt, user_payload, on_sent=on_sent)
+            content = await self._complete_translation(system_prompt, user_payload, on_sent=on_sent,
+                                                       what="A single translation")
         except Exception as exc:
             _log_request_failure(exc)
             return TranslationResult("", failed=True)
 
+        text = item.text
         if _is_whole_skip(content):
             return TranslationResult(text, skipped=True)
         data = _extract_json(content)

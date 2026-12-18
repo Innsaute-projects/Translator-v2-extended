@@ -24,13 +24,14 @@ def collect(make_bot) -> dict:
     for name in ("BATCH_PROMPT", "SINGLE_PROMPT", "PERSONALITY_SETTING", "GLOSSARY_SETTING", "DEFAULT_ASK_SYSTEM_PROMPT"):
         prompt_values[f"constant|{name}"] = getattr(prompts, name)
     cases = [
-        ("batch-en-plain", "BATCH_PROMPT", "en", None, ""),
-        ("batch-en-glossary", "BATCH_PROMPT", "en", ["Kirito", "GG"], ""),
-        ("single-ja-glossary-personality", "SINGLE_PROMPT", "ja", ["Nakama"], "pirate"),
+        ("batch-en-plain", "BATCH_PROMPT", "en", None, "", 5),
+        ("batch-en-glossary", "BATCH_PROMPT", "en", ["Kirito", "GG"], "", 5),
+        ("single-ja-glossary-personality", "SINGLE_PROMPT", "ja", ["Nakama"], "pirate", 5),
+        ("batch-en-nocontext", "BATCH_PROMPT", "en", None, "", 0),
     ]
-    for scenario, template, language, glossary, personality in cases:
+    for scenario, template, language, glossary, personality, max_context in cases:
         prompt_values[f"{scenario}|render_prompt"] = prompts.render_prompt(
-            getattr(prompts, template), language, glossary, personality)
+            getattr(prompts, template), language, glossary, personality, max_context)
 
     stores = {}
     for cls in (guild.GuildAuthStore, guild.AutoTranslateStore, guild.MuteStore, guild.GlossaryStore,

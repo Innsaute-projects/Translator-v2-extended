@@ -18,9 +18,9 @@ def _log_channel(fake_discord):
 
 def _translate_everything(fake_model):
     def handle(request):
-        if isinstance(request.payload, dict) and "messages" in request.payload:
+        if isinstance(request.payload, dict) and "channels" in request.payload:
             return {"translations": [{"id": m["id"], "translation": "EN", "source_language": "de"}
-                                     for m in request.payload["messages"]]}
+                                     for m in request.items]}
         return {"translation": "EN", "source_language": "de"}
     fake_model.handler = handle
 

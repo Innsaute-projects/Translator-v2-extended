@@ -152,7 +152,7 @@ def _budgets(ns):
                 [item("x" * 500, "c" * 100), item("y" * 100, "d" * 100)],
                 [item("x" * 100, "c" * 50)], []]
         for items in sets:
-            rows.append([ns("fit_to_budget")(items, budget) for budget in (10000, 400, 100, 10, 0)])
+            rows.append([sigcompat.fit_to_budget(ns, items, budget) for budget in (10000, 400, 100, 10, 0)])
     finally:
         vars(cfg).clear()
         vars(cfg).update(saved)
@@ -178,7 +178,7 @@ def _parsing(ns):
     out["_parse_batch[1]"] = [_results(ns("_parse_batch")(r, [item("Bonjour")], "en")) for r in PARSE_REPLIES]
     out["_parse_batch[2]"] = [_results(ns("_parse_batch")(r, [item("Bonjour"), item("Hola")], "de")) for r in PARSE_REPLIES]
     out["_parse_batch[0]"] = [_results(ns("_parse_batch")(r, [], "en")) for r in PARSE_REPLIES]
-    out["TranslationItem.size"] = [item("abc").size, item("abc", "xy").size]
+    out["TranslationItem.size"] = [item("abc").size, sigcompat.translation_item(ns, "abc", "xy").size]
     err = ns("APIError")("m", status=429, retry_after=2.5)
     out["APIError"] = (str(err), err.status, err.retry_after, ns("APIError")("x").status)
     return out

@@ -34,11 +34,14 @@ def _world(ns, **overrides):
     async def complete(messages, temperature, key=None):
         sent.append([m["content"] for m in messages])
         payload = json.loads(messages[-1]["content"])
-        if "messages" in payload:
+        if "messages" in payload or "channels" in payload:  # the batch shape before / since task 37
+            items = payload.get("messages") or [entry for channel in payload["channels"]
+                                                for entry in channel["transcript"] if "id" in entry]
             return json.dumps({"translations": [
                 {"id": item["id"], "translation": "T:" + item["text"][:20], "source_language": "de", "note": "n"}
-                for item in payload["messages"]]})
-        return json.dumps({"translation": "T:" + payload["text"][:20], "source_language": "de", "note": "n",
+                for item in items]})
+        text = payload["text"] if "text" in payload else next(e for e in payload["transcript"] if "id" in e)["text"]
+        return json.dumps({"translation": "T:" + text[:20], "source_language": "de", "note": "n",
                            "answer": "A" if payload["query"] else ""})
     bot.api.complete = complete
     return bot, world, sent

@@ -47,7 +47,7 @@ async def test_edits_inside_the_cooldown_are_held_and_only_the_latest_is_transla
     await fake_discord.settle()
     assert [post.embed.description for post in alpha.sent[1:]] == ["EN: " + GERMAN_2]
     assert [post.embed.description for post in beta.sent[1:]] == ["EN: " + GERMAN_3]
-    assert [r.payload["messages"][0]["text"] for r in fake_model.requests[2:]] == [GERMAN_2, GERMAN_3]
+    assert [r.items[0]["text"] for r in fake_model.requests[2:]] == [GERMAN_2, GERMAN_3]
 
 
 async def test_a_held_edit_of_a_deleted_message_is_dropped(flow_bot, fake_discord, fake_model, set_constant):

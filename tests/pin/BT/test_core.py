@@ -68,7 +68,7 @@ async def test_messages_in_one_window_go_in_one_call_in_creation_order(world):
     await fake_discord.say(channel, fake_discord.member_of(111, 205), GERMAN_2)
     await fake_discord.settle()
     [request] = fake_model.requests
-    assert [m["text"] for m in request.payload["messages"]] == [GERMAN, GERMAN_2]
+    assert [m["text"] for m in request.items] == [GERMAN, GERMAN_2]
     assert [p.embed.description for p in channel.sent] == ["one", "two"]
     after = bot.stats.get(111)
     assert (after["api_calls"] - before["api_calls"], after["total"] - before["total"]) == (1, 2)
@@ -92,14 +92,14 @@ async def test_messages_from_two_guilds_go_in_separate_calls(world):
     bot, fake_discord, fake_model = world
     fake_model.handler = lambda request: {"translations": [
         {"id": m["id"], "translation": "EN " + m["text"][:5], "source_language": "de"}
-        for m in request.payload["messages"]]}
+        for m in request.items]}
     a, b = fake_discord.channels[3001], fake_discord.channels[4001]
     await fake_discord.say(a, fake_discord.member_of(111, 206), GERMAN)
     await fake_discord.say(b, fake_discord.member_of(222, 206), GERMAN_2)
     await fake_discord.settle()
     sent = [(p.target.id, p.embed.description) for p in fake_discord.sent if p.kind == "message"]
     assert sorted(sent) == [(3001, "EN Guten"), (4001, "EN Ich h")]
-    assert sorted(len(r.payload["messages"]) for r in fake_model.requests) == [1, 1]
+    assert sorted(len(r.items) for r in fake_model.requests) == [1, 1]
     assert "Kirito" in fake_model.requests[0].system or "Kirito" in fake_model.requests[1].system
 
 
@@ -121,8 +121,8 @@ def test_take_packed_takes_first_guild_within_budget(make_bot, fake_discord, set
 
     import translatebot.bot.core as core
     budget = a1[1].size + a3[1].size
-    set_constant("batch_budget", lambda language, terms, personality: budget)
-    assert core.batch_budget("en", None, "") == budget
+    set_constant("batch_budget", lambda language, terms, personality, max_context: budget)
+    assert core.batch_budget("en", None, "", 5) == budget
     bot._queue = [a1, b1, a2, a3]
     assert bot._take_packed() == [a1, a3] and bot._queue == [b1, a2]
     big = _queued(fake_discord, 3001, "x" * 100)
@@ -173,7 +173,7 @@ async def test_message_edited_while_in_flight_is_requeued_once(world):
     message.content = GERMAN_2  # edited before the reply arrives (no edit event: it was not translated yet)
     await fake_discord.until(lambda: channel.sent)
     await fake_discord.settle()
-    assert [r.payload["messages"][0]["text"] for r in fake_model.requests] == [GERMAN, GERMAN_2]
+    assert [r.items[0]["text"] for r in fake_model.requests] == [GERMAN, GERMAN_2]
     [post] = channel.sent
     assert post.embed.description == "New" and post.embed.author.name.startswith("✏️ ")
 
@@ -324,7 +324,11 @@ async def test_translate_message_caches_and_counts(world):
     first = await bot.translate_message(message, "fr", bot.settings_for(111))
     second = await bot.translate_message(message, "fr", bot.settings_for(111))
     assert first.translation == second.translation == "Bonjour"
-    assert fake_model.requests[0].payload == {"text": GERMAN, "context": "Mod: Hallo Frieda!", "query": ""}
+    # Task 37 (P5): the single request is a transcript; the earlier message is context before "id" 0.
+    assert fake_model.requests[0].payload == {
+        "server": channel.guild.name, "channel": channel.name,
+        "transcript": [{"author": "Mod", "text": "Hallo Frieda!"}, {"id": 0, "author": "Frieda", "text": GERMAN}],
+        "query": ""}
     after = bot.stats.get(111)
     assert (after["api_calls"] - before["api_calls"], after["cache_hits"] - before["cache_hits"]) == (1, 1)
 
@@ -411,7 +415,7 @@ async def test_dedicated_channel_mode(world):
     bot.guild_config.set(111, "OUTPUT_MODE", "dedicated_channel")  # server keys: only guild 111 uses it
     bot.guild_config.set(111, "TRANSLATIONS_CHANNEL_ID", "3002")
     fake_model.handler = lambda request: {"translations": [
-        {"id": m["id"], "translation": "EN", "source_language": "de"} for m in request.payload["messages"]]}
+        {"id": m["id"], "translation": "EN", "source_language": "de"} for m in request.items]}
     await fake_discord.say(fake_discord.channels[3001], fake_discord.member_of(111, 206), GERMAN)
     await fake_discord.settle()
     assert [p.target.id for p in fake_discord.sent if p.kind == "message"] == [3002]

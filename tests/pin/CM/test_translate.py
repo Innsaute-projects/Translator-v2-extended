@@ -107,7 +107,8 @@ async def test_menu_cache_miss_is_queued_and_answered_ephemerally(flow_bot, fake
     assert (reply.kind, reply.ephemeral) == ("followup", True)
     assert reply.embed.description == "Good morning, how are you all today?"
     assert reply.embed.author.name == "🔦 Frieda  (de → en)"
-    assert fake_model.requests[0].payload == {"messages": [{"id": 0, "text": GERMAN, "context": ""}]}
+    assert fake_model.requests[0].payload == {"server": ch.guild.name, "channels": [  # task 37 (P5)
+        {"name": ch.name, "transcript": [{"id": 0, "author": "Frieda", "text": GERMAN}]}]}
     assert ch.sent == []
     assert counters(flow_bot) == (before[0] + 1, before[1] + 1, before[2])
     cached = flow_bot.cache.get(message, cfg.TARGET_LANGUAGE, flow_bot.revision_for(111))
@@ -211,7 +212,8 @@ async def test_translate_link_only_goes_through_translate_message(flow_bot, fake
 
     await run_translate(fake_discord, interaction, message=f"https://discord.com/channels/111/3000/{message.id}")
 
-    assert fake_model.requests[0].payload == {"text": GERMAN, "context": "Mod: Hallo Frieda!", "query": ""}
+    assert fake_model.requests[0].payload == {"server": ch.guild.name, "channel": ch.name, "transcript": [  # task 37 (P5)
+        {"author": "Mod", "text": "Hallo Frieda!"}, {"id": 0, "author": "Frieda", "text": GERMAN}], "query": ""}
     [reply] = interaction.replies
     assert (reply.kind, reply.ephemeral) == ("followup", True)
     assert reply.embed.to_dict() == {
@@ -243,8 +245,9 @@ async def test_translate_link_and_query_sends_one_request_with_context(flow_bot,
 
     await run_translate(fake_discord, interaction, message=str(message.id), query="  what does xD mean?  ")
 
-    assert fake_model.requests[0].payload == {
-        "text": "lol das war lustig xD", "context": "Mod: Hallo Frieda!", "query": "what does xD mean?"}
+    assert fake_model.requests[0].payload == {"server": ch.guild.name, "channel": ch.name, "transcript": [  # task 37 (P5)
+        {"author": "Mod", "text": "Hallo Frieda!"}, {"id": 0, "author": "Frieda", "text": "lol das war lustig xD"}],
+        "query": "what does xD mean?"}
     embed = interaction.last.embed
     assert [(f.name, f.value) for f in embed.fields] == [
         ("Original", "lol das war lustig xD"), ("Answer", "xD is a laughing face"),
@@ -261,7 +264,9 @@ async def test_translate_text_with_query(flow_bot, fake_discord, fake_model):
 
     await run_translate(fake_discord, interaction, text="  Vielen Dank  ", query="is it polite?")
 
-    assert fake_model.requests[0].payload == {"text": "Vielen Dank", "context": "", "query": "is it polite?"}
+    assert fake_model.requests[0].payload == {  # task 37 (P5): typed text goes alone, no author or context
+        "server": interaction.guild.name, "channel": interaction.channel.name,
+        "transcript": [{"id": 0, "text": "Vielen Dank"}], "query": "is it polite?"}
     [reply] = interaction.replies
     assert reply.embed.to_dict() == {
         "type": "rich", "flags": 0, "description": "Thank you very much", "color": BLURPLE,
@@ -330,7 +335,8 @@ async def test_translate_message_spanish_for_a_message(flow_bot, fake_discord, f
     await fake_discord.command("translate message", interaction, message=f" {message.id} ", language="Spanish")
 
     request = fake_model.requests[0]
-    assert request.payload == {"text": GERMAN, "context": "", "query": ""}
+    assert request.payload == {"server": ch.guild.name, "channel": ch.name,  # task 37 (P5)
+                               "transcript": [{"id": 0, "author": "Frieda", "text": GERMAN}], "query": ""}
     assert "spanish" in request.system and "Spanish" not in request.system  # target is the lower-cased argument
     [reply] = interaction.replies
     assert reply.embed.author.name == "Frieda  (de → spanish)"
@@ -477,7 +483,7 @@ async def test_range_exactly_the_maximum_is_allowed_and_ends_may_be_swapped(flow
     messages = make_range(fake_discord, ["eins", "zwei"])
     await run_range(fake_discord, interaction, messages, from_message=str(messages[1].id), to_message=str(messages[0].id))
     assert interaction.last.embed.description == "**Mod:** one\n**Frieda:** two"
-    assert [m["text"] for m in fake_model.requests[0].payload["messages"]] == ["eins", "zwei"]
+    assert [m["text"] for m in fake_model.requests[0].items] == ["eins", "zwei"]
 
 
 async def test_range_over_budget(flow_bot, fake_discord, fake_model):
@@ -503,8 +509,10 @@ async def test_range_mixed_cached_uncached_and_blank(flow_bot, fake_discord, fak
     await run_range(fake_discord, interaction, messages)
 
     assert [(s.kind, s.ephemeral) for s in interaction.sent] == [("defer", True), ("followup", True)]
-    assert fake_model.requests[0].payload == {"messages": [
-        {"id": 0, "text": "Zwei", "context": ""}, {"id": 1, "text": "Drei", "context": ""}]}
+    # Task 37 (P5): one transcript of the range; the cached and blank messages are context.
+    assert fake_model.requests[0].payload == {"server": ch.guild.name, "channels": [{"name": ch.name, "transcript": [
+        {"author": "Mod", "text": "Eins"}, {"author": "Frieda", "text": "…"},
+        {"id": 0, "author": "Mod", "text": "Zwei"}, {"id": 1, "author": "Frieda", "text": "Drei"}]}]}
     assert interaction.last.embed.to_dict() == {
         "type": "rich", "flags": 0, "color": BLURPLE,
         "description": "**Mod:** One\n**Mod:** Two\n**Frieda:** Three",

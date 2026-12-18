@@ -172,7 +172,7 @@ async def test_target_language_override_applies_to_its_server_only(german_111, f
     await fake_discord.until(lambda: beta.sent)
     await fake_discord.settle()
     assert alpha.sent == [] and len(fake_model.requests) == 1
-    assert "messages into en." in fake_model.requests[0].system
+    assert "transcript into English (en)." in fake_model.requests[0].system
 
 
 async def test_personality_override_reaches_the_prompt_of_its_server_only(pirate_111, flow_bot, fake_discord, fake_model):
@@ -195,9 +195,10 @@ def _stubbed_world(make_bot, fake_discord):
     async def complete(messages, temperature, key=None):
         systems.append(messages[0]["content"])
         payload = json.loads(messages[-1]["content"])
-        if "messages" in payload:
+        if "channels" in payload:
+            items = [e for channel in payload["channels"] for e in channel["transcript"] if "id" in e]
             return json.dumps({"translations": [{"id": i["id"], "translation": "Good morning", "source_language": "de"}
-                                                for i in payload["messages"]]})
+                                                for i in items]})
         return json.dumps({"translation": "Good morning", "source_language": "de"})
     bot.api.complete = complete
     return bot, systems
@@ -220,7 +221,7 @@ async def test_a_change_between_flush_and_dispatch_does_not_split_the_batch(make
     flushed = bot._queue[0][0].settings.revision
     _change_111(bot)
     await bot._translate_queued(bot.keys.keys[0], bot._take_packed())
-    assert len(systems) == 1 and "messages into en." in systems[0] and "pirate" not in systems[0]
+    assert len(systems) == 1 and "transcript into English (en)." in systems[0] and "pirate" not in systems[0]
     assert bot.cache.get(message, "en", flushed) is not None and bot.cache.get(message, "ja", bot.revision_for(111)) is None
     assert channel.sent[-1].embed.author.name.endswith("(de → en)")
 
@@ -238,7 +239,7 @@ async def test_a_change_during_a_reaction_does_not_split_it(make_bot, fake_disco
         return found
     channel.fetch_message = fetch_then_change
     await fake_discord.react(message, fake_discord.member_of(111, 205))
-    assert len(systems) == 1 and "message into en at" in systems[0] and "pirate" not in systems[0]
+    assert len(systems) == 1 and "message into English (en) at" in systems[0] and "pirate" not in systems[0]
     assert bot._reaction_translated[message.id] == started != bot.revision_for(111)
     assert bot.cache.get(message, "en", started) is not None
     assert channel.sent[-1].embed.author.name.endswith("(de → en)")

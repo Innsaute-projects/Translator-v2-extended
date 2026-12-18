@@ -89,7 +89,7 @@ async def test_translate_message_default_language_and_query(flow_bot, fake_disco
     ia = _ia(fake_discord, 206)
     await fake_discord.command("translate message", ia, message=str(message.id), query="is it polite?")
     request = fake_model.requests[0]
-    assert request.payload["query"] == "is it polite?" and request.payload["text"] == GERMAN
+    assert request.payload["query"] == "is it polite?" and request.items[0]["text"] == GERMAN
     assert ia.last.embed.author.name == "Frieda  (de → en)"
 
 
@@ -99,7 +99,8 @@ async def test_translate_text(flow_bot, fake_discord, fake_model):
     fake_model.reply_json({"translation": "Merci", "source_language": "de"})
     ia = _ia(fake_discord, 206)
     await fake_discord.command("translate text", ia, text=" Danke ", language="fr")
-    assert fake_model.requests[0].payload == {"text": "Danke", "context": "", "query": ""}
+    assert fake_model.requests[0].payload == {  # task 37 (P5): typed text goes alone
+        "server": ia.guild.name, "channel": ia.channel.name, "transcript": [{"id": 0, "text": "Danke"}], "query": ""}
     assert ia.last.embed.author.name == "Translate  (de → fr)"
     assert flow_bot.stats.get(111)["by_language"]["de"] == 1
 
