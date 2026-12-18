@@ -230,18 +230,22 @@ def normalize_language(label: str) -> str:
     return base if base in _LANGUAGE_CODES else _LANGUAGE_BY_ALIAS.get(base, "unknown")
 
 
-# Names that are not the first alias of their code in _LANGUAGE_ALIASES.
-_LANGUAGE_NAME_OVERRIDES = {"zh-cn": "Simplified Chinese"}
+# Names that are not the first alias of their code in _LANGUAGE_ALIASES; "zh" is a base code TARGET_LANGUAGE accepts.
+_LANGUAGE_NAME_OVERRIDES = {"zh-cn": "Simplified Chinese", "zh": "Chinese"}
 
 
 def language_name(label: str) -> str:
-    """A target language as the prompts write it: "Name (code)" ("English (en)", "Simplified Chinese (zh-cn)") when
-    `label` is exactly a code of _LANGUAGE_ALIASES (case and `_` versus `-` do not matter); any other label ("pt-BR",
-    "Brazilian Portuguese", "cantonese", "klingon") as typed, so a typed /translate language keeps its detail."""
+    """A target language as the prompts write it: "Name (code)" ("English (en)", "Simplified Chinese (zh-cn)",
+    "Chinese (zh)") when `label` is exactly a code of _LANGUAGE_ALIASES or one TARGET_LANGUAGE accepts (case and `_`
+    versus `-` do not matter; the code is shown as given); any other label ("pt-BR", "Brazilian Portuguese",
+    "cantonese", "klingon") as typed, so a typed /translate language keeps its detail."""
     code = label.strip().lower().replace("_", "-")
-    if code not in _LANGUAGE_ALIASES:
+    accepted = code in LANGDETECT_CODES or code in {_base_language(c) for c in LANGDETECT_CODES}
+    name = _LANGUAGE_NAME_OVERRIDES.get(code)
+    if name is None and code in _LANGUAGE_ALIASES:
+        name = _LANGUAGE_ALIASES[code].split()[0].replace("-", " ").title()
+    if name is None or not (accepted or code in _LANGUAGE_ALIASES):
         return label
-    name = _LANGUAGE_NAME_OVERRIDES.get(code) or _LANGUAGE_ALIASES[code].split()[0].replace("-", " ").title()
     return f"{name} ({code})"
 
 

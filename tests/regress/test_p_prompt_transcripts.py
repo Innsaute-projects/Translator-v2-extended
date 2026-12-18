@@ -54,8 +54,9 @@ def test_language_name_is_name_and_code_for_a_code_only():
     assert language_name("zh-cn") == "Simplified Chinese (zh-cn)"
     assert language_name("ZH_TW") == "Traditional Chinese (zh-tw)"
     assert language_name("nb") == "Norwegian Bokmal (nb)"
+    assert language_name("zh") == language_name("ZH") == "Chinese (zh)"  # a base code TARGET_LANGUAGE accepts, as given
     # anything but a code goes to the prompt as typed: its detail (region, script, variety) is the user's (verify 1)
-    for typed in ("pt-BR", "Brazilian Portuguese", "cantonese", "en-GB", "spanish", "zh", "klingon"):
+    for typed in ("pt-BR", "Brazilian Portuguese", "cantonese", "en-GB", "spanish", "klingon"):
         assert language_name(typed) == typed
 
 
@@ -68,6 +69,10 @@ async def test_a_typed_language_reaches_the_prompt_as_typed(flow_bot, fake_disco
         await fake_discord.command("translate text", interaction, text="Danke", language=language)
     assert "into pt-br at a user's" in fake_model.requests[0].system  # the option is lower-cased, nothing else
     assert "into cantonese at a user's" in fake_model.requests[1].system
+
+
+def test_a_server_target_of_zh_is_named_chinese():
+    assert "transcript into Chinese (zh)." in render_prompt(BATCH_PROMPT, "zh", None, "", 5)
 
 
 def test_rendered_prompts_name_the_language_and_the_context_setting():

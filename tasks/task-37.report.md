@@ -4,7 +4,7 @@ Approach: an item carries its author, reply quote, context messages (ids, names,
 items' contexts prove adjacent), ids in transcript order mapped back to items. Prompt texts are the plan's, verbatim.
 Rendered batch and single requests (system + user, the user's Ana/Ben/carlitos99 example with a gap marker and a
 reply_to): tasks/task-37.requests.md.
-Built: - config.language_name: "Name (code)" only for an exact code ("en", "PT", "zh-cn"); any other label as typed; prompts: new texts,
+Built: - config.language_name: "Name (code)" only for an exact code ("en", "PT", "zh-cn", "zh"→"Chinese (zh)"); else as typed; prompts: new texts,
   `{context_limit}` filled by render_prompt(..., max_context) (N=0 wordings as main specified).
 - context: author_name, ContextMessage, channel_label ("parent › thread"), reply_quote (known messages first, else
   fetch), gather_context = the N messages before (no reply chain, no trim). /ask history lines use the new names.
