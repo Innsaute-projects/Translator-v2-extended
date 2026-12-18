@@ -327,3 +327,4 @@
 2026-12-18 13:24:44	37	built	verify round 2 concern 5: 7daf4da
 2026-12-18 13:25:19	37	verify	NO CONCERNS
 2026-12-18 13:30:25	37	done	verify round 3 NO CONCERNS (r1: 3 fixed, 1 ruled P6; r2: gap counting redesigned)
+2026-12-18 13:31:02	orch	note	task 37 merged: check 1225 PASS + 19 xfail, seams PASS, scope 17 areas (= task 37's, all explained)
