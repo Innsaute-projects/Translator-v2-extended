@@ -121,7 +121,7 @@ async def test_the_glossary_and_personality_of_a_server_reach_only_its_own_calls
     assert "Kirito" not in by_text[GERMAN_2].system
 
 
-@pytest.mark.parametrize("key, value", [("MIN_TEXT_LENGTH", "500"), ("LANGDETECT_CONFIDENCE_THRESHOLD", "1.0")])
+@pytest.mark.parametrize("key, value", [("MIN_TEXT_LENGTH", "500"), ("DETECTION_TARGET_CONFIDENCE", "0")])
 async def test_detection_settings_are_per_server(flow_bot, fake_discord, fake_model, key, value):
     flow_bot.guild_config.set(222, key, value)
     fake_model.handler = echo()

@@ -66,8 +66,6 @@ def test_link_and_bare_id():
 
 # --- detection ---
 
-@pytest.mark.finding("BH-TX-12")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-TX-12")
 def test_short_english_chat_is_not_called_foreign():
     wrong = {m: detect_foreign_language(m, cfg) for m in
              ("just a moment please", "see you later guys", "nice play man", "oh my god no way")}
@@ -78,8 +76,6 @@ def test_english_sentence_is_not_foreign():
     assert detect_foreign_language("hello there, how is everyone doing today?", cfg) is None
 
 
-@pytest.mark.finding("BH-TX-14")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-TX-14")
 def test_indonesian_chat_is_detected_as_indonesian():
     assert detect_foreign_language("wkwk iya bang nanti malam kita main bareng ya", cfg) == "id"
 
@@ -88,8 +84,6 @@ def test_other_indonesian_is_detected_correctly():
     assert detect_foreign_language("terima kasih banyak ya sudah membantu saya kemarin", cfg) == "id"
 
 
-@pytest.mark.finding("BH-TX-16")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-TX-16")
 def test_short_chinese_sentence_is_detected():
     assert detect_foreign_language("你吃饭了吗朋友", cfg) == "zh-cn"
 

@@ -1,0 +1,9 @@
+# base baseline, 171 areas probed
+CHANGED translatebot/commands:/config  diff: tasks/scope/task-38/translatebot_commands__config.diff
+CHANGED translatebot/config.py:SETTINGS/DETECTION_TARGET_CONFIDENCE  diff: tasks/scope/task-38/translatebot_config.py_SETTINGS_DETECTION_TARGET_CONFIDENCE.diff
+CHANGED translatebot/config.py:SETTINGS/LANGDETECT_CONFIDENCE_THRESHOLD  diff: tasks/scope/task-38/translatebot_config.py_SETTINGS_LANGDETECT_CONFIDENCE_THRESHOLD.diff
+CHANGED translatebot/config.py:config_problems+display_setting[pin]  diff: tasks/scope/task-38/translatebot_config.py_config_problems_display_setting_pin_.diff
+CHANGED translatebot/text.py:detect_foreign_language  diff: tasks/scope/task-38/translatebot_text.py_detect_foreign_language.diff
+CHANGED translatebot/text.py:detect_foreign_language[pin]  diff: tasks/scope/task-38/translatebot_text.py_detect_foreign_language_pin_.diff
+CHANGED translatebot/text.py:detect_foreign_language[tx]  diff: tasks/scope/task-38/translatebot_text.py_detect_foreign_language_tx_.diff
+CHANGED 7 areas

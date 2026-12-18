@@ -19,14 +19,11 @@ from types import SimpleNamespace
 from typing import Any, Callable, Dict, List, Optional, Set
 
 from dotenv import load_dotenv
-from langdetect import DetectorFactory
-from langdetect.detector_factory import PROFILES_DIRECTORY
+from lingua import Language
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 ENV_FILE = Path(os.getenv("TRANSLATOR_ENV_FILE") or BASE_DIR / ".env")
 DATA_DIR = Path(os.getenv("TRANSLATOR_DATA_DIR") or BASE_DIR / "data")
-
-DetectorFactory.seed = 0  # langdetect is randomised by default; a fixed seed makes detection repeatable
 
 
 def _load_env_file() -> None:
@@ -151,8 +148,11 @@ _OFF_WORDS = {"", "none", "off", "disabled", "disable", "false"}
 _PERSONALITY_RESET_WORDS = {"", "none", "off", "neutral", "default"}
 _CUSTOM_EMOJI_RE = re.compile(r"^<a?:\w+:(\d+)>$")  # <:name:id> or animated <a:name:id>; group 1 is the id
 
-# The language profiles shipped with langdetect ("en", "fr", "zh-cn", ...), the codes the bot can detect.
-LANGDETECT_CODES = set(os.listdir(PROFILES_DIRECTORY))
+# The codes TARGET_LANGUAGE accepts ("en", "fr", "zh-cn", ...): every language the detector (lingua) knows, by its
+# ISO 639-1 code, with Chinese also as "zh-cn" and "zh-tw"; plus the ones the bot accepted before lingua and keeps:
+# "no" (lingua's Bokmal and Nynorsk together) and "kn", "ml", "ne", which lingua can't detect (see lingua_languages).
+TARGET_LANGUAGE_CODES = {language.iso_code_639_1.name.lower() for language in Language.all()} | {
+    "zh-cn", "zh-tw", "no", "kn", "ml", "ne"}
 
 
 def _base_language(code: str) -> str:
@@ -160,8 +160,8 @@ def _base_language(code: str) -> str:
     return code.strip().lower().split("-")[0]
 
 
-# Every ISO 639-1 code with its English name(s) and ISO 639-2 code(s), plus langdetect's "zh-cn" and "zh-tw". A model
-# answers with any of these, and each stands for its code (Norwegian Bokmal and Nynorsk for "no", as langdetect has it).
+# Every ISO 639-1 code with its English name(s) and ISO 639-2 code(s), plus "zh-cn" and "zh-tw". A model answers with
+# any of these, and each stands for its code (Norwegian Bokmal and Nynorsk for "no").
 _LANGUAGE_ALIASES = {
     "aa": "afar aar", "ab": "abkhazian abk", "ae": "avestan ave", "af": "afrikaans afr", "ak": "akan aka",
     "am": "amharic amh", "an": "aragonese arg", "ar": "arabic ara", "as": "assamese asm", "av": "avaric ava",
@@ -205,7 +205,7 @@ _LANGUAGE_ALIASES = {
     "zh-cn": "chinese mandarin simplified-chinese chinese-simplified zho chi cmn zh-hans",
     "zh-tw": "traditional-chinese chinese-traditional cantonese yue zh-hant",
 }
-# Norwegian Bokmal and Nynorsk are counted as "no", the one Norwegian profile langdetect has.
+# Norwegian Bokmal and Nynorsk are counted as "no", one Norwegian (TARGET_LANGUAGE "no" covers both).
 _LANGUAGE_MERGED = {"nb": "no", "nn": "no"}
 _LANGUAGE_BY_ALIAS = {
     alias: _LANGUAGE_MERGED.get(code, code) for code, aliases in _LANGUAGE_ALIASES.items() for alias in aliases.split()}
@@ -240,7 +240,7 @@ def language_name(label: str) -> str:
     versus `-` do not matter; the code is shown as given); any other label ("pt-BR", "Brazilian Portuguese",
     "cantonese", "klingon") as typed, so a typed /translate language keeps its detail."""
     code = label.strip().lower().replace("_", "-")
-    accepted = code in LANGDETECT_CODES or code in {_base_language(c) for c in LANGDETECT_CODES}
+    accepted = code in TARGET_LANGUAGE_CODES or code in {_base_language(c) for c in TARGET_LANGUAGE_CODES}
     name = _LANGUAGE_NAME_OVERRIDES.get(code)
     if name is None and code in _LANGUAGE_ALIASES:
         name = _LANGUAGE_ALIASES[code].split()[0].replace("-", " ").title()
@@ -258,10 +258,28 @@ def same_language(a: str, b: str) -> bool:
     return _base_language(code_a) == _base_language(code_b)
 
 
+# lingua's languages by ISO 639-1 code ("zh" is Chinese, "nb" Bokmal, "nn" Nynorsk).
+_LINGUA_BY_CODE = {language.iso_code_639_1.name.lower(): language for language in Language.all()}
+
+
+def lingua_languages(code: str) -> frozenset:
+    """The lingua languages that count as the language `code` (a TARGET_LANGUAGE value), matched by its normalised
+    base code: "zh-tw" is Chinese, "no" (like "nb" and "nn") is Bokmal and Nynorsk together. Empty for a language
+    lingua can't detect ("kn", "ml", "ne") or an unknown code."""
+    normalized = normalize_language(code)
+    if normalized == "unknown":
+        normalized = code.strip().lower()
+    base = _base_language(normalized)
+    if base == "no":
+        return frozenset({Language.BOKMAL, Language.NYNORSK})
+    language = _LINGUA_BY_CODE.get(base)
+    return frozenset({language}) if language is not None else frozenset()
+
+
 def _language_code(raw: str) -> str:
-    """A langdetect profile name ('zh-cn') or a bare base language ('zh'), lowercased."""
+    """One of TARGET_LANGUAGE_CODES ('zh-cn') or a bare base language ('zh'), lowercased."""
     value = raw.strip().lower()
-    if value not in LANGDETECT_CODES and value not in {_base_language(code) for code in LANGDETECT_CODES}:
+    if value not in TARGET_LANGUAGE_CODES and value not in {_base_language(code) for code in TARGET_LANGUAGE_CODES}:
         raise ValueError("must be a language code like 'en', 'fr', 'ja' or 'zh-cn'")
     return value
 
@@ -379,7 +397,10 @@ SETTINGS: Dict[str, Setting] = {setting.key: setting for setting in [
     Setting("OUTPUT_MODE", "same_channel", _choice("same_channel", "dedicated_channel"), scope="server"),
     Setting("TRANSLATIONS_CHANNEL_ID", "", _optional_id, scope="server"),
     Setting("MAX_CONTEXT_TOKENS", "5000", _number(int, positive=True), scope="global"),
-    Setting("LANGDETECT_CONFIDENCE_THRESHOLD", "0.6", _number(float, 0.0, 1.0)),
+    # Detection: a message counts as foreign (and is translated) when its likeliest language isn't TARGET_LANGUAGE and
+    # the detector's confidence that it is in TARGET_LANGUAGE is below this (0-1). Higher: more messages count as
+    # foreign (1: the likeliest language alone decides); 0: none do.
+    Setting("DETECTION_TARGET_CONFIDENCE", "0.05", _number(float, 0.0, 1.0)),
     Setting("MIN_TEXT_LENGTH", "8", _number(int, 1)),
     Setting("MAX_CONTEXT_MESSAGES", "5", _number(int, 0)),
     Setting("TRANSLATION_NOTE_PERSONALITY", "", _personality, invalidates_cache=True),

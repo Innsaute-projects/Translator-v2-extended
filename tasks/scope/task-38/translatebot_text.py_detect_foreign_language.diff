@@ -1,0 +1,5 @@
+--- baseline
++++ current
+@@ -1 +1 @@
+-[None, 'fr', 'ja', 'es', None, None, None, 'tl', 'de', None]
++[None, 'fr', 'ja', 'es', None, None, None, 'id', 'de', None]

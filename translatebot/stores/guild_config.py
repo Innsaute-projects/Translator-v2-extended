@@ -5,6 +5,10 @@ from typing import Any, Dict, Optional
 from translatebot.config import SETTINGS, GuildSettings, cfg, logger
 from translatebot.stores.base import JsonStore, _checked, _snowflake
 
+# Settings that no longer exist (W3-D3: DETECTION_TARGET_CONFIDENCE replaced it). A server's stored value is dropped on
+# load with one info line and no .bad copy; the next save leaves it out of the file.
+_RETIRED_SETTINGS = frozenset({"LANGDETECT_CONFIDENCE_THRESHOLD"})
+
 # The built-in default of each setting, parsed; filled on first use (the defaults never change).
 _parsed_defaults: Dict[str, Any] = {}
 
@@ -29,6 +33,7 @@ class GuildConfigStore(JsonStore):
         self.migrated_env: bool = self._field(raw, "migrated_env", False, bool)
         self._raw: Dict[int, Dict[str, str]] = {}
         self._parsed: Dict[int, Dict[str, Any]] = {}
+        retired = set()
         for gid, entry in self._field(raw, "guilds", {}, dict).items():
             guild_id = None
             with self._skip_if_bad(f"guild {gid!r}"):
@@ -37,8 +42,13 @@ class GuildConfigStore(JsonStore):
             if guild_id is None:
                 continue
             for key, value in entry.items():
+                if key in _RETIRED_SETTINGS:
+                    retired.add(key)
+                    continue
                 with self._skip_if_bad(f"guild {gid!r} {key!r}"):
                     self._put(guild_id, key, _checked(value, str))
+        if retired:
+            logger.info("Dropped the retired setting(s) %s from %s.", ", ".join(sorted(retired)), self.filename)
 
     def dump(self) -> Any:
         guilds = {

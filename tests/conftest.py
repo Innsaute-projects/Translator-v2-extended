@@ -31,7 +31,7 @@ CONFIG_ENV_KEYS = {
     "PASSWORD_ATTEMPT_COOLDOWN_SECONDS", "RANGE_QUEUE_MAX", "TRANSLATION_API_URL", "TRANSLATION_API_KEY",
     "TRANSLATION_MODEL", "TARGET_LANGUAGE", "BATCH_WINDOW_SECONDS", "MAX_BATCH_AGE_SECONDS",
     "API_CALL_INTERVAL_SECONDS", "ASK_DAILY_LIMIT", "OUTPUT_MODE", "TRANSLATIONS_CHANNEL_ID",
-    "MAX_CONTEXT_TOKENS", "LANGDETECT_CONFIDENCE_THRESHOLD", "MIN_TEXT_LENGTH", "MAX_CONTEXT_MESSAGES",
+    "MAX_CONTEXT_TOKENS", "DETECTION_TARGET_CONFIDENCE", "MIN_TEXT_LENGTH", "MAX_CONTEXT_MESSAGES",
     "TRANSLATION_NOTE_PERSONALITY", "ENABLE_REASONING", "REASONING_EFFORT", "LOG_CHANNEL_ID",
     "FORCE_TRANSLATE_EMOJI", "TRANSLATOR_ENV_FILE", "TRANSLATOR_DATA_DIR",
 }
@@ -60,6 +60,9 @@ import translatebot  # noqa: E402
 
 for _info in pkgutil.walk_packages(translatebot.__path__, "translatebot."):
     importlib.import_module(_info.name)
+
+# The bot builds its one language detector in setup_hook (task 38), which tests don't run; build it once here.
+importlib.import_module("translatebot.text").build_language_detector()
 
 
 def pytest_sessionfinish(session, exitstatus):
