@@ -304,3 +304,6 @@
 2026-12-18 11:58:15	35	verify	NO CONCERNS
 2026-12-18 11:58:24	35	done	verify round 3 NO CONCERNS (round 1: 4 defects fixed; round 2: 1 defect fixed, 1 ruled by decision)
 2026-12-18 11:59:22	orch	note	wave 2 merged (34, 35; 36 on branch): check 1200 PASS + 19 xfail, seams PASS, scope 15 areas explained; baseline moved ad36f30 -> 9c3f130 (baseline-v5 kept)
+2026-12-18 12:45:07	orch	note	task 37 base 660c2fd
+2026-12-18 12:45:17	37	launched	worktree /home/innsaute/translator/.claude/worktrees/agent-a3db7ada878ae79a4, branch worktree-agent-a3db7ada878ae79a4
+2026-12-18 12:48:07	orch	note	detector comparison done: tasks/proposals/detection/RESULTS.md
