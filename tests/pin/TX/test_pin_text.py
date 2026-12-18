@@ -117,7 +117,9 @@ def test_parse_duration(raw, expected):
     ("", None),
     ("channels/1/2/3", (2, 3)),
     ("abc123", None),                    # BH-TX-13: the whole input must be a link or an ID
-    ("12/34", None),                     # the channel part needs the 'channels/<x>/' prefix
+    ("12/34", None),
+    ("<123", None),                      # angle brackets only as a pair
+    ("<123>", (None, 123)),                     # the channel part needs the 'channels/<x>/' prefix
 ])
 def test_parse_message_link(raw, expected):
     assert _parse_message_link(raw) == expected

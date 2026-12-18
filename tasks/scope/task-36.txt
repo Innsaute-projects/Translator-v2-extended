@@ -1,0 +1,7 @@
+# base baseline, 170 areas probed
+CHANGED translatebot/context.py:_context_text[pin-st]  diff: tasks/scope/task-36/translatebot_context.py__context_text_pin-st_.diff
+CHANGED translatebot/context.py:_trim_oldest[hunt-st]  diff: tasks/scope/task-36/translatebot_context.py__trim_oldest_hunt-st_.diff
+CHANGED translatebot/context.py:format_context[pin-st]  diff: tasks/scope/task-36/translatebot_context.py_format_context_pin-st_.diff
+CHANGED translatebot/text.py:helpers[pin]/_parse_message_link  diff: tasks/scope/task-36/translatebot_text.py_helpers_pin___parse_message_link.diff
+CHANGED translatebot/text.py:helpers[tx]/_parse_message_link  diff: tasks/scope/task-36/translatebot_text.py_helpers_tx___parse_message_link.diff
+CHANGED 5 areas

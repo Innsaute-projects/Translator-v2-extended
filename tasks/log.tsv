@@ -284,3 +284,4 @@
 2026-12-18 11:44:54	35	question	CM-7: chat returns ChatReply(text, failed) needs 2 non-owned test edits; BT-7 probe fake complete needs **kwargs; asked main
 2026-12-18 11:45:01	36	verify	CONCERNS 3
 2026-12-18 11:45:02	35	note	questions answered: ChatReply, empty reply = failure, on_sent per HTTP request; 3 test files + 1 probe line added to Owns
+2026-12-18 11:45:18	34	built	BH-TX-7..10 fixed; check PASS; check-scope 8 areas in parsing.py
