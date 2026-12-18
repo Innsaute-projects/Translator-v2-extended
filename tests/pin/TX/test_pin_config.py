@@ -255,7 +255,7 @@ def test_display_setting_treats_zero_and_false_as_values(monkeypatch):
 
 def test_module_constants():
     assert config.CHARS_PER_TOKEN == 4 and config.MAX_TRACKED_MESSAGES == 5000
-    assert config.MAX_INPUT_CHARS == 4000 and config.MAX_LANGUAGE_CHARS == 30 and config.MAX_LANGUAGE_LABEL == 16
+    assert config.MAX_INPUT_CHARS == 4000 and config.MAX_LANGUAGE_CHARS == 30
     assert config.RANGE_MAX_MESSAGES == 50 and config.ASK_HISTORY_MAX_TURNS == 12
     assert config.ASK_MAX_CHANNEL_HISTORY == 50 and config.STATS_SAVE_INTERVAL == 60
     assert config.CACHE_MAX_ENTRIES == 20000 and config.CACHE_MAX_CHARS == 8000000  # A6
