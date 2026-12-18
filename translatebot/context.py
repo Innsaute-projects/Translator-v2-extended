@@ -120,20 +120,15 @@ async def reply_quote(message: discord.Message, known: Sequence[discord.Message]
     return f"{author_name(referenced.author)}: {_transcript_text(referenced)}"
 
 
-async def _preceding_messages(message: discord.Message, max_messages: int) -> List[discord.Message]:
-    """The `max_messages` messages just before `message` in its channel, oldest first ([] if Discord refuses)."""
-    try:
-        return [m async for m in message.channel.history(limit=max_messages, before=message)][::-1]
-    except discord.HTTPException:
-        return []
-
-
 async def gather_context(message: discord.Message, max_messages: int) -> List[discord.Message]:
     """The `max_messages` messages just before `message` in its channel (the server's MAX_CONTEXT_MESSAGES), oldest
     first, whatever their language; [] if Discord refuses. Never trimmed to a budget (decisions.md P6)."""
     if max_messages <= 0:
         return []
-    return await _preceding_messages(message, max_messages)
+    try:
+        return [m async for m in message.channel.history(limit=max_messages, before=message)][::-1]
+    except discord.HTTPException:
+        return []
 
 
 # An item's history fetch stays one Discord page (HISTORY_PAGE messages): with its MAX_CONTEXT_MESSAGES context it
