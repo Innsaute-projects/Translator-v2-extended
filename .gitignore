@@ -5,9 +5,14 @@
 /data/
 /api_keys.json
 *.json.tmp
+*.bad
+*.pem
+*.key
+secrets*
 
 # python
-.venv
+.venv/
+venv/
 __pycache__/
 *.pyc
 .pytest_cache/
@@ -15,7 +20,14 @@ __pycache__/
 # tool scratch
 .check/
 .claude/worktrees/
+.claude/settings.local.json
 tasks/shots/
 
 # generated deploy folder (scripts/make-deploy.sh)
 /discord-bot/
+
+# logs, editor and OS noise
+*.log
+.idea/
+.vscode/
+.DS_Store
