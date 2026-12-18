@@ -76,6 +76,7 @@ Status 2026-12-15: all fixed and merged (tasks 18-25, last merge e4e154b); check
 - MS-1 (task 32): accepted 2026-12-17; size made an .env value MAX_TRACKED_MESSAGES (orchestrator, task 33).
 
 ## Wave 2 (wrong-result)
+Status 2026-12-18: all fixed and merged (tasks 34-36, baseline 9c3f130); check 1200 PASS + 19 xfail; seams PASS; scope 15 areas, all explained.
 Decisions: decisions.md lines dated 2026-12-18 (W2-1 to W2-10). Base: see the log `note` "wave 2 base".
 
 ### 2A model reply parsing (task 34)

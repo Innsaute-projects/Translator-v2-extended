@@ -1,7 +1,7 @@
 # HANDOFF (orchestrator state; overwritten, not appended)
-**Where:** branch `restructure`. Wave 2 batch (tasks 34, 35 owners; 36 orchestrator small) starting; base = the "wave 2 base" note in tasks/log.tsv.
-**In flight:** tasks 34 and 35 (task-owner, worktrees); task 36 in the main checkout.
-**Open:** TX-12 waits for a detector comparison (lingua etc., W2-4). BT-5 not fixed (W2-5). D8 for wave 3.
-**Next:** verify 34/35 as they log built; merge 34 -> 35 -> 36; check, seams, scope; move baseline (pre-approved, keep baseline-v5).
-**Read first:** tasks/bugs/INDEX.md "Wave 2", decisions.md 2026-12-18 lines, plan.md tasks 34-36, tasks/wave-brief.md.
-**Notes:** never start the bot (.env has a live token). Merged worktrees may be removed without asking.
+**Where:** branch `restructure`. Wave 2 (tasks 34-36) merged; check 1200 PASS + 19 xfail, seams PASS; `baseline` = 9c3f130 (old: baseline-v5), scope UNCHANGED.
+**In flight:** none; wave-2 worktrees removed.
+**Open:** TX-12 waits for a detector comparison (lingua etc., W2-4). BT-5 not fixed by decision (W2-5; its xfail stays). D8 and the wave-3 list in tasks/bugs/INDEX.md. MAX_LANGUAGE_LABEL now unused (wave-3 cleanup).
+**Next:** plan wave 3 with the user, or the TX-12 detector comparison.
+**Read first:** tasks/bugs/INDEX.md, decisions.md (2026-12-18 lines), plan.md tasks 34-36, tasks/wave-brief.md.
+**Notes:** never start the bot (.env has a live token). Merged worktrees may be removed without asking. Never use bare git stash (shared with worktrees).

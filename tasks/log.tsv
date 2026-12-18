@@ -303,3 +303,4 @@
 2026-12-18 11:58:04	35	built	verify round 2: /ask charged+stored on model answer; check PASS (1143)
 2026-12-18 11:58:15	35	verify	NO CONCERNS
 2026-12-18 11:58:24	35	done	verify round 3 NO CONCERNS (round 1: 4 defects fixed; round 2: 1 defect fixed, 1 ruled by decision)
+2026-12-18 11:59:22	orch	note	wave 2 merged (34, 35; 36 on branch): check 1200 PASS + 19 xfail, seams PASS, scope 15 areas explained; baseline moved ad36f30 -> 9c3f130 (baseline-v5 kept)

@@ -75,3 +75,4 @@
 2026-12-18  Task 35 BT-7 design revised (replaces the "each HTTP request" part of the task 35 line above): `complete` raises NoKeyAvailable when no request was sent; translate_batch/translate_single call `on_sent` once per call that reached the API, so api_calls stays one per call, failover included (orchestrator; told to the user)
 2026-12-18  BT-21 follow-up: a post-failure alert written only to the console uses up its POST_FAILURE_ALERT_INTERVAL window like a posted one (stops console spam); the two "does not use up the window" pins are inverted (orchestrator; told to the user)
 2026-12-18  CM-7 detail: an /ask call is charged and its turn stored once the model returned an answer, even if showing it fails; it is given back only when no answer came (orchestrator)
+2026-12-18  `baseline` tag moved ad36f30 -> 9c3f130 (wave 2, tasks 34-36 included); the old tag is kept as `baseline-v5`; check-scope UNCHANGED (orchestrator, under the user's standing OK for wave 2)
