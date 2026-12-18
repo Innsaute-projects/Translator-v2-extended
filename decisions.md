@@ -102,3 +102,4 @@
 2026-12-18  Setting descriptions approved as drafted (16 lines, BATCH_*, ASK_DAILY_LIMIT and DETECTION_TARGET_CONFIDENCE reworded by the user's review) (user)
 2026-12-18  Cleanup CL-DC-1..10 approved, incl. CL-DC-3's probe edit and CL-DC-4 (removing the finished .env migration); CL-DC-11 added and approved: /stats moves out of commands/glossary.py into its own module (user)
 2026-12-18  CL-DC-4 is applied as its own last commit, so it can be dropped if the host's data/guild_config.json lacks "migrated_env": true (orchestrator; the user was asked to confirm the flag before deploying)
+2026-12-18  CL-DC-4 held back: the one-time .env migration stays until the restructured bot has run on the host and its data/guild_config.json shows "migrated_env": true (no guild_config.json exists locally; the new code is not deployed yet) (orchestrator, per the CL-DC-4 condition; told to the user)

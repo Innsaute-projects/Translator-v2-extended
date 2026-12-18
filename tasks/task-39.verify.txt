@@ -1,0 +1,11 @@
+CONCERNS 2
+Reviewed 0baa23f..c278d70
+Concerns:
+1. CL-DC-4 (core.py on_ready, stores/guild_config.py, config.py): the proposal said migrated_env must be confirmed true in the live data/guild_config.json before deleting; nothing in the log or report shows that check, and data/ in the main checkout has no guild_config.json at all (migrate_env always saves it), so the migration has apparently NOT run on the live data. If the live bot never ran the migration, per-server OUTPUT_MODE/TRANSLATIONS_CHANNEL_ID from .env and WATCHED_CHANNEL_IDS scoping are now never applied, and servers would auto-translate in every channel they had switched on instead of only the watched ones. Irreversible once the first save drops the key.
+2. CL-DC-4 removed the `_migrated()` gate: previously auto-translate and reactions did nothing until migration finished, now they run from on_ready/first message. Also a stale WATCHED_CHANNEL_IDS in .env is silently ignored (the old warning is gone). Check any test or doc still relying on the gate.
+Other changes looked at (no concern): _foreign_language shared by on_message and edits (same checks, same order); gather_context inlining of history fetch (same HTTPException handling); /stats moved to commands/stats.py (body identical, registered after glossary; sync fingerprint sorts so order is harmless); ask.py constants moved above register (module-level, used only at call time); display_setting/SETTING_SCOPES/MAX_LANGUAGE_LABEL removals (no remaining readers per module_map); usage.py helper renames (private); comment/docstring-only edits.
+Design choices:
+- Delete the whole one-time .env migration rather than keep it: approved by user (CL-DC-1..11), but the "confirm migrated_env is true" precondition is not shown as done.
+- guild_config.json shape becomes {"guilds": ...}; an old file with migrated_env loads and drops the key on next save: owner choice (approved row in task-39.tsv).
+- /stats lives in its own module and register order changed: user approved CL-DC-11.
+- Command registration order comment now says order does not matter: owner's claim (sync fingerprint sorts); not checked beyond the comment.
