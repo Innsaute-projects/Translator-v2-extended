@@ -965,6 +965,54 @@ Shared:      config.py and admin.py with task 39 (39 only proposes there until 4
 Done-check:  `check` PASS; `check-seams` PASS; `check-scope --label task-40` areas only in Owns; approval rows for the
              /config command snapshot citing the decisions.md 2026-12-18 description lines
 
+
+### Wave 3: tasks 41-44, one batch (tasks/bugs/INDEX.md "Wave 3"; decisions.md 2026-12-18 W3-1..W3-10)
+Every group reads tasks/wave-brief.md and, per finding, its entry in tasks/findings/<AREA>.md and its section in
+tasks/bugs/wave3-recheck.md (current location and the corrected fix idea, which overrides the finding's Fix idea).
+
+### Task 41: 3/A bot core   [owner]
+Model:       opus
+Owns:        translatebot/bot/core.py, translatebot/api/client.py, tests/pin/BT/**, tests/multi/test_isolation.py and
+             tests/regress/test_ms_1_*.py (the `_posts` references only), tests/regress/test_bt_*.py (new),
+             in tests/hunt/BT/** only the tests of BT-10, -11, -12, -14, -15, -16, -17, -18, -19, -20
+Produces:    BT-10, BT-11, BT-12 (W3-10), BT-16, BT-17, BT-18 (W3-7), BT-19, BT-20; W3-1: the bot never deletes a
+             translation post (remove `_delete_posts` and the `_posts` map; deleted messages still drop their waiting
+             requests); BT-14 and BT-15 hunt tests are removed or rewritten to pin W3-1 (list which)
+Does NOT:    stores, commands, text.py, config.py
+Shared:      on_guild_remove: this task leaves its `auth.revoke` as is; task 42 adds a separate listener for the rest of
+             ST-18. BT-18's shutdown and BT-20's session close both go in `close()`.
+Done-check:  each listed hunt test passes without its marker (BT-14/15 as noted); `check` PASS; `check-scope --label
+             task-41` areas only in Owns
+
+### Task 42: 3/S stores and cleanup   [owner]
+Owns:        translatebot/stores/*.py, translatebot/cache.py, translatebot/commands/moderation.py,
+             translatebot/commands/__init__.py (registering the new module only), translatebot/bot/forget.py (new),
+             tests/pin/ST/**, tests/pin/CM/test_glossary_moderation.py, tests/regress/test_st_*.py, test_cm_11_*.py,
+             test_cm_14_*.py (new), tasks/approved-changes/task-42.tsv; in tests/hunt/** only ST-14, ST-16, ST-18,
+             CM-11, CM-14
+Produces:    ST-14, ST-16, CM-11; ST-18 per W3-4/W3-5: each store gets the methods to forget a guild / a channel;
+             bot/forget.py registers listeners (bot.add_listener) for guild remove, channel delete, thread delete and
+             startup (servers no longer joined; expired mutes); CM-14 per W3-8 ("follow server" choice +
+             `AutoTranslateStore` clear; command snapshot row)
+Does NOT:    bot/core.py (its on_guild_remove keeps auth.revoke; yours deletes everything else, activation included
+             through the auth store's method)
+Shared:      see task 41
+Done-check:  as task 41, label task-42
+
+### Task 43: 3/C commands   [owner]
+Owns:        translatebot/commands/translate.py, translatebot/commands/apikey.py, translatebot/commands/ask.py,
+             tests/pin/CM/test_translate.py, tests/pin/CM/test_admin_apikey.py (apikey tests only), tests/pin/CM/test_ask.py,
+             tests/regress/test_cm_12_*.py, test_cm_13_*.py, test_cm_15_*.py, test_new_1_*.py (new);
+             in tests/hunt/CM/** only CM-12, CM-13, CM-15
+Produces:    CM-12, CM-13, CM-15; NEW-1 per W3-6 (the reply text only)
+Shared:      none
+Done-check:  as task 41, label task-43
+
+### Task 44: 3/M small fixes   [orchestrator, small]
+Owns:        translatebot/config.py (_force_emoji, _optional_id), translatebot/text.py (_clean_for_detection),
+             tests/pin/TX/**, tests/regress/test_tx_17_*.py .. test_tx_19_*.py; in tests/hunt/TX/** only TX-17, -18, -19
+Produces:    TX-17 (W3-9), TX-18, TX-19
+
 ---
 
 ## Fixtures and stubs

@@ -109,3 +109,10 @@ Decisions: decisions.md lines dated 2026-12-18 (W2-1 to W2-10). Base: see the lo
 - BH-TX-12 short English called foreign, BH-TX-14 Indonesian read as Tagalog: fixed by lingua (W3-D1).
 - BH-TX-16 (merged duplicate: BH-TX-21, 2026-12-18 detector comparison): MIN_TEXT_LENGTH (8 characters) drops short Chinese/Japanese/Korean
   messages before detection, so they are never translated ("我们又输了"). Fix W3-D4.
+
+## Wave 3 (2026-12-18; re-check: tasks/bugs/wave3-recheck.md, whose corrected fix ideas apply; decisions W3-1..W3-10)
+### 3A bot core (task 41): BT-10, BT-11, BT-12 (W3-10), BT-16, BT-17, BT-18 (W3-7), BT-19, BT-20, W3-1 (posts never deleted)
+### 3S stores and cleanup (task 42): ST-14, ST-16, ST-18 (W3-4, W3-5), CM-11, CM-14 (W3-8)
+### 3C commands (task 43): CM-12, CM-13, CM-15, NEW-1 (W3-6)
+### 3M small, orchestrator (task 44): TX-17 (W3-9), TX-18, TX-19
+### Not fixed: TX-15 (W3-3, not a bug); BT-14, BT-15 (moot by W3-1); BT-5 (W2-5)
