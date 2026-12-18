@@ -390,3 +390,4 @@
 2026-12-18 14:36:57	45	built	/apikey reset; check 1340 PASS + 1 xfail; snapshots rewritten (approved rows 37-45 archived); base 0d4a98f
 2026-12-18 14:37:16	45	verify	NO CONCERNS
 2026-12-18 14:37:23	45	done	verify NO CONCERNS
+2026-12-18 14:39:09	orch	note	CHANGELOG.md committed
