@@ -16,6 +16,7 @@ GLOBAL_NOTE = "\n-# This setting is bot-wide — it affects every server."
 SAVE_NOTE = "\n-# ⚠️ Couldn't save to disk: this lasts until the bot restarts."
 DENIED = "Only the server owner, an administrator or the bot owner can view or change this server's settings."
 ALPHA, BETA = (111, 3000), (222, 4000)
+TARGET_DESC = "Language messages are translated into (a code like en, ja, zh-cn)."
 
 
 async def _run(fake_discord, action, user_id, where=ALPHA, **options):
@@ -90,7 +91,8 @@ async def test_a_server_key_has_no_bot_wide_value(flow_bot, fake_discord, action
 async def test_a_channel_setting_must_name_a_channel_of_this_server(flow_bot, fake_discord, key):
     for value in ("3000", "999"):  # Alpha's channel, and no channel at all
         reply = await _run(fake_discord, "set", 205, BETA, key=key, value=value)
-        assert reply.content == f"❌ Invalid value for `{key}`: must be a text channel of this server"
+        assert reply.content == (f"❌ Invalid value for `{key}`: must be a text channel of this server"
+                                 f"\n-# {SETTINGS[key].description}")
     assert flow_bot.guild_config.overrides(222) == {}
     reply = await _run(fake_discord, "set", 205, BETA, key=key, value="4001")
     assert reply.content == f"✅ `{key}` updated to `4001`." + SERVER_NOTE
@@ -103,7 +105,8 @@ async def test_only_text_and_announcement_channels_are_accepted(flow_bot, fake_d
     news = fake_discord.text_channel(beta, 4006, "announcements")
     news._type = discord.ChannelType.news.value
     voice = await _run(fake_discord, "set", 205, BETA, key="LOG_CHANNEL_ID", value="4005")
-    assert voice.content == "❌ Invalid value for `LOG_CHANNEL_ID`: must be a text channel of this server"
+    assert voice.content == ("❌ Invalid value for `LOG_CHANNEL_ID`: must be a text channel of this server"
+                             f"\n-# {SETTINGS['LOG_CHANNEL_ID'].description}")
     assert (await _run(fake_discord, "set", 205, BETA, key="LOG_CHANNEL_ID", value="4006")).content.startswith("✅")
     assert flow_bot.settings_for(222).LOG_CHANNEL_ID == 4006
 
@@ -118,7 +121,8 @@ async def test_the_bot_owner_may_point_the_bot_wide_log_channel_anywhere(flow_bo
 async def test_dedicated_mode_needs_this_servers_channel_first(flow_bot, fake_discord):
     refused = await _run(fake_discord, "set", 205, BETA, key="OUTPUT_MODE", value="dedicated_channel")
     assert refused.content == ("❌ Invalid value for `OUTPUT_MODE`: "
-                               "TRANSLATIONS_CHANNEL_ID is required when OUTPUT_MODE=dedicated_channel")
+                               "TRANSLATIONS_CHANNEL_ID is required when OUTPUT_MODE=dedicated_channel"
+                               "\n-# Post translations under each message, or all in one channel.")
     await _run(fake_discord, "set", 205, BETA, key="TRANSLATIONS_CHANNEL_ID", value="4001")
     assert (await _run(fake_discord, "set", 205, BETA, key="OUTPUT_MODE", value="dedicated_channel")).content.startswith("✅")
     blocked = await _run(fake_discord, "reset", 205, BETA, key="TRANSLATIONS_CHANNEL_ID")
@@ -133,7 +137,8 @@ async def test_a_servers_batch_rule_uses_its_own_values(flow_bot, fake_discord):
     await _run(fake_discord, "set", 205, BETA, key="MAX_BATCH_AGE_SECONDS", value="40")
     assert (await _run(fake_discord, "set", 205, BETA, key="BATCH_WINDOW_SECONDS", value="20")).content.startswith("✅")
     refused = await _run(fake_discord, "set", 205, BETA, key="MAX_BATCH_AGE_SECONDS", value="10")
-    assert refused.content.endswith("MAX_BATCH_AGE_SECONDS must be >= BATCH_WINDOW_SECONDS")
+    assert refused.content.startswith("❌ Invalid value for `MAX_BATCH_AGE_SECONDS`: MAX_BATCH_AGE_SECONDS must be >= "
+                                      "BATCH_WINDOW_SECONDS\n-# ")
     assert (await _run(fake_discord, "set", 205, ALPHA, key="MAX_BATCH_AGE_SECONDS", value="10")).content.startswith("✅")
 
 
@@ -229,20 +234,21 @@ async def test_show_lists_every_setting_with_its_source(flow_bot, fake_discord):
     assert reply.ephemeral and reply.content is None
     fields = {field.name: field.value for field in reply.embed.fields}
     assert list(fields) == list(SETTINGS)
-    assert fields["TARGET_LANGUAGE"] == "`ja` · this server"
-    assert fields["MIN_TEXT_LENGTH"] == "`4` · bot-wide"
-    assert fields["OUTPUT_MODE"] == "`same_channel` · default"
-    assert fields["ASK_DAILY_LIMIT"] == "`20` · default · bot owner only"
+    assert all(fields[key].endswith(f"\n*{setting.description}*") for key, setting in SETTINGS.items())
+    assert fields["TARGET_LANGUAGE"] == f"`ja` · this server\n*{TARGET_DESC}*"
+    assert fields["MIN_TEXT_LENGTH"].startswith("`4` · bot-wide\n")
+    assert fields["OUTPUT_MODE"].startswith("`same_channel` · default\n")
+    assert fields["ASK_DAILY_LIMIT"].startswith("`20` · default · bot owner only\n")
     alpha = await _run(fake_discord, "show", 205, ALPHA, key="TARGET_LANGUAGE")
-    assert alpha.content == "`TARGET_LANGUAGE`: `en` · default"
+    assert alpha.content == f"`TARGET_LANGUAGE`: `en` · default\n-# {TARGET_DESC}"
 
 
 async def test_the_bot_owner_also_sees_the_bot_wide_value(flow_bot, fake_discord):
     await _run(fake_discord, "set", 205, BETA, key="TARGET_LANGUAGE", value="ja")
     owner = await _run(fake_discord, "show", 100, BETA, key="TARGET_LANGUAGE")
-    assert owner.content == "`TARGET_LANGUAGE`: `ja` · this server (bot-wide: `en`)"
+    assert owner.content == f"`TARGET_LANGUAGE`: `ja` · this server (bot-wide: `en`)\n-# {TARGET_DESC}"
     admin_view = await _run(fake_discord, "show", 205, BETA, key="TARGET_LANGUAGE")
-    assert admin_view.content == "`TARGET_LANGUAGE`: `ja` · this server"
+    assert admin_view.content == f"`TARGET_LANGUAGE`: `ja` · this server\n-# {TARGET_DESC}"
 
 
 # --- failed saves (decisions.md W3) ---

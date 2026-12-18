@@ -160,7 +160,8 @@ async def test_bot_wide_setting_is_refused_to_admins_but_shown(flow_bot, fake_di
     assert (change.kind, change.ephemeral, change.content) == (
         "response", True, "Only the bot owner can change ASK_DAILY_LIMIT.")
     view = await _config(fake_discord, 205, "ASK_DAILY_LIMIT")
-    assert view.content == "`ASK_DAILY_LIMIT`: `20` · default · bot owner only"
+    assert view.content == ("`ASK_DAILY_LIMIT`: `20` · default · bot owner only\n"
+                            "-# How many /ask questions each person gets per day (resets 00:00 UTC).")
     assert cfg.ASK_DAILY_LIMIT == 20
     assert not any(line.startswith("ASK_DAILY_LIMIT") for line in _env_lines())
 
@@ -190,16 +191,21 @@ async def test_config_needs_an_activated_server(flow_bot, fake_discord):
 
 async def test_config_show_one_setting(flow_bot, fake_discord):
     reply = await _config(fake_discord, 205, "MIN_TEXT_LENGTH")
-    assert (reply.kind, reply.ephemeral, reply.content) == ("response", True, "`MIN_TEXT_LENGTH`: `8` · default")
+    assert (reply.kind, reply.ephemeral, reply.content) == (
+        "response", True, "`MIN_TEXT_LENGTH`: `8` · default\n"
+        "-# Shorter messages aren't auto-translated (Chinese/Japanese/Korean exempt).")
 
 
 async def test_invalid_values_are_refused_and_change_nothing(flow_bot, fake_discord):
     before = flow_bot.revision
     low = await _config(fake_discord, 205, "MIN_TEXT_LENGTH", "0")
-    assert (low.ephemeral, low.content) == (True, "❌ Invalid value for `MIN_TEXT_LENGTH`: must be 1 or greater")
+    assert (low.ephemeral, low.content) == (True, (
+        "❌ Invalid value for `MIN_TEXT_LENGTH`: must be 1 or greater\n"
+        "-# Shorter messages aren't auto-translated (Chinese/Japanese/Korean exempt)."))
     language = await _config(fake_discord, 205, "TARGET_LANGUAGE", "klingon")
     assert language.content == (
-        "❌ Invalid value for `TARGET_LANGUAGE`: must be a language code like 'en', 'fr', 'ja' or 'zh-cn'")
+        "❌ Invalid value for `TARGET_LANGUAGE`: must be a language code like 'en', 'fr', 'ja' or 'zh-cn'\n"
+        "-# Language messages are translated into (a code like en, ja, zh-cn).")
     assert cfg.MIN_TEXT_LENGTH == 8 and cfg.TARGET_LANGUAGE == "en"
     assert flow_bot.guild_config.overrides(111) == {}
     assert flow_bot.revision == before
@@ -210,7 +216,8 @@ async def test_value_breaking_a_cross_setting_rule_is_refused(flow_bot, fake_dis
     # flow_bot sets BATCH_WINDOW_SECONDS to 0.01, so a max batch age of 0.001 breaks config_problems()
     reply = await _config(fake_discord, 205, "MAX_BATCH_AGE_SECONDS", "0.001")
     assert reply.content == (
-        "❌ Invalid value for `MAX_BATCH_AGE_SECONDS`: MAX_BATCH_AGE_SECONDS must be >= BATCH_WINDOW_SECONDS")
+        "❌ Invalid value for `MAX_BATCH_AGE_SECONDS`: MAX_BATCH_AGE_SECONDS must be >= BATCH_WINDOW_SECONDS\n"
+        "-# Sends a busy channel's batch anyway once it's this many seconds old.")
     assert flow_bot.settings_for(111).MAX_BATCH_AGE_SECONDS == 30.0 and flow_bot.guild_config.overrides(111) == {}
 
 

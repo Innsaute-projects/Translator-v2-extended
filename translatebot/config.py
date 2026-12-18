@@ -368,13 +368,15 @@ class Setting:
     """One editable setting. `key` is both the .env variable and the attribute on `cfg`; `parse` turns the raw
     text into the value (raising ValueError with a user-facing reason). `blank_means_default` is False only
     where a blank value is meaningful (FORCE_TRANSLATE_EMOJI: blank turns it off). `scope` is one of
-    SETTING_SCOPES and decides who may change the value (see /config)."""
+    SETTING_SCOPES and decides who may change the value (see /config). `description` is the one line /config shows
+    next to the key."""
     key: str
     default: str
     parse: Callable[[str], Any]
     invalidates_cache: bool = False
     blank_means_default: bool = True
     scope: str = "guild"
+    description: str = ""
 
     def parse_raw(self, raw: Optional[str]) -> Any:
         """The value for raw text as .env or guild_config.json holds it: None, or a blank where blank means the
@@ -389,25 +391,41 @@ CHANNEL_SETTINGS = ("TRANSLATIONS_CHANNEL_ID", "LOG_CHANNEL_ID")
 
 # Order matters: it is the order /config lists them and load_config reports errors in.
 SETTINGS: Dict[str, Setting] = {setting.key: setting for setting in [
-    Setting("TARGET_LANGUAGE", "en", _language_code, invalidates_cache=True),
-    Setting("BATCH_WINDOW_SECONDS", "5", _number(float, positive=True)),
-    Setting("MAX_BATCH_AGE_SECONDS", "30", _number(float, positive=True)),
-    Setting("API_CALL_INTERVAL_SECONDS", "5.0", _number(float, 0), scope="global"),
-    Setting("ASK_DAILY_LIMIT", "20", _number(int, 0), scope="global"),
-    Setting("OUTPUT_MODE", "same_channel", _choice("same_channel", "dedicated_channel"), scope="server"),
-    Setting("TRANSLATIONS_CHANNEL_ID", "", _optional_id, scope="server"),
-    Setting("MAX_CONTEXT_TOKENS", "5000", _number(int, positive=True), scope="global"),
+    Setting("TARGET_LANGUAGE", "en", _language_code, invalidates_cache=True,
+            description="Language messages are translated into (a code like en, ja, zh-cn)."),
+    Setting("BATCH_WINDOW_SECONDS", "5", _number(float, positive=True),
+            description="Collects a channel's messages into one call until it's quiet this long."),
+    Setting("MAX_BATCH_AGE_SECONDS", "30", _number(float, positive=True),
+            description="Sends a busy channel's batch anyway once it's this many seconds old."),
+    Setting("API_CALL_INTERVAL_SECONDS", "5.0", _number(float, 0), scope="global",
+            description="Minimum seconds between two model calls, across all API keys."),
+    Setting("ASK_DAILY_LIMIT", "20", _number(int, 0), scope="global",
+            description="How many /ask questions each person gets per day (resets 00:00 UTC)."),
+    Setting("OUTPUT_MODE", "same_channel", _choice("same_channel", "dedicated_channel"), scope="server",
+            description="Post translations under each message, or all in one channel."),
+    Setting("TRANSLATIONS_CHANNEL_ID", "", _optional_id, scope="server",
+            description="Where translations go when OUTPUT_MODE is dedicated_channel."),
+    Setting("MAX_CONTEXT_TOKENS", "5000", _number(int, positive=True), scope="global",
+            description="Size limit for one model call (about 4 characters per token)."),
     # Detection: a message counts as foreign (and is translated) when its likeliest language isn't TARGET_LANGUAGE and
     # the detector's confidence that it is in TARGET_LANGUAGE is below this (0-1). Higher: more messages count as
     # foreign (1: the likeliest language alone decides); 0: none do.
-    Setting("DETECTION_TARGET_CONFIDENCE", "0.05", _number(float, 0.0, 1.0)),
-    Setting("MIN_TEXT_LENGTH", "8", _number(int, 1)),
-    Setting("MAX_CONTEXT_MESSAGES", "5", _number(int, 0)),
-    Setting("TRANSLATION_NOTE_PERSONALITY", "", _personality, invalidates_cache=True),
-    Setting("ENABLE_REASONING", "true", _flag, scope="global"),
-    Setting("REASONING_EFFORT", "low", _choice("low", "medium", "high"), scope="global"),
-    Setting("LOG_CHANNEL_ID", "", _optional_id),
-    Setting("FORCE_TRANSLATE_EMOJI", "\U0001F310", _force_emoji, blank_means_default=False),
+    Setting("DETECTION_TARGET_CONFIDENCE", "0.05", _number(float, 0.0, 1.0),
+            description="Sensitivity, 0-1: higher translates more messages, lower fewer."),
+    Setting("MIN_TEXT_LENGTH", "8", _number(int, 1),
+            description="Shorter messages aren't auto-translated (Chinese/Japanese/Korean exempt)."),
+    Setting("MAX_CONTEXT_MESSAGES", "5", _number(int, 0),
+            description="Earlier messages sent along with each one to explain it (0 = none)."),
+    Setting("TRANSLATION_NOTE_PERSONALITY", "", _personality, invalidates_cache=True,
+            description='Tone of the explanation notes, e.g. "friendly". Empty = neutral.'),
+    Setting("ENABLE_REASONING", "true", _flag, scope="global",
+            description="Let the model think before answering (slower, often better)."),
+    Setting("REASONING_EFFORT", "low", _choice("low", "medium", "high"), scope="global",
+            description="How long the model thinks when reasoning is on: low, medium, high."),
+    Setting("LOG_CHANNEL_ID", "", _optional_id,
+            description="Channel for the bot's alerts (failed posts, API key problems)."),
+    Setting("FORCE_TRANSLATE_EMOJI", "\U0001F310", _force_emoji, blank_means_default=False,
+            description="Reacting with this emoji translates a message. Empty = off."),
 ]}
 
 # The loaded values of SETTINGS, one attribute per key. Empty until load_config() runs; always read it
