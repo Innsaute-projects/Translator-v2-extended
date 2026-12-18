@@ -1,0 +1,16 @@
+# base baseline, 169 areas probed
+CHANGED translatebot/bot/core.py:TranslateBot._post_translations[pin-bt]/requeued  diff: tasks/scope/batch-wave-3/translatebot_bot_core.py_TranslateBot._post_translations_pin-bt__requeued.diff
+CHANGED translatebot/bot/core.py:TranslateBot._take_packed[bt]  diff: tasks/scope/batch-wave-3/translatebot_bot_core.py_TranslateBot._take_packed_bt_.diff
+CHANGED translatebot/bot/core.py:TranslateBot._take_packed[pin-bt]  diff: tasks/scope/batch-wave-3/translatebot_bot_core.py_TranslateBot._take_packed_pin-bt_.diff
+CHANGED translatebot/cache.py:TranslationCache.put[hunt-st]  diff: tasks/scope/batch-wave-3/translatebot_cache.py_TranslationCache.put_hunt-st_.diff
+CHANGED translatebot/commands/moderation.py:register[cm]  diff: tasks/scope/batch-wave-3/translatebot_commands_moderation.py_register_cm_.diff
+CHANGED translatebot/commands:/autotranslate  diff: tasks/scope/batch-wave-3/translatebot_commands__autotranslate.diff
+CHANGED translatebot/config.py:SETTINGS/FORCE_TRANSLATE_EMOJI  diff: tasks/scope/batch-wave-3/translatebot_config.py_SETTINGS_FORCE_TRANSLATE_EMOJI.diff
+CHANGED translatebot/config.py:parsers[pin]/_force_emoji  diff: tasks/scope/batch-wave-3/translatebot_config.py_parsers_pin___force_emoji.diff
+CHANGED translatebot/config.py:parsers[pin]/_optional_id  diff: tasks/scope/batch-wave-3/translatebot_config.py_parsers_pin___optional_id.diff
+CHANGED translatebot/config.py:parsers[tx]/_force_emoji  diff: tasks/scope/batch-wave-3/translatebot_config.py_parsers_tx___force_emoji.diff
+CHANGED translatebot/config.py:parsers[tx]/_optional_id  diff: tasks/scope/batch-wave-3/translatebot_config.py_parsers_tx___optional_id.diff
+CHANGED translatebot/stores/guild.py:MuteStore.unmute[hunt-st]  diff: tasks/scope/batch-wave-3/translatebot_stores_guild.py_MuteStore.unmute_hunt-st_.diff
+CHANGED translatebot/text.py:detect_foreign_language[tx]  diff: tasks/scope/batch-wave-3/translatebot_text.py_detect_foreign_language_tx_.diff
+CHANGED translatebot/text.py:helpers[tx]/_clean_for_detection  diff: tasks/scope/batch-wave-3/translatebot_text.py_helpers_tx___clean_for_detection.diff
+CHANGED 14 areas

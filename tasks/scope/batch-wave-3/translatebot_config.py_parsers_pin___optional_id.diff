@@ -1,0 +1,5 @@
+--- baseline
++++ current
+@@ -1 +1 @@
+-[None, None, 12, 34, 'ValueError: must be a numeric ID', 'ValueError: must be a numeric ID', 'ValueError: must be a numeric ID', None, None, 7, "ValueError: invalid literal for int() with base 10: '²'"]
++[None, None, 12, 34, 'ValueError: must be a numeric ID', 'ValueError: must be a numeric ID', 'ValueError: must be a numeric ID', None, None, 7, 'ValueError: must be a numeric ID']

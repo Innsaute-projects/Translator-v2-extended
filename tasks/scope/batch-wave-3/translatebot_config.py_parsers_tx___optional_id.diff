@@ -1,0 +1,5 @@
+--- baseline
++++ current
+@@ -1 +1 @@
+-["ValueError: invalid literal for int() with base 10: '²'", 3, 12, 'ValueError: must be a numeric ID']
++['ValueError: must be a numeric ID', 'ValueError: must be a numeric ID', 12, 'ValueError: must be a numeric ID']
