@@ -16,7 +16,7 @@ from translatebot.prompts import BATCH_PROMPT, SINGLE_PROMPT, render_prompt
 from translatebot.cache import TranslationResult
 from translatebot.api.parsing import (
     TranslationItem, _prompt_budget, APIError, _retry_after, _extract_json, _result_from_entry, _is_whole_skip, _parse_batch,
-    GapCounts, batch_payload, single_payload,
+    batch_payload, single_payload,
 )
 from translatebot.api.keys import ApiKey, ApiKeyStore
 
@@ -226,15 +226,14 @@ class TranslationAPIClient:
     async def translate_batch(
         self, items: List[TranslationItem], target_language: str, glossary_terms: Optional[List[str]],
         key: Optional[ApiKey] = None, *, personality: str, max_context: int,
-        gap_counts: Optional[GapCounts] = None, on_sent: Optional[Callable[[], None]] = None,
+        on_sent: Optional[Callable[[], None]] = None,
     ) -> List[TranslationResult]:
         """One result per item, in order. Items already in the target language come back skipped. The items (one
-        server) go as per-channel transcripts (batch_payload) with `gap_counts` (the messages left out at each of
-        transcript_gaps; a gap not counted reads "... more messages ..."), and no gap lines when `max_context` (the
-        server's MAX_CONTEXT_MESSAGES) is 0. `personality` is the server's note tone ("" for none). `on_sent` is
-        called once if the call reached the API."""
+        server) go as per-channel transcripts (batch_payload), with gap lines unless `max_context` (the server's
+        MAX_CONTEXT_MESSAGES) is 0. `personality` is the server's note tone ("" for none). `on_sent` is called once
+        if the call reached the API."""
         system_prompt = render_prompt(BATCH_PROMPT, target_language, glossary_terms, personality, max_context)
-        payload, order = batch_payload(items, (gap_counts or {}) if max_context > 0 else None)
+        payload, order = batch_payload(items, max_context)
         what = f"A batch of {len(items)} message(s)"
         try:
             content = await self._complete_translation(system_prompt, payload, key=key, on_sent=on_sent, what=what)

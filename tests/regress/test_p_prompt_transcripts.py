@@ -11,7 +11,7 @@ from translatebot import context
 from translatebot.cache import TranslationResult
 from translatebot.api.parsing import TranslationItem, batch_payload, gap_line
 from translatebot.config import cfg, language_name
-from translatebot.context import ContextMessage
+from translatebot.context import ContextMessage, earlier_limit
 from translatebot.prompts import BATCH_PROMPT, SINGLE_PROMPT, render_prompt
 
 GERMAN = "Guten Morgen, wie geht es euch allen heute? Ich hoffe, ihr habt gut geschlafen."
@@ -261,40 +261,50 @@ async def test_a_range_keeps_ignored_messages_as_context(flow_bot, fake_discord,
 
 
 def test_gap_lines():
-    assert [gap_line(n) for n in (1, 2, 99, 100, 250, None)] == [
-        "... 1 more message ...", "... 2 more messages ...", "... 99 more messages ...", "... 100+ more messages ...",
-        "... 100+ more messages ...", "... more messages ..."]
+    assert [gap_line(n, 50) for n in (1, 2, 49, 50, 80, None)] == [
+        "... 1 more message ...", "... 2 more messages ...", "... 49 more messages ...", "... 50+ more messages ...",
+        "... 50+ more messages ...", "... more messages ..."]
+    assert gap_line(30, 30) == "... 30+ more messages ..."  # MAX_CONTEXT_MESSAGES 70: the page leaves 30 ids
 
 
-def test_a_gap_counted_as_zero_writes_no_line():
-    items = [TranslationItem("a", context=(ContextMessage(1, "Ben", "x"),), message_id=2, channel_id=9),
-             TranslationItem("b", message_id=3, channel_id=9)]
-    transcript = lambda counts: batch_payload(items, counts)[0]["channels"][0]["transcript"]
-    assert transcript({(2, 3): 0}) == [{"author": "Ben", "text": "x"}, {"id": 0, "text": "a"}, {"id": 1, "text": "b"}]
-    assert transcript({(2, 3): 7})[2] == "... 7 more messages ..."
-    assert transcript({})[2] == "... more messages ..."  # not counted
-    assert len(transcript(None)) == 3  # MAX_CONTEXT_MESSAGES 0: no gap lines
+def test_one_history_page_per_item():
+    assert [earlier_limit(n) for n in (1, 5, 50, 70, 100, 150)] == [50, 50, 50, 30, 0, 0]
 
 
-async def test_a_long_gap_reads_100_plus(flow_bot, fake_discord, fake_model):
+def test_gap_counts_come_from_the_items_earlier_ids():
+    def transcript(earlier, max_context=5):
+        items = [TranslationItem("a", context=(ContextMessage(1, "Ben", "x"),), message_id=2, channel_id=9),
+                 TranslationItem("b", message_id=10, channel_id=9, earlier_ids=earlier)]
+        return batch_payload(items, max_context)[0]["channels"][0]["transcript"]
+    assert transcript((1, 2)) == [{"author": "Ben", "text": "x"}, {"id": 0, "text": "a"}, {"id": 1, "text": "b"}]  # 0
+    assert transcript((2, 4, 6, 8))[2] == "... 3 more messages ..."
+    assert transcript(tuple(range(3, 9)) + (2,))[2] == "... 6 more messages ..."
+    assert transcript((4, 6))[2] == "... more messages ..."  # fewer ids than the limit, not reaching back: not known
+    assert transcript(None)[2] == "... more messages ..."  # not taken
+    assert transcript(tuple(range(3, 10)), max_context=93)[2] == "... 7+ more messages ..."  # the page left 7 ids
+    assert len(transcript((2, 4), max_context=0)) == 3  # MAX_CONTEXT_MESSAGES 0: no gap lines
+
+
+async def test_a_long_gap_reads_50_plus(flow_bot, fake_discord, fake_model):
     flow_bot.guild_config.set(111, "MAX_CONTEXT_MESSAGES", "1")
     fake_model.handler = echo_translator("EN: ")
     channel = fake_discord.channels[3001]
     await fake_discord.say(channel, frieda(fake_discord), GERMAN)
-    earlier(fake_discord, channel, *[f"m{i}" for i in range(102)])
+    earlier(fake_discord, channel, *[f"m{i}" for i in range(52)])
     await fake_discord.say(channel, frieda(fake_discord), GERMAN_2)
     await fake_discord.settle()
     [transcript] = fake_model.requests[0].transcripts
-    assert transcript == [{"id": 0, "author": "Frieda", "text": GERMAN}, "... 100+ more messages ...", ctx("m101"),
+    assert transcript == [{"id": 0, "author": "Frieda", "text": GERMAN}, "... 50+ more messages ...", ctx("m51"),
                           {"id": 1, "author": "Frieda", "text": GERMAN_2}]
 
 
-async def test_a_failed_count_writes_a_gap_line_without_a_number(flow_bot, fake_discord, fake_model, monkeypatch):
+async def test_a_failed_fetch_gives_a_gap_line_without_a_number(flow_bot, fake_discord, fake_model, monkeypatch):
     from translatebot.bot import core
+    real = core.gather_context
 
-    async def refused(channel, after_id, before_id):
-        return None
-    monkeypatch.setattr(core, "count_between", refused)
+    async def refused_for_the_second(message, limit):  # as gather_context answers a Discord error: no messages
+        return [] if message.content == GERMAN_2 else await real(message, limit)
+    monkeypatch.setattr(core, "gather_context", refused_for_the_second)
     flow_bot.guild_config.set(111, "MAX_CONTEXT_MESSAGES", "1")
     fake_model.handler = echo_translator("EN: ")
     channel = fake_discord.channels[3001]
@@ -302,7 +312,27 @@ async def test_a_failed_count_writes_a_gap_line_without_a_number(flow_bot, fake_
     earlier(fake_discord, channel, "x", "y")
     await fake_discord.say(channel, frieda(fake_discord), GERMAN_2)
     await fake_discord.settle()
-    assert fake_model.requests[0].transcripts[0][1] == "... more messages ..."
+    assert fake_model.requests[0].transcripts == [[{"id": 0, "author": "Frieda", "text": GERMAN}, "... more messages ...",
+                                                   {"id": 1, "author": "Frieda", "text": GERMAN_2}]]
+
+
+async def test_gaps_are_counted_before_a_key_is_claimed(flow_bot, fake_discord, fake_model):
+    """Verify round 2: no Discord call is made for a gap once the pack holds a key (history fails from then on)."""
+    flow_bot.guild_config.set(111, "MAX_CONTEXT_MESSAGES", "1")
+    fake_model.handler = echo_translator("EN: ")
+    gate = hold_keys(flow_bot)
+    channel = fake_discord.channels[3001]
+    await fake_discord.say(channel, frieda(fake_discord), GERMAN)
+    earlier(fake_discord, channel, "a", "b", "c", "d")
+    await fake_discord.say(channel, frieda(fake_discord), GERMAN_2)
+    await fake_discord.until(lambda: len(flow_bot._queue) == 2)
+    channel.raise_on["history"] = RuntimeError("no history call after the flush")
+    gate.set()
+    await fake_discord.settle()
+    assert fake_model.requests[0].transcripts == [[{"id": 0, "author": "Frieda", "text": GERMAN},
+                                                   "... 3 more messages ...", ctx("d"),
+                                                   {"id": 1, "author": "Frieda", "text": GERMAN_2}]]
+    assert [p.embed.description for p in channel.sent] == ["EN: " + GERMAN, "EN: " + GERMAN_2]
 
 
 # --- P6: never trimmed ---

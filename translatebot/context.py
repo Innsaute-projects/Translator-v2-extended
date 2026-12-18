@@ -1,7 +1,7 @@
 """Conversation context gathering and formatting for /ask and translation."""
 
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Sequence
 
 import discord
 
@@ -136,19 +136,16 @@ async def gather_context(message: discord.Message, max_messages: int) -> List[di
     return await _preceding_messages(message, max_messages)
 
 
-# count_between counts at most this many messages; a gap line then says "100+" (decisions.md P8).
-GAP_COUNT_LIMIT = 100
+# An item's history fetch stays one Discord page (HISTORY_PAGE messages): with its MAX_CONTEXT_MESSAGES context it
+# also takes the ids of up to GAP_COUNT_LIMIT messages before them, to count a gap before it (decisions.md P8).
+HISTORY_PAGE = 100
+GAP_COUNT_LIMIT = 50
 
 
-async def count_between(channel: Any, after_id: int, before_id: int) -> Optional[int]:
-    """How many messages of `channel` lie between the messages `after_id` and `before_id` (at most GAP_COUNT_LIMIT);
-    None if Discord refuses."""
-    try:
-        return len([m async for m in channel.history(
-            limit=GAP_COUNT_LIMIT, after=discord.Object(after_id), before=discord.Object(before_id))])
-    except discord.HTTPException as exc:
-        logger.warning("Couldn't count the messages left out of a transcript: %s", exc)
-        return None
+def earlier_limit(max_messages: int) -> int:
+    """How many message ids an item's fetch takes before its `max_messages` context messages: GAP_COUNT_LIMIT, or
+    what is left of the one page; a gap line says "<limit>+" when it reaches it."""
+    return max(0, min(GAP_COUNT_LIMIT, HISTORY_PAGE - max_messages))
 
 
 async def gather_channel_history(channel: Any, limit: int) -> List[discord.Message]:

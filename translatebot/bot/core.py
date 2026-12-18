@@ -20,8 +20,10 @@ from translatebot.cache import TranslationResult, TranslationCache, BoundedDict
 from translatebot.stores.guild import GuildAuthStore, AutoTranslateStore, MuteStore, GlossaryStore
 from translatebot.stores.usage import StatsStore, CommandSyncStore, AskConfigStore
 from translatebot.stores.guild_config import GuildConfigStore
-from translatebot.context import ContextMessage, author_name, channel_label, count_between, gather_context, reply_quote
-from translatebot.api.parsing import GapCounts, TranslationItem, batch_budget, transcript_gaps
+from translatebot.context import (
+    ContextMessage, author_name, channel_label, earlier_limit, gather_context, reply_quote,
+)
+from translatebot.api.parsing import TranslationItem, batch_budget
 from translatebot.api.keys import ApiKey, normalize_endpoint, ApiKeyStore
 from translatebot.api.client import TranslationAPIClient
 from translatebot.bot.batching import PendingMessage, TranslationBatch, QueuedItem
@@ -30,29 +32,28 @@ from translatebot.bot.embeds import translation_embed, _followup
 _THREAD_TYPES = (discord.ChannelType.public_thread, discord.ChannelType.private_thread, discord.ChannelType.news_thread)
 
 
-def message_item(message: discord.Message, context: Sequence[ContextMessage] = (), reply_to: str = "") -> TranslationItem:
-    """`message` as an item to translate, with `context` (the messages just before it, oldest first) and the quote
-    of the message it replies to."""
+def message_item(message: discord.Message, context: Sequence[ContextMessage] = (), reply_to: str = "",
+                 earlier_ids: Optional[Tuple[int, ...]] = None) -> TranslationItem:
+    """`message` as an item to translate, with `context` (the messages just before it, oldest first), the quote
+    of the message it replies to and the ids of the messages before its context (TranslationItem.earlier_ids)."""
     return TranslationItem(
         message.content, author=author_name(message.author), reply_to=reply_to, context=tuple(context),
         message_id=message.id, channel_id=message.channel.id, channel=channel_label(message.channel),
-        server=message.guild.name,
+        server=message.guild.name, earlier_ids=earlier_ids,
     )
 
 
-async def translation_item(message: discord.Message, max_messages: int) -> TranslationItem:
+async def translation_item(message: discord.Message, max_messages: int, count_gaps: bool = False) -> TranslationItem:
     """`message` as an item to translate with its context: the `max_messages` messages before it (the server's
-    MAX_CONTEXT_MESSAGES) and, for a reply, the message it replies to."""
-    context = await gather_context(message, max_messages)
-    reply_to = await reply_quote(message, context)
-    return message_item(message, [ContextMessage.of(msg) for msg in context], reply_to)
-
-
-async def gap_counts(items: Sequence[TranslationItem], channels: Dict[int, Any]) -> GapCounts:
-    """The messages left out at each gap of the items' transcripts (decisions.md P8), counted in `channels` (by
-    channel id); None where the count failed."""
-    return {(before, after): await count_between(channels[channel_id], before, after)
-            for channel_id, before, after in transcript_gaps(items)}
+    MAX_CONTEXT_MESSAGES) and, for a reply, the message it replies to. With `count_gaps` (an item that may share a
+    batch transcript) the same one-page history fetch also takes the ids of the earlier_limit messages before the
+    context, so a gap before it is counted with no Discord call when the batch is sent (decisions.md P8)."""
+    extra = earlier_limit(max_messages) if count_gaps and max_messages > 0 else 0
+    fetched = await gather_context(message, max_messages + extra)
+    split = max(0, len(fetched) - max_messages)
+    earlier_ids = tuple(msg.id for msg in fetched[:split]) if extra and fetched else None  # []: the fetch failed
+    reply_to = await reply_quote(message, fetched)
+    return message_item(message, [ContextMessage.of(msg) for msg in fetched[split:]], reply_to, earlier_ids)
 
 
 class TranslateBot(commands.Bot):
@@ -683,7 +684,7 @@ class TranslateBot(commands.Bot):
                 self._queue = [entry for entry in self._queue if entry[0] is not queued]
                 pending = queued
             prepared.append(pending)
-            item = await translation_item(pending.message, settings.MAX_CONTEXT_MESSAGES)
+            item = await translation_item(pending.message, settings.MAX_CONTEXT_MESSAGES, count_gaps=True)
             pending.settings = settings
             new_entries.append((pending, item))
         return cached_entries, cached_results, new_entries
@@ -748,15 +749,11 @@ class TranslateBot(commands.Bot):
         try:
             guild_id = pendings[0].message.guild.id  # a pack is one server with one set of values (_take_packed)
             settings = self._queued_settings(pendings[0])
-            items = [item for _, item in entries]
-            gaps = None
-            if settings.MAX_CONTEXT_MESSAGES > 0:
-                gaps = await gap_counts(items, {p.message.channel.id: p.message.channel for p in pendings})
             logger.info("Sending %d message(s) to %s", len(entries), key.name)
             results = await self.api.translate_batch(
-                items, settings.TARGET_LANGUAGE, self.glossary.terms(guild_id), key=key,
+                [item for _, item in entries], settings.TARGET_LANGUAGE, self.glossary.terms(guild_id), key=key,
                 personality=settings.TRANSLATION_NOTE_PERSONALITY, max_context=settings.MAX_CONTEXT_MESSAGES,
-                gap_counts=gaps, on_sent=lambda: self.stats.record_api_call(guild_id),
+                on_sent=lambda: self.stats.record_api_call(guild_id),
             )
             for (pending, item), result in zip(entries, results):
                 if not (result.failed or result.skipped):

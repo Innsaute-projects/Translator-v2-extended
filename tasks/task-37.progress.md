@@ -20,3 +20,5 @@ check PASS (1213 passed, 19 xfailed); check-seams PASS; check-scope 17 areas, al
 1 language_name only for exact codes; 2 duplicate items get own id rows; 3 D3 comment. check PASS (1215), seams PASS, scope 17
 ## P7/P8 amendment [done]
 ignored context flag; counted gap lines; decisions P7/P8 lines appended (main OK). check PASS 1223, seams PASS, scope 17
+## Verify round 2 concern 5 [done]
+gap counts from earlier_ids taken by the one-page context fetch (min(100, N+50)); no Discord call at send time. check PASS 1225

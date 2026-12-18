@@ -9,7 +9,7 @@ from discord import app_commands
 
 from translatebot.api.parsing import TranslationItem, batch_budget
 from translatebot.bot.batching import PendingMessage
-from translatebot.bot.core import TranslateBot, gap_counts, message_item, translation_item
+from translatebot.bot.core import TranslateBot, message_item, translation_item
 from translatebot.bot.embeds import _followup, translation_embed
 from translatebot.cache import TranslationResult
 from translatebot.commands.helpers import _fetch_linked_message, _guild_id, _readable_channel, _require_activated
@@ -343,11 +343,10 @@ async def _translate_range_messages(bot: TranslateBot, fetched: List[discord.Mes
 
     failed = 0
     if uncached:
-        items = await _range_items(uncached, fetched, settings.MAX_CONTEXT_MESSAGES)
         results = await bot.api.translate_batch(
-            items, target, glossary_terms, personality=settings.TRANSLATION_NOTE_PERSONALITY,
-            max_context=settings.MAX_CONTEXT_MESSAGES, gap_counts=await gap_counts(items, {
-                fetched[0].channel.id: fetched[0].channel}), on_sent=lambda: bot.stats.record_api_call(guild_id),
+            await _range_items(uncached, fetched, settings.MAX_CONTEXT_MESSAGES), target, glossary_terms,
+            personality=settings.TRANSLATION_NOTE_PERSONALITY, max_context=settings.MAX_CONTEXT_MESSAGES,
+            on_sent=lambda: bot.stats.record_api_call(guild_id),
         )
         for msg, result in zip(uncached, results):
             failed += result.failed

@@ -3,14 +3,14 @@
 import json
 from dataclasses import dataclass
 from functools import cached_property
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Set, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from translatebot.config import (
     logger, CHARS_PER_TOKEN, ITEM_OVERHEAD_CHARS, MAX_RATE_LIMIT_COOLDOWN, normalize_language, same_language, cfg,
 )
 from translatebot.prompts import SKIP_SENTINEL, BATCH_PROMPT, render_prompt
 from translatebot.cache import TranslationResult
-from translatebot.context import GAP_COUNT_LIMIT, ContextMessage
+from translatebot.context import ContextMessage, earlier_limit
 
 
 @dataclass
@@ -20,7 +20,8 @@ class TranslationItem:
     `author` is its author_name ("" for text a user typed), `reply_to` the quote of the message it replies to ("" if
     none), `context` the messages just before it in its channel, oldest first and with no gap between them or before
     the message itself. `message_id` and `channel_id` place it in its channel's transcript (0 when it has no message);
-    `channel` and `server` are the names sent with it."""
+    `channel` and `server` are the names sent with it. `earlier_ids` are the ids of up to context.earlier_limit
+    messages just before its context, taken with it to count a gap before it (None when not known)."""
     text: str
     author: str = ""
     reply_to: str = ""
@@ -29,6 +30,7 @@ class TranslationItem:
     channel_id: int = 0
     channel: str = ""
     server: str = ""
+    earlier_ids: Optional[Tuple[int, ...]] = None
 
     def entry(self, number: int) -> Dict[str, Any]:
         """Its transcript entry with "id" `number`."""
@@ -63,8 +65,6 @@ def batch_budget(target_language: str, glossary_terms: Optional[List[str]], pers
 Row = Tuple[int, int, int]
 """A transcript row: (message id, 0, copy) for a message (copy > 0 for the same message queued again), or
 (id of the last context message, 1, item index) for an item with no message."""
-GapCounts = Mapping[Tuple[int, int], Optional[int]]
-"""Messages left out between two message ids of a channel (None: not known)."""
 
 
 def _message_row(row: Row) -> Row:
@@ -80,11 +80,11 @@ def _neighbours(previous: Row, key: Row, links: Set[Tuple[Row, Row]]) -> bool:
 
 def _channel_rows(items: Sequence[TranslationItem]) -> Dict[int, Dict[str, Any]]:
     """Per channel id, in the order the items name them: its name, its rows (row -> item index or ContextMessage:
-    every item and every message of their contexts once, an item replacing its own message's context row) and the
-    pairs of rows an item's context shows to be neighbours."""
+    every item and every message of their contexts once, an item replacing its own message's context row), the
+    pairs of rows an item's context shows to be neighbours, and the earlier_ids known before each item's first row."""
     channels: Dict[int, Dict[str, Any]] = {}
     for index, item in enumerate(items):
-        channel = channels.setdefault(item.channel_id, {"name": item.channel, "rows": {}, "links": set()})
+        channel = channels.setdefault(item.channel_id, {"name": item.channel, "rows": {}, "links": set(), "earlier": {}})
         run = [(message.message_id, 0, 0) for message in item.context]
         for key, message in zip(run, item.context):
             channel["rows"].setdefault(key, message)
@@ -99,50 +99,53 @@ def _channel_rows(items: Sequence[TranslationItem]) -> Dict[int, Dict[str, Any]]
         channel["rows"][own] = index
         run.append(own)
         channel["links"].update((_message_row(a), _message_row(b)) for a, b in zip(run, run[1:]))
+        if item.earlier_ids is not None:
+            channel["earlier"][_message_row(run[0])] = item.earlier_ids
     return channels
 
 
-def _gaps(channel: Dict[str, Any]) -> List[Tuple[Row, Row]]:
-    """The consecutive rows of a channel that are not known neighbours, both messages (with a message id)."""
-    keys = sorted(channel["rows"])
-    return [(a, b) for a, b in zip(keys, keys[1:])
-            if a[1] == 0 and b[1] == 0 and a[0] and b[0] and not _neighbours(a, b, channel["links"])]
+def _gap_count(previous: Row, key: Row, earlier: Dict[Row, Tuple[int, ...]], limit: int) -> Optional[int]:
+    """How many messages lie between two consecutive rows: the earlier_ids taken before `key` (an item's first row)
+    that are newer than `previous`; `limit` (earlier_limit) or more means at least that many. None when not known:
+    no ids were taken, or they don't reach back to `previous` although the fetch took fewer than `limit`."""
+    ids = earlier.get(_message_row(key))
+    if ids is None or previous[1] != 0:
+        return None
+    newer = sum(1 for message_id in ids if message_id > previous[0])
+    if newer == len(ids) < limit:
+        return None
+    return newer
 
 
-def transcript_gaps(items: Sequence[TranslationItem]) -> List[Tuple[int, int, int]]:
-    """(channel id, message id before, message id after) of every place batch_payload may leave messages out."""
-    return [(channel_id, a[0], b[0]) for channel_id, channel in _channel_rows(items).items() for a, b in _gaps(channel)]
-
-
-def gap_line(count: Optional[int]) -> str:
+def gap_line(count: Optional[int], limit: int) -> str:
     """The transcript line for `count` messages left out (decisions.md P8): "... 3 more messages ...", "... 1 more
-    message ...", "... 100+ more messages ..." at the count limit, "... more messages ..." when not known."""
+    message ...", "... 50+ more messages ..." at `limit` (earlier_limit), "... more messages ..." when not known."""
     if count is None:
         return "... more messages ..."
-    if count >= GAP_COUNT_LIMIT:
-        return f"... {GAP_COUNT_LIMIT}+ more messages ..."
+    if count >= limit:
+        return f"... {limit}+ more messages ..."
     return f"... {count} more {'message' if count == 1 else 'messages'} ..."
 
 
-def batch_payload(items: Sequence[TranslationItem],
-                  gap_counts: Optional[GapCounts]) -> Tuple[Dict[str, Any], List[int]]:
+def batch_payload(items: Sequence[TranslationItem], max_context: int) -> Tuple[Dict[str, Any], List[int]]:
     """The batch user message for `items` (one server) and the item index of each "id" in turn.
 
     One channel object per channel, in the order the items name them; each transcript holds every item and every
-    message of their contexts once, in time order (_channel_rows). Ids count up in transcript order. Where messages
-    are left out between two entries (transcript_gaps) a gap_line with the count from `gap_counts` sits between them,
-    none for a count of 0; with `gap_counts` None (MAX_CONTEXT_MESSAGES 0) there are no gap lines."""
+    message of their contexts once, in time order (_channel_rows). Ids count up in transcript order. Unless
+    `max_context` (the server's MAX_CONTEXT_MESSAGES) is 0, a gap_line sits between two consecutive entries that no
+    item's context shows to be neighbours, counted from the items' earlier_ids (no line for a count of 0). Nothing
+    here calls Discord: the counts come with the items."""
+    limit = earlier_limit(max_context)
     order: List[int] = []
     payload_channels = []
     for channel in _channel_rows(items).values():
-        gaps = set(_gaps(channel)) if gap_counts is not None else set()
         transcript: List[Any] = []
         previous = None
         for key in sorted(channel["rows"]):
-            if (previous, key) in gaps:
-                count = gap_counts.get((previous[0], key[0])) if gap_counts is not None else None
+            if max_context > 0 and previous is not None and not _neighbours(previous, key, channel["links"]):
+                count = _gap_count(previous, key, channel["earlier"], limit)
                 if count != 0:
-                    transcript.append(gap_line(count))
+                    transcript.append(gap_line(count, limit))
             row = channel["rows"][key]
             if isinstance(row, int):
                 transcript.append(items[row].entry(len(order)))
