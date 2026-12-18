@@ -38,7 +38,7 @@
   "_OFF_WORDS",
   "_PERSONALITY_RESET_WORDS",
   "_CUSTOM_EMOJI_RE",
-  "LANGDETECT_CODES",
+  "TARGET_LANGUAGE_CODES",
   "_base_language",
   "same_language",
   "normalize_language",

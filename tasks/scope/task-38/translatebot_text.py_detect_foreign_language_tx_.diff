@@ -1,0 +1,5 @@
+--- baseline
++++ current
+@@ -1 +1 @@
+-[['fr', 'af', 'tl', 'cy', None, 'et', 'sq', 'tl'], ['fr', 'af', 'tl', 'cy', 'zh-cn', 'et', 'sq', 'tl'], [None, 'af', 'tl', 'cy', None, 'et', 'sq', 'tl']]
++[[None, None, None, None, 'zh-cn', 'eu', 'sv', 'id'], [None, None, None, None, 'zh-cn', 'eu', 'sv', 'id'], ['en', 'en', 'tl', 'cy', 'zh-cn', 'eu', 'sv', 'id']]

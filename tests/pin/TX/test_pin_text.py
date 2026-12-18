@@ -45,7 +45,7 @@ def test_shorthand_words_content():
     ("こんにちは、今日はみんな元気ですか？", "ja"),
     ("hola amigos, vamos a jugar esta noche", "es"),
     ("Ich habe keine Ahnung, was hier los ist, ehrlich gesagt.", "de"),
-    ("wkwk iya bang nanti malam kita main bareng ya", "tl"),   # Indonesian chat, detected as Tagalog (see split notes)
+    ("wkwk iya bang nanti malam kita main bareng ya", "id"),   # Indonesian chat (langdetect said Tagalog: BH-TX-14)
     ("gg wp ez", None),
     ("lol", None),
     ("", None),
@@ -65,25 +65,17 @@ def test_detect_foreign_language_respects_settings(monkeypatch):
     monkeypatch.setattr(cfg, "TARGET_LANGUAGE", "fr-ca")  # compared by base language
     assert detect_foreign_language(french, cfg) is None
     monkeypatch.setattr(cfg, "TARGET_LANGUAGE", "en")
-    monkeypatch.setattr(cfg, "LANGDETECT_CONFIDENCE_THRESHOLD", 1.0)
-    assert detect_foreign_language(french, cfg) is None  # probability below 1.0
-    monkeypatch.setattr(cfg, "LANGDETECT_CONFIDENCE_THRESHOLD", 0.6)
+    monkeypatch.setattr(cfg, "DETECTION_TARGET_CONFIDENCE", 0.0)
+    assert detect_foreign_language(french, cfg) is None  # no confidence in English is below 0
+    monkeypatch.setattr(cfg, "DETECTION_TARGET_CONFIDENCE", 0.05)
     monkeypatch.setattr(cfg, "MIN_TEXT_LENGTH", 1000)
     assert detect_foreign_language(french, cfg) is None
     monkeypatch.setattr(cfg, "MIN_TEXT_LENGTH", 1)
     assert detect_foreign_language(french, cfg) == "fr"
 
 
-def test_detect_foreign_language_returns_none_when_detector_fails(monkeypatch):
-    from langdetect import LangDetectException
-
-    def boom(_text):
-        raise LangDetectException(0, "no features")
-
-    monkeypatch.setattr(text, "detect_langs", boom)
-    assert detect_foreign_language("a perfectly long enough message", cfg) is None
-    monkeypatch.setattr(text, "detect_langs", lambda _t: [])
-    assert detect_foreign_language("a perfectly long enough message", cfg) is None
+def test_one_detector_is_built_and_reused():
+    assert text._language_detector() is text._language_detector()
 
 
 @pytest.mark.parametrize("emoji, expected", [

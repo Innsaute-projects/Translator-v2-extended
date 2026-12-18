@@ -1,11 +1,14 @@
 """Text helpers: URL and mention patterns, foreign-language detection, durations and truncation."""
 
+import functools
 import re
 from typing import List, Optional, Sequence, Tuple
 
-from langdetect import LangDetectException, detect_langs
+from lingua import LanguageDetector, LanguageDetectorBuilder
 
-from translatebot.config import MAX_LANGUAGE_CHARS, MAX_MUTE_SECONDS, _CUSTOM_EMOJI_RE, GuildSettings, same_language
+from translatebot.config import (
+    MAX_LANGUAGE_CHARS, MAX_MUTE_SECONDS, _CUSTOM_EMOJI_RE, GuildSettings, lingua_languages, normalize_language,
+)
 
 
 # What language detection ignores: links, user/channel/role mentions, custom emoji and code.
@@ -16,6 +19,12 @@ _CODE_RE = re.compile(r"```[\s\S]*?```|`[^`]+`")
 # The whole input is a message link ".../channels/<guild>/<channel>/<message>" (groups 1 and 2), with an optional
 # ?query or #fragment, or a bare message ID (group 3).
 _MESSAGE_LINK_RE = re.compile(r"\S*channels/[^/\s]+/(\d+)/(\d+)(?:[?#]\S*)?|(\d+)")
+
+# Han (CJK ideographs), Hiragana, Katakana and Hangul: one such character carries about as much as a short word, so text
+# containing any is detected whatever its length (MIN_TEXT_LENGTH counts Latin-script characters).
+_CJK_RE = re.compile(
+    "[\u1100-\u11ff\u3040-\u30ff\u3130-\u318f\u31f0-\u31ff\u3400-\u4dbf\u4e00-\u9fff\ua960-\ua97f"
+    "\uac00-\ud7ff\uf900-\ufaff\uff66-\uff9f\uffa0-\uffdc\U00020000-\U0003134f]")
 
 # Chat shorthand that is never worth translating; a message made up of these (see _is_shorthand) is skipped.
 SHORTHAND_WORDS = {
@@ -41,24 +50,47 @@ def _is_shorthand(cleaned: str) -> bool:
     return not words or known >= max(1, len(words) * 0.75)
 
 
+def _without_shorthand(cleaned: str) -> str:
+    """`cleaned` without its SHORTHAND_WORDS (ignoring case and trailing . , ! ?), or unchanged if nothing else is left.
+    Shorthand is English-looking in any language, so it would pull detection towards English."""
+    kept = [word for word in cleaned.split() if word.lower().strip(".,!?") not in SHORTHAND_WORDS]
+    return " ".join(kept) or cleaned
+
+
+@functools.cache
+def _language_detector() -> LanguageDetector:
+    """The bot's one detector: every language lingua knows, high accuracy. Built on first use and kept; each
+    language's model is loaded the first time it is needed (all of them, about 140 MB, after some use)."""
+    return LanguageDetectorBuilder.from_all_languages().build()
+
+
 def detect_foreign_language(text: str, settings: GuildSettings) -> Optional[str]:
-    """The detected language code if `text` confidently isn't in the server's target language, else None.
-    `settings` (the server's snapshot) gives TARGET_LANGUAGE, MIN_TEXT_LENGTH and LANGDETECT_CONFIDENCE_THRESHOLD."""
+    """The detected language code if `text` isn't in the server's target language, else None.
+
+    `settings` (the server's snapshot) gives TARGET_LANGUAGE, MIN_TEXT_LENGTH and DETECTION_TARGET_CONFIDENCE.
+    Skipped (None): text shorter than MIN_TEXT_LENGTH once links, mentions, emoji and code are removed (unless it
+    contains Chinese, Japanese or Korean characters), text without letters, and shorthand. Otherwise the text, with
+    its shorthand words removed, is foreign when lingua's likeliest language isn't the target and its confidence in
+    the target is below DETECTION_TARGET_CONFIDENCE. The code is normalised like a model's labels ("zh" -> "zh-cn",
+    Bokmal -> "no"); "unknown" when lingua recognises no language at all. A target lingua can't detect ("kn", "ml",
+    "ne") is never confirmed, so for it every text that passes the filters is foreign (unless the setting is 0)."""
     cleaned = _clean_for_detection(text)
-    if len(cleaned) < settings.MIN_TEXT_LENGTH:
+    if len(cleaned) < settings.MIN_TEXT_LENGTH and not _CJK_RE.search(cleaned):
         return None
     if not any(ch.isalpha() for ch in cleaned) or _is_shorthand(cleaned):
         return None
-    try:
-        probabilities = detect_langs(cleaned)
-    except LangDetectException:
+    sample = _without_shorthand(cleaned)
+    confidences = _language_detector().compute_language_confidence_values(sample)
+    top = confidences[0].language if confidences and confidences[0].value > 0 else None
+    target = lingua_languages(settings.TARGET_LANGUAGE)
+    if top is None:
+        return "unknown"
+    if top in target:
         return None
-    if not probabilities:
+    target_confidence = sum(value.value for value in confidences if value.language in target)
+    if target_confidence >= settings.DETECTION_TARGET_CONFIDENCE:
         return None
-    top = max(probabilities, key=lambda p: p.prob)
-    if same_language(top.lang, settings.TARGET_LANGUAGE) or top.prob < settings.LANGDETECT_CONFIDENCE_THRESHOLD:
-        return None
-    return top.lang
+    return normalize_language(top.iso_code_639_1.name)
 
 
 def _emoji_key(emoji: str) -> str:

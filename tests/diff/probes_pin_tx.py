@@ -115,6 +115,7 @@ def _detection_with_settings(ns):
         for target, threshold, minimum in [("en", 0.6, 8), ("fr", 0.6, 8), ("fr-ca", 0.6, 8), ("en", 1.0, 8),
                                            ("en", 0.0, 1), ("ja", 0.5, 3)]:
             cfg.TARGET_LANGUAGE, cfg.LANGDETECT_CONFIDENCE_THRESHOLD, cfg.MIN_TEXT_LENGTH = target, threshold, minimum
+            cfg.DETECTION_TARGET_CONFIDENCE = 0.05 if threshold == 0.6 else threshold  # task 38: replaced the old key
             rows.append([sigcompat.detect_foreign_language(ns, t) for t in DETECT_INPUTS])
     finally:
         vars(cfg).clear()
