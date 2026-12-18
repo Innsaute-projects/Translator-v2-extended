@@ -40,6 +40,8 @@ ns.build_bot = build_bot
 ns.run = lambda coroutine: asyncio.run(coroutine)
 
 errors = ns("load_config")()
+if where and hasattr(importlib.import_module("translatebot.text"), "build_language_detector"):
+    importlib.import_module("translatebot.text").build_language_detector()  # task 38: the bot does it in setup_hook
 results = {}
 for probe_file in sorted((tests_dir / "diff").glob("probes_*.py")):
     spec = importlib.util.spec_from_file_location(f"_probes_{probe_file.stem}", probe_file)

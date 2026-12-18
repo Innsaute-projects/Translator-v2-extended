@@ -61,6 +61,9 @@ import translatebot  # noqa: E402
 for _info in pkgutil.walk_packages(translatebot.__path__, "translatebot."):
     importlib.import_module(_info.name)
 
+# The bot builds its one language detector in setup_hook (task 38), which tests don't run; build it once here.
+importlib.import_module("translatebot.text").build_language_detector()
+
 
 def pytest_sessionfinish(session, exitstatus):
     shutil.rmtree(_SESSION_TMP, ignore_errors=True)

@@ -6,7 +6,7 @@ Project facts for every agent. The full contracts are in `plan.md`, section Cont
 
 - **Who may change behaviour.** Split tasks (1-5) and bug hunts never change behaviour and never fix code: record a note or finding instead. Cleanup tasks change behaviour (including deleting unused code) only after the user approves the proposal.
 - Never import `translatebot` or run Python on it outside `scripts/*.sh` and pytest: a bare import reads the live `.env` and `data/`.
-- Runtime: Python 3.14.4, shared `.venv` (discord.py 2.7.1, aiohttp, langdetect, pytest + pytest-asyncio, pyflakes, vulture).
+- Runtime: Python 3.14.4, shared `.venv` (discord.py 2.7.1, aiohttp, lingua-language-detector, pytest + pytest-asyncio, pyflakes, vulture).
 - Fresh worktree setup: `scripts/setup.sh`. Build: none. Tracked build output: none.
 - Tests: `scripts/check.sh [path | -k expr]` prints failures and a final PASS or FAIL line; full output in `.check/last.txt`. It takes a machine-wide lock itself: run it in the foreground, never in parallel, and never run test groups any other way.
 - Contract snapshots (commands, prompts, store shapes): a change needs a line in `tasks/approved-changes/task-N.tsv` (kind, scenario or *, exact item, decisions.md line).

@@ -1,8 +1,7 @@
 """Text helpers: URL and mention patterns, foreign-language detection, durations and truncation."""
 
-import functools
 import re
-from typing import List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 from lingua import LanguageDetector, LanguageDetectorBuilder
 
@@ -20,11 +19,14 @@ _CODE_RE = re.compile(r"```[\s\S]*?```|`[^`]+`")
 # ?query or #fragment, or a bare message ID (group 3).
 _MESSAGE_LINK_RE = re.compile(r"\S*channels/[^/\s]+/(\d+)/(\d+)(?:[?#]\S*)?|(\d+)")
 
-# Han (CJK ideographs), Hiragana, Katakana and Hangul: one such character carries about as much as a short word, so text
-# containing any is detected whatever its length (MIN_TEXT_LENGTH counts Latin-script characters).
+# Han (CJK ideographs), Hiragana, Katakana (without the "・" and "ー" marks) and Hangul syllables: one such character
+# carries about as much as a short word, so text with at least _CJK_MIN_CHARACTERS of them is detected whatever its
+# length (MIN_TEXT_LENGTH counts characters). Hangul jamo ("ㅋㅋㅋ") and halfwidth kana don't count, and neither does a
+# single character ("草"): such reactions stay subject to MIN_TEXT_LENGTH.
 _CJK_RE = re.compile(
-    "[\u1100-\u11ff\u3040-\u30ff\u3130-\u318f\u31f0-\u31ff\u3400-\u4dbf\u4e00-\u9fff\ua960-\ua97f"
-    "\uac00-\ud7ff\uf900-\ufaff\uff66-\uff9f\uffa0-\uffdc\U00020000-\U0003134f]")
+    "[\u3040-\u309f\u30a0-\u30fa\u30fd-\u30ff\u31f0-\u31ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7a3"
+    "\uf900-\ufaff\U00020000-\U0003134f]")
+_CJK_MIN_CHARACTERS = 2
 
 # Chat shorthand that is never worth translating; a message made up of these (see _is_shorthand) is skipped.
 SHORTHAND_WORDS = {
@@ -57,30 +59,43 @@ def _without_shorthand(cleaned: str) -> str:
     return " ".join(kept) or cleaned
 
 
-@functools.cache
-def _language_detector() -> LanguageDetector:
-    """The bot's one detector: every language lingua knows, high accuracy. Built on first use and kept; each
-    language's model is loaded the first time it is needed (all of them, about 140 MB, after some use)."""
-    return LanguageDetectorBuilder.from_all_languages().build()
+# The bot's one detector, once build_language_detector() has made it (a dict, so the module global is never rebound).
+_DETECTOR: Dict[str, LanguageDetector] = {}
+
+
+def build_language_detector() -> None:
+    """Build the bot's one detector (every language lingua knows, high accuracy, models preloaded) unless it exists.
+    It blocks while the models load, so the bot calls it once off the event loop before login (TranslateBot.setup_hook)."""
+    if "detector" not in _DETECTOR:
+        _DETECTOR["detector"] = LanguageDetectorBuilder.from_all_languages().with_preloaded_language_models().build()
+
+
+def _language_detector() -> Optional[LanguageDetector]:
+    """The detector, or None until build_language_detector() has run."""
+    return _DETECTOR.get("detector")
 
 
 def detect_foreign_language(text: str, settings: GuildSettings) -> Optional[str]:
     """The detected language code if `text` isn't in the server's target language, else None.
 
     `settings` (the server's snapshot) gives TARGET_LANGUAGE, MIN_TEXT_LENGTH and DETECTION_TARGET_CONFIDENCE.
-    Skipped (None): text shorter than MIN_TEXT_LENGTH once links, mentions, emoji and code are removed (unless it
-    contains Chinese, Japanese or Korean characters), text without letters, and shorthand. Otherwise the text, with
+    Skipped (None): everything until build_language_detector() has run; text shorter than MIN_TEXT_LENGTH once links,
+    mentions, emoji and code are removed (unless it has 2 or more Chinese, Japanese or Korean characters, see _CJK_RE),
+    text without letters, and shorthand. Otherwise the text, with
     its shorthand words removed, is foreign when lingua's likeliest language isn't the target and its confidence in
     the target is below DETECTION_TARGET_CONFIDENCE. The code is normalised like a model's labels ("zh" -> "zh-cn",
     Bokmal -> "no"); "unknown" when lingua recognises no language at all. A target lingua can't detect ("kn", "ml",
     "ne") is never confirmed, so for it every text that passes the filters is foreign (unless the setting is 0)."""
+    detector = _language_detector()
+    if detector is None:  # not built yet: never load models here, on the event loop
+        return None
     cleaned = _clean_for_detection(text)
-    if len(cleaned) < settings.MIN_TEXT_LENGTH and not _CJK_RE.search(cleaned):
+    if len(cleaned) < settings.MIN_TEXT_LENGTH and len(_CJK_RE.findall(cleaned)) < _CJK_MIN_CHARACTERS:
         return None
     if not any(ch.isalpha() for ch in cleaned) or _is_shorthand(cleaned):
         return None
     sample = _without_shorthand(cleaned)
-    confidences = _language_detector().compute_language_confidence_values(sample)
+    confidences = detector.compute_language_confidence_values(sample)
     top = confidences[0].language if confidences and confidences[0].value > 0 else None
     target = lingua_languages(settings.TARGET_LANGUAGE)
     if top is None:

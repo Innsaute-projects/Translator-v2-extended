@@ -15,7 +15,7 @@ from translatebot.config import (
     logger, IGNORED_USER_IDS, MAX_TRACKED_MESSAGES, STATS_SAVE_INTERVAL, DEFAULT_MODEL, POST_FAILURE_ALERT_INTERVAL,
     ON_DEMAND_COOLDOWN, WATCHED_CHANNEL_IDS, MIGRATION_RETRY_DELAYS, GuildSettings,
 )
-from translatebot.text import detect_foreign_language, _emoji_key, _truncate
+from translatebot.text import build_language_detector, detect_foreign_language, _emoji_key, _truncate
 from translatebot.cache import TranslationResult, TranslationCache, BoundedDict
 from translatebot.stores.guild import GuildAuthStore, AutoTranslateStore, MuteStore, GlossaryStore
 from translatebot.stores.usage import StatsStore, CommandSyncStore, AskConfigStore
@@ -213,7 +213,9 @@ class TranslateBot(commands.Bot):
     # --- lifecycle ---
 
     async def setup_hook(self):
-        """Before login: sync commands, start the dispatcher and the stats saver, close cleanly on SIGTERM."""
+        """Before login: build the language detector (in a thread: loading its models blocks), sync commands, start
+        the dispatcher and the stats saver, close cleanly on SIGTERM."""
+        await asyncio.to_thread(build_language_detector)
         await self._sync_commands()
         self._spawn(self._dispatch_loop())
         self._spawn(self._save_stats_loop())

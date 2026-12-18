@@ -75,7 +75,9 @@ def test_detect_foreign_language_respects_settings(monkeypatch):
 
 
 def test_one_detector_is_built_and_reused():
-    assert text._language_detector() is text._language_detector()
+    detector = text._language_detector()
+    text.build_language_detector()
+    assert detector is not None and text._language_detector() is detector
 
 
 @pytest.mark.parametrize("emoji, expected", [

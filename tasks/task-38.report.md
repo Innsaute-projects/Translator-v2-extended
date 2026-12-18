@@ -29,3 +29,13 @@ Scope (check-scope task-38, 7 areas), all explained by W3-D1..D4:
 - config.py SETTINGS/both keys, config_problems+display_setting[pin]: setting swap (default shown 0.05).
 - commands:/config: key choices come from SETTINGS (W3-D3, approved row); no commands/ file was edited.
 Open: CLAUDE.md "Runtime" still names langdetect; .venv keeps langdetect (baseline side of check-scope needs it).
+## Verify round 1 (fixes 1, 2; 3 with the user, 4 accepted)
+1. W3-D4 narrowed: MIN_TEXT_LENGTH is skipped only with 2+ Han, kana or Hangul syllables (`_CJK_MIN_CHARACTERS`); jamo,
+   halfwidth kana and the "・"/"ー" marks don't count. Regress: "ㅋㅋㅋ", "ㅎㅎ", "草", "笑", "ｗｗｗ ｸｻ" -> None; "我们又输了" -> zh-cn.
+2. `text.build_language_detector()` builds the detector with preloaded models once; `TranslateBot.setup_hook` runs it first,
+   via `asyncio.to_thread`, before login. Until it exists detection skips (returns None; chosen as simplest; in production
+   no gateway event precedes setup_hook). Tests: conftest and the diff side harness build it once (orchestrator files,
+   one line each); tests/regress/test_w3_d1_detector_startup.py (build runs in a non-main thread; skip until built).
+   Measured: lazy first call 9 ms worst case, preloaded build 3 ms + 1.4 ms worst call (lingua 2.2 maps models in lazily).
+CLAUDE.md Runtime line now names lingua-language-detector. New name: text `build_language_detector`, `_DETECTOR`,
+`_CJK_MIN_CHARACTERS` (`_language_detector` now returns Optional). check PASS (1252), seams PASS, scope same 7 areas.
