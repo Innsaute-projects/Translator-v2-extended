@@ -1,0 +1,2 @@
+# task 45: /apikey reset
+command	*	apikey	2026-12-18  /apikey reset name:<key> (bot owner only): clears that key's cooldown, rate-limit count and disabled state at once, keeping its call and failure counters; replies "✅ API key `<name>` is ready again."; done as a small task after the wave-3 merge (user)

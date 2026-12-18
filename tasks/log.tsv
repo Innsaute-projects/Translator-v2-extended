@@ -386,3 +386,4 @@
 2026-12-18 14:34:37	41	verify	NO CONCERNS
 2026-12-18 14:34:48	41	done	verify round 2 NO CONCERNS (r1: 3 defects fixed)
 2026-12-18 14:35:26	orch	note	wave 3 merged (41-43; 44 on branch): check 1336 PASS + 1 xfail (BT-5), seams PASS, scope 14 areas all explained
+2026-12-18 14:35:26	45	launched	orchestrator small: /apikey reset

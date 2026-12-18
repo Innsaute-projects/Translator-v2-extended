@@ -1,4 +1,4 @@
-"""API key commands: /apikey add, list, remove."""
+"""API key commands: /apikey add, list, reset, remove."""
 
 from typing import List, Optional
 from urllib.parse import urlparse
@@ -17,7 +17,7 @@ _LIST_PAGE_CHARS = 5000
 
 
 def register(bot: TranslateBot) -> None:
-    """Add the /apikey group (add, list, remove) to bot.tree."""
+    """Add the /apikey group (add, list, reset, remove) to bot.tree."""
     # --- /apikey ---
 
     apikey_group = app_commands.Group(
@@ -96,6 +96,21 @@ def register(bot: TranslateBot) -> None:
         await interaction.response.send_message(embed=embeds[0], ephemeral=True)
         for embed in embeds[1:]:
             await interaction.followup.send(embed=embed, ephemeral=True)
+
+    @apikey_group.command(name="reset", description="Make a cooling-down or disabled key usable again now.")
+    @app_commands.describe(name="The key to reset")
+    @app_commands.autocomplete(name=key_name_autocomplete)
+    async def apikey_reset(interaction: discord.Interaction, name: str):
+        if not await _require_owner(interaction, "manage API keys"):
+            return
+        key = next((k for k in bot.keys.keys if k.name == name), None)
+        if key is None:
+            text = f"There's no key named `{name}`."
+        else:
+            key.reset()
+            await bot.api.keys_changed()  # wake anything waiting for a usable key
+            text = f"✅ API key `{name}` is ready again."
+        await interaction.response.send_message(text, ephemeral=True)
 
     @apikey_group.command(name="remove", description="Remove an API key.")
     @app_commands.describe(name="The key to remove")

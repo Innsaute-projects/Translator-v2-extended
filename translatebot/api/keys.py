@@ -34,6 +34,11 @@ class ApiKey:
         """The time.monotonic() moment the key may be used again: its interval after the last call, or the end of a cooldown."""
         return max(self.finished_at + self.interval, self.cooldown_until)
 
+    def reset(self) -> None:
+        """Make the key usable now: clear its cooldown, rate-limit count and disabled state (/apikey reset). The call and
+        failure counters and the last error stay, so /apikey list still shows what went wrong."""
+        self.cooldown_until, self.strikes, self.disabled_reason, self.alerted = 0.0, 0, "", False
+
     def status(self) -> str:
         """A short phrase for /apikey list."""
         if self.disabled_reason:
