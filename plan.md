@@ -911,6 +911,59 @@ Tests:       the TX-12 and TX-14 hunt tests pass without their markers; regress 
 Done-check:  `check` PASS; `check-seams` PASS; `check-scope --label task-38` areas only in Owns, each explained; the
              report states RSS of the test process before/after the detector is used once on the corpus
 
+
+### Cleanup and descriptions (before wave 3): tasks 39 and 40, one batch (decisions.md 2026-12-18)
+
+### Task 39: Dead-code cleanup of translatebot/   [owner]
+Owns:        translatebot/** for proposals (read only until approval); after approval, the files of the approved
+             items; tasks/proposals/cleanup-2.md; tests that exist only for removed code; tests/seams/module_map.json
+             (removed names only)
+Produces:    phase 1 (no code change): every candidate from `scripts/find-unused.sh`, confirmed by grep (no caller in
+             translatebot/, not an entry point, not only used by tests), plus duplicate helpers, stale comments and
+             docstrings that describe removed behaviour, and names only tests use; one CL-<AREA>-<n> entry each (format in
+             this file, "CL-<AREA>-<n>"), Kind delete-unused / tidy, with Evidence, Change, Risk; known: MAX_LANGUAGE_LABEL.
+             Then log `question` with the CL ids and stop. Phase 2 (after the orchestrator's message): first merge the
+             current main into your branch, then apply only the approved items, one commit each.
+Does NOT:    change behaviour (every removal keeps `check` PASS and `check-scope` UNCHANGED); touch tests/, scripts/
+             beyond the files above; Setting/SETTINGS and commands/admin.py while task 40 runs (propose, don't apply)
+Shared:      config.py and commands/admin.py with task 40 (descriptions): 40 edits them now; 39 only proposes there and
+             applies after 40's merge (phase 2 starts by merging main)
+Done-check:  phase 1: the proposals file; phase 2: `check` PASS, `check-seams` PASS, `check-scope --label task-39` UNCHANGED
+
+### Task 40: Setting descriptions in /config   [owner]
+Owns:        translatebot/config.py (Setting and SETTINGS only), translatebot/commands/admin.py, tests/pin/CM/test_admin_apikey.py,
+             tests/multi/test_config.py, tests/pin/TX/test_pin_config.py (settings-table pin), tests/regress/test_desc_*.py,
+             tasks/approved-changes/task-40.tsv, tests/seams/module_map.json (new names only)
+Produces:    - `Setting.description: str`, one line per setting, exactly these texts (user-approved):
+             - TARGET_LANGUAGE: Language messages are translated into (a code like en, ja, zh-cn).
+             - BATCH_WINDOW_SECONDS: Collects a channel's messages into one call until it's quiet this long.
+             - MAX_BATCH_AGE_SECONDS: Sends a busy channel's batch anyway once it's this many seconds old.
+             - API_CALL_INTERVAL_SECONDS: Minimum seconds between two model calls, across all API keys.
+             - ASK_DAILY_LIMIT: How many /ask questions each person gets per day (resets 00:00 UTC).
+             - OUTPUT_MODE: Post translations under each message, or all in one channel.
+             - TRANSLATIONS_CHANNEL_ID: Where translations go when OUTPUT_MODE is dedicated_channel.
+             - MAX_CONTEXT_TOKENS: Size limit for one model call (about 4 characters per token).
+             - DETECTION_TARGET_CONFIDENCE: Sensitivity, 0-1: higher translates more messages, lower fewer.
+             - MIN_TEXT_LENGTH: Shorter messages aren't auto-translated (Chinese/Japanese/Korean exempt).
+             - MAX_CONTEXT_MESSAGES: Earlier messages sent along with each one to explain it (0 = none).
+             - TRANSLATION_NOTE_PERSONALITY: Tone of the explanation notes, e.g. "friendly". Empty = neutral.
+             - ENABLE_REASONING: Let the model think before answering (slower, often better).
+             - REASONING_EFFORT: How long the model thinks when reasoning is on: low, medium, high.
+             - LOG_CHANNEL_ID: Channel for the bot's alerts (failed posts, API key problems).
+             - FORCE_TRANSLATE_EMOJI: Reacting with this emoji translates a message. Empty = off.
+             - a test: every setting has a description and len(key) + 2 + len(description) <= 100
+             - `/config show KEY`: today's line, then "\n-# <description>"; `/config show` (all): each embed field's value
+               gets the description on a second line in italics (check that Discord renders it; "-#" may not work in
+               embed fields)
+             - `/config set` refusal: today's "❌ Invalid value for `KEY`: ..." then "\n-# <description>"
+             - the `key` option of /config show, set and reset becomes autocomplete: entries named "KEY: <description>",
+               value KEY, filtered by the typed text (case-insensitive, on key or description), at most 25; a typed key
+               that isn't a setting gets "❌ Unknown setting `<text>`." and changes nothing
+Does NOT:    other commands; set/reset success replies; descriptions anywhere else
+Shared:      config.py and admin.py with task 39 (39 only proposes there until 40 merges)
+Done-check:  `check` PASS; `check-seams` PASS; `check-scope --label task-40` areas only in Owns; approval rows for the
+             /config command snapshot citing the decisions.md 2026-12-18 description lines
+
 ---
 
 ## Fixtures and stubs

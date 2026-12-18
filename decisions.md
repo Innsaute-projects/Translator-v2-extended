@@ -96,3 +96,7 @@
 2026-12-18  Before wave 3: dead-code cleanup of translatebot/ only (proposals approved item by item) and one-line descriptions for every setting (user)
 2026-12-18  Setting descriptions: shown in /config show (one key and all), in the refusal reply of /config set, and in the /config key picker (choices become autocomplete entries "KEY: short text"); the descriptions are shown to the user before the task starts (user)
 2026-12-18  W3-D4 detail: text with CJK skips MIN_TEXT_LENGTH only with at least 2 Han, kana or Hangul-syllable characters (jamo laughter like ㅋㅋㅋ and one-character reactions stay filtered); the lingua models load once at startup, off the event loop (orchestrator, from task 38 review; told to the user)
+2026-12-18  Calls stay one server per call (the per-server system prompt); no multi-server packing (user)
+2026-12-18  W3-D2 revised: lingua keeps all languages at the corrected cost (about +155 MB RAM at worst) (user)
+2026-12-18  `baseline` tag moved 3a6d97d -> 48314af (task 38 lingua included); the old tag is kept as `baseline-v7`; check-scope UNCHANGED (user)
+2026-12-18  Setting descriptions approved as drafted (16 lines, BATCH_*, ASK_DAILY_LIMIT and DETECTION_TARGET_CONFIDENCE reworded by the user's review) (user)
