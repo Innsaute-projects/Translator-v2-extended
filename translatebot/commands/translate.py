@@ -224,11 +224,10 @@ async def _translate_text_or_message(bot: TranslateBot, interaction: discord.Int
         item = await translation_item(source, settings.MAX_CONTEXT_MESSAGES)
     else:
         item = TranslationItem(text, channel=channel_label(interaction.channel), server=interaction.guild.name)
-    result = await bot.api.translate_single(
+    return await bot.api.translate_single(
         item, target, bot.glossary.terms(guild_id), query=query, personality=settings.TRANSLATION_NOTE_PERSONALITY,
         max_context=settings.MAX_CONTEXT_MESSAGES, on_sent=lambda: bot.stats.record_api_call(guild_id),
     )
-    return result
 
 
 async def _translate_range(bot: TranslateBot, interaction: discord.Interaction, from_message: str,
