@@ -93,8 +93,6 @@ def test_short_chinese_is_detected_when_the_minimum_is_one():
     assert detect_foreign_language("你吃饭了吗朋友", cfg) == "zh-cn"
 
 
-@pytest.mark.finding("BH-TX-19")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-TX-19")
 def test_timestamps_and_command_mentions_are_ignored_by_detection():
     for text in ("</ask:123456789>", "<t:1700000000:F> <t:1700000000:R>"):
         assert _clean_for_detection(text) == "", text

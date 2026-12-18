@@ -69,7 +69,11 @@
   "_env_number",
   "_ENV_PROBLEMS",
   "lingua_languages",
-  "_LINGUA_BY_CODE"
+  "_LINGUA_BY_CODE",
+  "_EMOJI_CONTINUATION",
+  "_ZWJ",
+  "_is_regional_indicator",
+  "_is_one_emoji"
  ],
  "translatebot.text": [
   "_URL_RE",
@@ -95,7 +99,9 @@
   "_without_shorthand",
   "_DETECTOR",
   "build_language_detector",
-  "_language_detector"
+  "_language_detector",
+  "_TIMESTAMP_RE",
+  "_COMMAND_MENTION_RE"
  ],
  "translatebot.prompts": [
   "SKIP_SENTINEL",

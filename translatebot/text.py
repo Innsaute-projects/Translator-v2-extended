@@ -15,6 +15,9 @@ _URL_RE = re.compile(r"https?://\S+|www\.\S+")
 _MENTION_RE = re.compile(r"<[@#]!?&?(\d+)>")
 _INLINE_EMOJI_RE = re.compile(r"<a?:\w+:\d+>")
 _CODE_RE = re.compile(r"```[\s\S]*?```|`[^`]+`")
+# Discord timestamps (<t:1700000000:R>) and slash-command mentions (</ask:123>, </autotranslate list:123>).
+_TIMESTAMP_RE = re.compile(r"<t:-?\d+(?::[tTdDfFR])?>")
+_COMMAND_MENTION_RE = re.compile(r"</[\w -]+:\d+>")
 # The whole input is a message link ".../channels/<guild>/<channel>/<message>" (groups 1 and 2), with an optional
 # ?query or #fragment, or a bare message ID (group 3).
 _MESSAGE_LINK_RE = re.compile(r"\S*channels/[^/\s]+/(\d+)/(\d+)(?:[?#]\S*)?|(\d+)")
@@ -39,8 +42,9 @@ SHORTHAND_WORDS = {
 
 
 def _clean_for_detection(text: str) -> str:
-    """`text` without links, mentions, custom emoji and code, whitespace collapsed to single spaces."""
-    for pattern in (_URL_RE, _MENTION_RE, _INLINE_EMOJI_RE, _CODE_RE):
+    """`text` without links, mentions, custom emoji, timestamps, command mentions and code, whitespace collapsed to single
+    spaces."""
+    for pattern in (_URL_RE, _MENTION_RE, _INLINE_EMOJI_RE, _TIMESTAMP_RE, _COMMAND_MENTION_RE, _CODE_RE):
         text = pattern.sub(" ", text)
     return " ".join(text.split())
 

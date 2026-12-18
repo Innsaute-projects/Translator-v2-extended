@@ -13,6 +13,7 @@ import math
 import os
 import re
 import sys
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
@@ -328,7 +329,7 @@ def _optional_id(raw: str) -> Optional[int]:
     value = raw.strip()
     if value.lower() in _OFF_WORDS or value == "0":
         return None
-    if not value.isdigit():
+    if not (value.isascii() and value.isdigit()):  # "²".isdigit() is True, but int() refuses it
         raise ValueError("must be a numeric ID")
     return int(value)
 
@@ -348,11 +349,45 @@ def _force_emoji(raw: str) -> str:
     value = raw.strip()
     if value.lower() in _OFF_WORDS:
         return ""
-    if _CUSTOM_EMOJI_RE.match(value):
+    if _CUSTOM_EMOJI_RE.match(value) or _is_one_emoji(value):
         return value
-    if len(value) > 16 or any(ch.isspace() for ch in value) or (value.isascii() and value.isalnum()):
-        raise ValueError("must be a single emoji (unicode or custom like <:name:id>), or 'off' to disable")
-    return value
+    raise ValueError("must be a single emoji (unicode or custom like <:name:id>), or 'off' to disable")
+
+
+# What may follow an emoji's first character inside the same emoji: variation selectors, the keycap mark, skin tones
+# and tag characters (subdivision flags). A zero-width joiner joins the next emoji character onto it.
+_EMOJI_CONTINUATION = {0xFE0E, 0xFE0F, 0x20E3} | set(range(0x1F3FB, 0x1F400)) | set(range(0xE0020, 0xE0080))
+_ZWJ = 0x200D
+
+
+def _is_regional_indicator(ch: str) -> bool:
+    return 0x1F1E6 <= ord(ch) <= 0x1F1FF
+
+
+def _is_one_emoji(value: str) -> bool:
+    """True when `value` is exactly one emoji: one emoji character (a symbol, or a keycap base followed by U+20E3) with its
+    modifiers, a flag (two regional indicators), or a zero-width-joiner sequence of these."""
+    chars = list(value)
+    if not chars:
+        return False
+    i = 0
+    while True:
+        ch = chars[i]
+        if _is_regional_indicator(ch):  # a flag is exactly two of them
+            if i + 1 >= len(chars) or not _is_regional_indicator(chars[i + 1]):
+                return False
+            i += 2
+        elif unicodedata.category(ch) == "So" or (ch in "#*0123456789" and "\u20e3" in chars[i + 1:i + 3]):
+            i += 1
+        else:
+            return False
+        while i < len(chars) and ord(chars[i]) in _EMOJI_CONTINUATION:
+            i += 1
+        if i == len(chars):
+            return True
+        if ord(chars[i]) != _ZWJ or i + 1 == len(chars):
+            return False
+        i += 1
 
 
 # Setting scopes (who may set a value; the fallback of each is decided in stores/guild_config.py):

@@ -1,0 +1,9 @@
+# base baseline, 170 areas probed
+CHANGED translatebot/config.py:SETTINGS/FORCE_TRANSLATE_EMOJI  diff: tasks/scope/task-44/translatebot_config.py_SETTINGS_FORCE_TRANSLATE_EMOJI.diff
+CHANGED translatebot/config.py:parsers[pin]/_force_emoji  diff: tasks/scope/task-44/translatebot_config.py_parsers_pin___force_emoji.diff
+CHANGED translatebot/config.py:parsers[pin]/_optional_id  diff: tasks/scope/task-44/translatebot_config.py_parsers_pin___optional_id.diff
+CHANGED translatebot/config.py:parsers[tx]/_force_emoji  diff: tasks/scope/task-44/translatebot_config.py_parsers_tx___force_emoji.diff
+CHANGED translatebot/config.py:parsers[tx]/_optional_id  diff: tasks/scope/task-44/translatebot_config.py_parsers_tx___optional_id.diff
+CHANGED translatebot/text.py:detect_foreign_language[tx]  diff: tasks/scope/task-44/translatebot_text.py_detect_foreign_language_tx_.diff
+CHANGED translatebot/text.py:helpers[tx]/_clean_for_detection  diff: tasks/scope/task-44/translatebot_text.py_helpers_tx___clean_for_detection.diff
+CHANGED 7 areas

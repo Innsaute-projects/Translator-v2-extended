@@ -125,9 +125,8 @@ def test_force_emoji():
     message = "must be a single emoji (unicode or custom like <:name:id>), or 'off' to disable"
     for bad in ["a", "abc", "1", "two words", "🌐 🌐", "x" * 17, "<:bad name:1>"]:
         assert _error(_force_emoji, bad) == message
-    assert _force_emoji("<:name:abc>") == "<:name:abc>"  # not a valid custom emoji, yet accepted: it has punctuation
-    assert _force_emoji("é") == "é"  # a non-ASCII letter passes: only ASCII alphanumerics are refused
-    assert _force_emoji("🌐" * 16) == "🌐" * 16
+    for bad in ["<:name:abc>", "é", "🌐" * 16]:  # BH-TX-17 (W3-9): only one emoji is accepted
+        assert _error(_force_emoji, bad) == message
 
 
 def test_settings_table_shape():

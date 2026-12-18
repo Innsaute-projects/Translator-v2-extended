@@ -1,0 +1,5 @@
+--- baseline
++++ current
+@@ -1 +1 @@
+-['just a moment please', 'see you later guys', 'nice play man', 'oh my god no way', '你吃饭了吗朋友', '</ask:123456789>', '<t:1700000000:F> <t:1700000000:R>']
++['just a moment please', 'see you later guys', 'nice play man', 'oh my god no way', '你吃饭了吗朋友', '', '']

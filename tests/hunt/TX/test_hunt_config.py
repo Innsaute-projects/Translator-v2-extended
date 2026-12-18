@@ -79,8 +79,6 @@ def test_id_set_valid():
 
 # --- BH-TX-17: FORCE_TRANSLATE_EMOJI accepts things that are not one emoji ---
 
-@pytest.mark.finding("BH-TX-17")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-TX-17")
 def test_force_emoji_refuses_text_and_several_emoji():
     accepted = []
     for raw in ("!!", "日本語", "😀😀"):
@@ -99,8 +97,6 @@ def test_force_emoji_accepts_unicode_and_custom_and_off():
 
 # --- BH-TX-18: the numeric-ID parser lets Python's own message through ---
 
-@pytest.mark.finding("BH-TX-18")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-TX-18")
 def test_optional_id_reason_is_the_friendly_one():
     with pytest.raises(ValueError) as info:
         _optional_id("²")
