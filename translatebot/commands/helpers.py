@@ -31,16 +31,19 @@ async def _require(interaction: discord.Interaction, allowed: bool, denial: str)
 
 
 async def _require_guild(interaction: discord.Interaction) -> bool:
+    """Require a server (not a DM); answers with a refusal when it is not."""
     return await _require(interaction, interaction.guild is not None, "This command can only be used in a server.")
 
 
 async def _require_activated(interaction: discord.Interaction, bot: TranslateBot) -> bool:
+    """Require a server the bot is activated in (`/password`); answers with a refusal when it is not."""
     return await _require_guild(interaction) and await _require(
         interaction, bot.auth.is_authorized(interaction.guild_id), "This server must be activated with `/password` first."
     )
 
 
 async def _require_admin(interaction: discord.Interaction, action: str = "do this") -> bool:
+    """Require the server's owner or an administrator; `action` completes the refusal ("Only ... can <action>")."""
     return await _require(interaction, is_admin(interaction), f"Only the server owner or an administrator can {action}.")
 
 
@@ -50,10 +53,12 @@ async def _require_guild_admin(interaction: discord.Interaction, action: str = "
 
 
 async def _require_owner(interaction: discord.Interaction, action: str = "do this") -> bool:
+    """Require the bot owner; `action` completes the refusal ("Only the bot owner can <action>")."""
     return await _require(interaction, is_owner(interaction), f"Only the bot owner can {action}.")
 
 
 async def _require_ask_access(interaction: discord.Interaction, bot: TranslateBot) -> bool:
+    """Require a user the owner allowed to use /ask (the owner always may)."""
     return await _require(
         interaction, bot.ask_config.can_use(interaction.user.id),
         "You're not allowed to use this command. Ask the bot owner to add you with `/askallow`.",

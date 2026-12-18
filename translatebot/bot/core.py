@@ -621,6 +621,7 @@ class TranslateBot(commands.Bot):
                     getattr(pending.message.channel, "name", "unknown"), len(batch.messages))
 
     async def _flush_after(self, channel_id: int, delay: float) -> None:
+        """Flush the channel's batch after `delay` seconds, unless a newer message restarts the window (cancelling this)."""
         try:
             await asyncio.sleep(delay)
         except asyncio.CancelledError:  # the window was restarted by a newer message
@@ -770,6 +771,7 @@ class TranslateBot(commands.Bot):
                 await self.api.release(key, used=False)
 
     async def _notify_deleted(self, pendings: Sequence[PendingMessage]) -> None:
+        """Tell the requesters of these requests that their message was deleted before it was translated."""
         await self._tell_requesters(pendings, "That message was deleted before it could be translated.")
 
     async def _fail_all(self, pendings: List[PendingMessage], log_text: str, guild_id: Optional[int] = None) -> None:

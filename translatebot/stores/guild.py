@@ -28,6 +28,7 @@ class GuildAuthStore(JsonStore):
             logger.info("Guild %s has been authorized.", guild_id)
 
     def revoke(self, guild_id: int) -> None:
+        """Take the bot's activation away from a server (no-op if it had none)."""
         if guild_id in self.guild_ids:
             self.guild_ids.discard(guild_id)
             if self.save():

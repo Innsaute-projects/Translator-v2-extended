@@ -14,6 +14,7 @@ _parsed_defaults: Dict[str, Any] = {}
 
 
 def _default_value(key: str) -> Any:
+    """The built-in default of setting `key`, parsed (cached)."""
     if key not in _parsed_defaults:
         _parsed_defaults[key] = SETTINGS[key].parse_raw(None)
     return _parsed_defaults[key]
