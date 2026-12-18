@@ -1,11 +1,11 @@
 """Conversation context gathering and formatting for /ask and translation."""
 
 from dataclasses import dataclass
-from typing import Any, Dict, List, Sequence
+from typing import Any, Dict, List, Optional, Sequence
 
 import discord
 
-from translatebot.config import CHARS_PER_TOKEN, cfg, logger
+from translatebot.config import CHARS_PER_TOKEN, IGNORED_USER_IDS, cfg, logger
 
 
 # Older versions posted failures as embeds starting with these; they are not translations, so they never become context.
@@ -68,18 +68,23 @@ def format_context(messages: Sequence[discord.Message], with_embeds: bool = True
 @dataclass(frozen=True)
 class ContextMessage:
     """A channel message shown to the model as context: its id (for time order and deduplication), its author's
-    name (author_name) and its transcript text."""
+    name (author_name), its transcript text, and whether its author is in IGNORED_USER_IDS (context only, never
+    translated: decisions.md P7)."""
     message_id: int
     author: str
     text: str
+    ignored: bool = False
 
     @classmethod
     def of(cls, msg: discord.Message) -> "ContextMessage":
-        return cls(msg.id, author_name(msg.author), _transcript_text(msg))
+        return cls(msg.id, author_name(msg.author), _transcript_text(msg), msg.author.id in IGNORED_USER_IDS)
 
     def entry(self) -> Dict[str, Any]:
         """The message's transcript entry."""
-        return {"author": self.author, "text": self.text}
+        entry: Dict[str, Any] = {"author": self.author, "text": self.text}
+        if self.ignored:
+            entry["ignored"] = True
+        return entry
 
 
 def channel_label(channel: Any) -> str:
@@ -129,6 +134,21 @@ async def gather_context(message: discord.Message, max_messages: int) -> List[di
     if max_messages <= 0:
         return []
     return await _preceding_messages(message, max_messages)
+
+
+# count_between counts at most this many messages; a gap line then says "100+" (decisions.md P8).
+GAP_COUNT_LIMIT = 100
+
+
+async def count_between(channel: Any, after_id: int, before_id: int) -> Optional[int]:
+    """How many messages of `channel` lie between the messages `after_id` and `before_id` (at most GAP_COUNT_LIMIT);
+    None if Discord refuses."""
+    try:
+        return len([m async for m in channel.history(
+            limit=GAP_COUNT_LIMIT, after=discord.Object(after_id), before=discord.Object(before_id))])
+    except discord.HTTPException as exc:
+        logger.warning("Couldn't count the messages left out of a transcript: %s", exc)
+        return None
 
 
 async def gather_channel_history(channel: Any, limit: int) -> List[discord.Message]:

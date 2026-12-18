@@ -9,7 +9,7 @@ from discord import app_commands
 
 from translatebot.api.parsing import TranslationItem, batch_budget
 from translatebot.bot.batching import PendingMessage
-from translatebot.bot.core import TranslateBot, message_item, translation_item
+from translatebot.bot.core import TranslateBot, gap_counts, message_item, translation_item
 from translatebot.bot.embeds import _followup, translation_embed
 from translatebot.cache import TranslationResult
 from translatebot.commands.helpers import _fetch_linked_message, _guild_id, _readable_channel, _require_activated
@@ -238,8 +238,7 @@ async def _translate_range(bot: TranslateBot, interaction: discord.Interaction, 
     fetched = await _fetch_range(interaction, from_message, to_message)
     if fetched is None:
         return False
-    # Never translated (D3), and left out of the range itself; the context before the range is not filtered (as on
-    # every other path).
+    # Never translated (D3); they stay in the transcript as context marked "ignored" (decisions.md P7).
     messages = [m for m in fetched if m.author.id not in IGNORED_USER_IDS]
 
     guild_id = _guild_id(interaction)
@@ -251,7 +250,7 @@ async def _translate_range(bot: TranslateBot, interaction: discord.Interaction, 
                                     settings.MAX_CONTEXT_MESSAGES):
         return False
 
-    translated, failed = await _translate_range_messages(bot, fetched[0], messages, target, glossary_terms, guild_id,
+    translated, failed = await _translate_range_messages(bot, fetched, messages, target, glossary_terms, guild_id,
                                                          settings)
     lines = _range_lines(messages, translated)
     if not lines and failed:
@@ -322,13 +321,13 @@ async def _range_fits_budget(interaction: discord.Interaction, messages: List[di
     return False
 
 
-async def _translate_range_messages(bot: TranslateBot, start: discord.Message, messages: List[discord.Message],
+async def _translate_range_messages(bot: TranslateBot, fetched: List[discord.Message], messages: List[discord.Message],
                                     target: str, glossary_terms: List[str], guild_id: int,
                                     settings: GuildSettings) -> Tuple[Dict[int, TranslationResult], int]:
     """Translations by message id (cache first, then one batch call for the rest) and the number that failed, with
     the command's snapshot of the server's `settings` (personality, context size, cache revision). The call sends
-    one transcript: the MAX_CONTEXT_MESSAGES before the range's first message `start`, then `messages`, the uncached
-    ones marked."""
+    one transcript: the MAX_CONTEXT_MESSAGES before the range, then the whole range (`fetched`, ignored users'
+    messages included as context), the uncached ones of `messages` marked."""
     revision = settings.revision
     translated: Dict[int, TranslationResult] = {}
     uncached = []
@@ -344,10 +343,11 @@ async def _translate_range_messages(bot: TranslateBot, start: discord.Message, m
 
     failed = 0
     if uncached:
+        items = await _range_items(uncached, fetched, settings.MAX_CONTEXT_MESSAGES)
         results = await bot.api.translate_batch(
-            await _range_items(start, uncached, messages, settings.MAX_CONTEXT_MESSAGES), target, glossary_terms,
-            personality=settings.TRANSLATION_NOTE_PERSONALITY, max_context=settings.MAX_CONTEXT_MESSAGES,
-            on_sent=lambda: bot.stats.record_api_call(guild_id),
+            items, target, glossary_terms, personality=settings.TRANSLATION_NOTE_PERSONALITY,
+            max_context=settings.MAX_CONTEXT_MESSAGES, gap_counts=await gap_counts(items, {
+                fetched[0].channel.id: fetched[0].channel}), on_sent=lambda: bot.stats.record_api_call(guild_id),
         )
         for msg, result in zip(uncached, results):
             failed += result.failed
@@ -357,11 +357,11 @@ async def _translate_range_messages(bot: TranslateBot, start: discord.Message, m
     return translated, failed
 
 
-async def _range_items(start: discord.Message, uncached: List[discord.Message], messages: List[discord.Message],
+async def _range_items(uncached: List[discord.Message], fetched: List[discord.Message],
                        max_context: int) -> List[TranslationItem]:
     """An item per uncached message, each with everything before it in the transcript as context: the
-    `max_context` messages before the range (`start` is its first message), then the range's `messages` up to it."""
-    shown = await gather_context(start, max_context) + messages
+    `max_context` messages before the range, then the range (`fetched`) up to it."""
+    shown = await gather_context(fetched[0], max_context) + fetched
     context = [ContextMessage.of(msg) for msg in shown]
     position = {msg.id: index for index, msg in enumerate(shown)}
     items = []

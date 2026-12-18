@@ -240,16 +240,17 @@ async def test_timeout_error_text(model_client):
 # --- translate_batch / translate_single / chat ---
 
 async def test_translate_batch_payload_and_parse(model_client, fake_model):
-    # Task 37 (P5): one transcript per channel; a gap marker where nothing shows the two messages are neighbours.
+    # Task 37 (P5, P8): one transcript per channel; a counted gap line where nothing shows the two are neighbours.
     fake_model.translations("Hello", "Hi", source="de")
     items = [TranslationItem("Hallo", author="Ana/ana.k", context=(ContextMessage(1, "Ben", "ctx"),), message_id=2,
                              channel_id=9, channel="general", server="Alpha"),
              TranslationItem("Servus", author="Ben", message_id=3, channel_id=9, channel="general", server="Alpha")]
-    results = await model_client.translate_batch(items, "en", ["Kirito"], personality="", max_context=5)
+    results = await model_client.translate_batch(items, "en", ["Kirito"], personality="", max_context=5,
+                                                 gap_counts={(2, 3): 4})
     assert [(r.translation, r.source_language) for r in results] == [("Hello", "de"), ("Hi", "de")]
     [request] = fake_model.requests
     assert request.payload == {"server": "Alpha", "channels": [{"name": "general", "transcript": [
-        {"author": "Ben", "text": "ctx"}, {"id": 0, "author": "Ana/ana.k", "text": "Hallo"}, {"skipped": True},
+        {"author": "Ben", "text": "ctx"}, {"id": 0, "author": "Ana/ana.k", "text": "Hallo"}, "... 4 more messages ...",
         {"id": 1, "author": "Ben", "text": "Servus"}]}]}
     assert request.body["temperature"] == 0.2 and "Kirito" in request.system
 

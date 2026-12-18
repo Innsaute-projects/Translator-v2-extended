@@ -3,14 +3,14 @@
 import json
 from dataclasses import dataclass
 from functools import cached_property
-from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
 from translatebot.config import (
     logger, CHARS_PER_TOKEN, ITEM_OVERHEAD_CHARS, MAX_RATE_LIMIT_COOLDOWN, normalize_language, same_language, cfg,
 )
 from translatebot.prompts import SKIP_SENTINEL, BATCH_PROMPT, render_prompt
 from translatebot.cache import TranslationResult
-from translatebot.context import ContextMessage
+from translatebot.context import GAP_COUNT_LIMIT, ContextMessage
 
 
 @dataclass
@@ -60,27 +60,28 @@ def batch_budget(target_language: str, glossary_terms: Optional[List[str]], pers
     return _prompt_budget(render_prompt(BATCH_PROMPT, target_language, glossary_terms, personality, max_context))
 
 
-_GAP = {"skipped": True}
+Row = Tuple[int, int, int]
+"""A transcript row: (message id, 0, copy) for a message (copy > 0 for the same message queued again), or
+(id of the last context message, 1, item index) for an item with no message."""
+GapCounts = Mapping[Tuple[int, int], Optional[int]]
+"""Messages left out between two message ids of a channel (None: not known)."""
 
 
-def _message_row(row: Tuple[int, int, int]) -> Tuple[int, int, int]:
+def _message_row(row: Row) -> Row:
     """The row of the message itself: the copies of one message (the same message queued twice) count as one."""
     return (row[0], 0, 0) if row[1] == 0 else row
 
 
-def _neighbours(previous: Tuple[int, int, int], key: Tuple[int, int, int], links: Set[Tuple[Any, Any]]) -> bool:
+def _neighbours(previous: Row, key: Row, links: Set[Tuple[Row, Row]]) -> bool:
     """True when two consecutive rows are copies of one message, or an item's context shows they are next to each
     other in their channel (`links` holds message rows, see _message_row)."""
     return _message_row(previous) == _message_row(key) or (_message_row(previous), _message_row(key)) in links
 
 
-def batch_payload(items: Sequence[TranslationItem], mark_gaps: bool) -> Tuple[Dict[str, Any], List[int]]:
-    """The batch user message for `items` (one server) and the item index of each "id" in turn.
-
-    One channel object per channel, in the order the items name them; each transcript holds every item and every
-    message of their contexts once, in time order, an item replacing its own message where that is another's
-    context. Ids count up in transcript order. With `mark_gaps`, {"skipped": true} sits between two consecutive
-    entries that no item's context shows to be neighbours."""
+def _channel_rows(items: Sequence[TranslationItem]) -> Dict[int, Dict[str, Any]]:
+    """Per channel id, in the order the items name them: its name, its rows (row -> item index or ContextMessage:
+    every item and every message of their contexts once, an item replacing its own message's context row) and the
+    pairs of rows an item's context shows to be neighbours."""
     channels: Dict[int, Dict[str, Any]] = {}
     for index, item in enumerate(items):
         channel = channels.setdefault(item.channel_id, {"name": item.channel, "rows": {}, "links": set()})
@@ -98,14 +99,50 @@ def batch_payload(items: Sequence[TranslationItem], mark_gaps: bool) -> Tuple[Di
         channel["rows"][own] = index
         run.append(own)
         channel["links"].update((_message_row(a), _message_row(b)) for a, b in zip(run, run[1:]))
+    return channels
+
+
+def _gaps(channel: Dict[str, Any]) -> List[Tuple[Row, Row]]:
+    """The consecutive rows of a channel that are not known neighbours, both messages (with a message id)."""
+    keys = sorted(channel["rows"])
+    return [(a, b) for a, b in zip(keys, keys[1:])
+            if a[1] == 0 and b[1] == 0 and a[0] and b[0] and not _neighbours(a, b, channel["links"])]
+
+
+def transcript_gaps(items: Sequence[TranslationItem]) -> List[Tuple[int, int, int]]:
+    """(channel id, message id before, message id after) of every place batch_payload may leave messages out."""
+    return [(channel_id, a[0], b[0]) for channel_id, channel in _channel_rows(items).items() for a, b in _gaps(channel)]
+
+
+def gap_line(count: Optional[int]) -> str:
+    """The transcript line for `count` messages left out (decisions.md P8): "... 3 more messages ...", "... 1 more
+    message ...", "... 100+ more messages ..." at the count limit, "... more messages ..." when not known."""
+    if count is None:
+        return "... more messages ..."
+    if count >= GAP_COUNT_LIMIT:
+        return f"... {GAP_COUNT_LIMIT}+ more messages ..."
+    return f"... {count} more {'message' if count == 1 else 'messages'} ..."
+
+
+def batch_payload(items: Sequence[TranslationItem],
+                  gap_counts: Optional[GapCounts]) -> Tuple[Dict[str, Any], List[int]]:
+    """The batch user message for `items` (one server) and the item index of each "id" in turn.
+
+    One channel object per channel, in the order the items name them; each transcript holds every item and every
+    message of their contexts once, in time order (_channel_rows). Ids count up in transcript order. Where messages
+    are left out between two entries (transcript_gaps) a gap_line with the count from `gap_counts` sits between them,
+    none for a count of 0; with `gap_counts` None (MAX_CONTEXT_MESSAGES 0) there are no gap lines."""
     order: List[int] = []
     payload_channels = []
-    for channel in channels.values():
-        transcript: List[Dict[str, Any]] = []
+    for channel in _channel_rows(items).values():
+        gaps = set(_gaps(channel)) if gap_counts is not None else set()
+        transcript: List[Any] = []
         previous = None
         for key in sorted(channel["rows"]):
-            if mark_gaps and previous is not None and not _neighbours(previous, key, channel["links"]):
-                transcript.append(dict(_GAP))
+            if (previous, key) in gaps:
+                count = gap_counts.get((previous[0], key[0])) if gap_counts is not None else None
+                if count != 0:
+                    transcript.append(gap_line(count))
             row = channel["rows"][key]
             if isinstance(row, int):
                 transcript.append(items[row].entry(len(order)))

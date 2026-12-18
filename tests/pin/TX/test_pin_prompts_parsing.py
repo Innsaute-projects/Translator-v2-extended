@@ -23,7 +23,7 @@ from translatebot.prompts import BATCH_PROMPT, SINGLE_PROMPT, SKIP_SENTINEL, ren
 # Task 37 (decisions.md P1, P5): the target language is written as name and code, and the context sentence names
 # the server's MAX_CONTEXT_MESSAGES.
 _BATCH_LIMIT_5 = ('Each message with an "id" comes with up to 5 earlier messages from its channel (a server setting), '
-                  'so a transcript is not always complete: {"skipped": true} marks where messages were left out, and '
+                  'so a transcript is not always complete: a line like "... 3 more messages ..." marks where messages were left out, and '
                   'what comes before it may be on another topic.')
 _SINGLE_LIMIT_0 = "It comes without earlier messages (a server setting)."
 

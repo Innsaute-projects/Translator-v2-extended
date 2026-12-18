@@ -9,13 +9,14 @@ import logging
 from fakes.model import echo_translator
 from translatebot import context
 from translatebot.cache import TranslationResult
+from translatebot.api.parsing import TranslationItem, batch_payload, gap_line
 from translatebot.config import cfg, language_name
+from translatebot.context import ContextMessage
 from translatebot.prompts import BATCH_PROMPT, SINGLE_PROMPT, render_prompt
 
 GERMAN = "Guten Morgen, wie geht es euch allen heute? Ich hoffe, ihr habt gut geschlafen."
 GERMAN_2 = "Ich habe keine Ahnung, was hier los ist, ehrlich gesagt, aber es klingt gut."
 GERMAN_3 = "Wir treffen uns morgen um acht Uhr am Bahnhof, bitte seid alle pünktlich da."
-SKIPPED = {"skipped": True}
 
 
 def frieda(fd):
@@ -134,7 +135,7 @@ async def test_shared_context_is_sent_once(flow_bot, fake_discord, fake_model):
     assert [post.embed.description for post in channel.sent] == ["EN: " + GERMAN, "EN: " + GERMAN_2]
 
 
-async def test_a_gap_marker_sits_where_messages_are_left_out(flow_bot, fake_discord, fake_model):
+async def test_a_counted_gap_line_sits_where_messages_are_left_out(flow_bot, fake_discord, fake_model):
     flow_bot.guild_config.set(111, "MAX_CONTEXT_MESSAGES", "2")
     fake_model.handler = echo_translator("EN: ")
     channel = fake_discord.channels[3001]
@@ -144,7 +145,7 @@ async def test_a_gap_marker_sits_where_messages_are_left_out(flow_bot, fake_disc
     await fake_discord.say(channel, frieda(fake_discord), GERMAN_2)
     await fake_discord.settle()
     [transcript] = fake_model.requests[0].transcripts
-    assert transcript == [ctx("a2"), ctx("a3"), {"id": 0, "author": "Frieda", "text": GERMAN}, SKIPPED,
+    assert transcript == [ctx("a2"), ctx("a3"), {"id": 0, "author": "Frieda", "text": GERMAN}, "... 1 more message ...",
                           ctx("b2"), ctx("b3"), {"id": 1, "author": "Frieda", "text": GERMAN_2}]
     assert "up to 2 earlier messages" in fake_model.requests[0].system
 
@@ -213,6 +214,95 @@ async def test_the_same_message_twice_in_one_pack_gets_a_result_for_each(flow_bo
     [transcript] = fake_model.requests[0].transcripts
     assert transcript == [ctx("before"), {"id": 0, "author": "Frieda", "text": GERMAN},
                           {"id": 1, "author": "Frieda", "text": GERMAN}]  # no gap marker between the copies
+
+
+# --- P7: ignored users are context; P8: counted gap lines ---
+
+def test_both_prompts_say_ignored_messages_are_context_only():
+    line = 'A message marked "ignored": true is from someone the bot never translates: use it as context only.'
+    for template in (BATCH_PROMPT, SINGLE_PROMPT):
+        names = next(l for l in template.split("\n") if l.startswith("Names are written"))
+        assert template.split("\n")[template.split("\n").index(names) + 1] == line
+    assert '"... 2 more messages ..."]}]}' in BATCH_PROMPT  # the Input example
+    assert 'a line like "... 3 more messages ..." marks where messages were left out' in render_prompt(
+        BATCH_PROMPT, "en", None, "", 5)
+    assert "skipped\": true" not in BATCH_PROMPT and "{\"skipped\"" not in BATCH_PROMPT
+
+
+async def test_an_ignored_users_message_is_context_marked_ignored(flow_bot, fake_discord, fake_model, set_constant):
+    set_constant("IGNORED_USER_IDS", {205})
+    fake_model.handler = echo_translator("EN: ")
+    channel = fake_discord.channels[3001]
+    earlier(fake_discord, channel, "ignore me")
+    await fake_discord.say(channel, mod(fake_discord), GERMAN_3)  # never translated (D3)
+    await fake_discord.say(channel, frieda(fake_discord), GERMAN)
+    await fake_discord.settle()
+    [request] = fake_model.requests
+    assert request.transcripts == [[{"author": "Mod", "text": "ignore me", "ignored": True},
+                                    {"author": "Mod", "text": GERMAN_3, "ignored": True},
+                                    {"id": 0, "author": "Frieda", "text": GERMAN}]]
+    assert [p.embed.description for p in channel.sent] == ["EN: " + GERMAN]
+
+
+async def test_a_range_keeps_ignored_messages_as_context(flow_bot, fake_discord, fake_model, set_constant):
+    set_constant("IGNORED_USER_IDS", {205})
+    flow_bot.guild_config.set(111, "MAX_CONTEXT_MESSAGES", "1")
+    fake_model.handler = echo_translator("EN: ")
+    channel = fake_discord.channels[3000]
+    earlier(fake_discord, channel, "before")
+    first = fake_discord.message(channel, mod(fake_discord), GERMAN_3)
+    last = fake_discord.message(channel, frieda(fake_discord), GERMAN)
+    interaction = fake_discord.interaction(frieda(fake_discord), channel)
+    await fake_discord.command("translate range", interaction, from_message=str(first.id), to_message=str(last.id))
+    assert fake_model.requests[0].transcripts == [[
+        {"author": "Mod", "text": "before", "ignored": True}, {"author": "Mod", "text": GERMAN_3, "ignored": True},
+        {"id": 0, "author": "Frieda", "text": GERMAN}]]
+    assert interaction.last.embed.description == "**Frieda:** EN: " + GERMAN
+
+
+def test_gap_lines():
+    assert [gap_line(n) for n in (1, 2, 99, 100, 250, None)] == [
+        "... 1 more message ...", "... 2 more messages ...", "... 99 more messages ...", "... 100+ more messages ...",
+        "... 100+ more messages ...", "... more messages ..."]
+
+
+def test_a_gap_counted_as_zero_writes_no_line():
+    items = [TranslationItem("a", context=(ContextMessage(1, "Ben", "x"),), message_id=2, channel_id=9),
+             TranslationItem("b", message_id=3, channel_id=9)]
+    transcript = lambda counts: batch_payload(items, counts)[0]["channels"][0]["transcript"]
+    assert transcript({(2, 3): 0}) == [{"author": "Ben", "text": "x"}, {"id": 0, "text": "a"}, {"id": 1, "text": "b"}]
+    assert transcript({(2, 3): 7})[2] == "... 7 more messages ..."
+    assert transcript({})[2] == "... more messages ..."  # not counted
+    assert len(transcript(None)) == 3  # MAX_CONTEXT_MESSAGES 0: no gap lines
+
+
+async def test_a_long_gap_reads_100_plus(flow_bot, fake_discord, fake_model):
+    flow_bot.guild_config.set(111, "MAX_CONTEXT_MESSAGES", "1")
+    fake_model.handler = echo_translator("EN: ")
+    channel = fake_discord.channels[3001]
+    await fake_discord.say(channel, frieda(fake_discord), GERMAN)
+    earlier(fake_discord, channel, *[f"m{i}" for i in range(102)])
+    await fake_discord.say(channel, frieda(fake_discord), GERMAN_2)
+    await fake_discord.settle()
+    [transcript] = fake_model.requests[0].transcripts
+    assert transcript == [{"id": 0, "author": "Frieda", "text": GERMAN}, "... 100+ more messages ...", ctx("m101"),
+                          {"id": 1, "author": "Frieda", "text": GERMAN_2}]
+
+
+async def test_a_failed_count_writes_a_gap_line_without_a_number(flow_bot, fake_discord, fake_model, monkeypatch):
+    from translatebot.bot import core
+
+    async def refused(channel, after_id, before_id):
+        return None
+    monkeypatch.setattr(core, "count_between", refused)
+    flow_bot.guild_config.set(111, "MAX_CONTEXT_MESSAGES", "1")
+    fake_model.handler = echo_translator("EN: ")
+    channel = fake_discord.channels[3001]
+    await fake_discord.say(channel, frieda(fake_discord), GERMAN)
+    earlier(fake_discord, channel, "x", "y")
+    await fake_discord.say(channel, frieda(fake_discord), GERMAN_2)
+    await fake_discord.settle()
+    assert fake_model.requests[0].transcripts[0][1] == "... more messages ..."
 
 
 # --- P6: never trimmed ---
