@@ -103,3 +103,6 @@
 2026-12-18  Cleanup CL-DC-1..10 approved, incl. CL-DC-3's probe edit and CL-DC-4 (removing the finished .env migration); CL-DC-11 added and approved: /stats moves out of commands/glossary.py into its own module (user)
 2026-12-18  CL-DC-4 is applied as its own last commit, so it can be dropped if the host's data/guild_config.json lacks "migrated_env": true (orchestrator; the user was asked to confirm the flag before deploying)
 2026-12-18  CL-DC-4 held back: the one-time .env migration stays until the restructured bot has run on the host and its data/guild_config.json shows "migrated_env": true (no guild_config.json exists locally; the new code is not deployed yet) (orchestrator, per the CL-DC-4 condition; told to the user)
+2026-12-18  W3-1: a translation, once posted, is never deleted by the bot: deleting or editing the original message leaves every translation post up (on purpose: memorable ones stay); requests still waiting to be translated for a deleted message are dropped as today. BT-14 and BT-15 become moot (user)
+2026-12-18  W3-2 (ST-18): data of a server the bot leaves, and of a deleted channel, is deleted (details in the wave-3 plan) (user)
+2026-12-18  W3-3 (TX-15): the /translate `language` option stays free text and goes to the prompt as typed (not a bug) (user)
