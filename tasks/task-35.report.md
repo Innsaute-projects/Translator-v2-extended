@@ -21,4 +21,11 @@ Additions: `api/client.py`: `NoKeyAvailable`, `ChatReply` (top level, for the mo
 
 Checks: full `check` PASS (1138 passed, 1 skipped, 31 xfailed). `check-scope --label task-35`: CHANGED 2 areas, `client.py:chat` (CM-7) and `translate.py:_fetch_range` (CM-6), both in Owns.
 
-Assumptions: BT-21 also logs when no log channel is set at all. With BT-6, if a flush fails after an edit was merged into a queued entry, that entry's earlier requesters are not told (rare).
+Assumptions: BT-21 also logs when no log channel is set at all.
+
+## Verify round 1 (four fixes)
+1. Console spam: `_alert_post_failure` keeps its window claimed whether the alert was posted or written to the console. Pins in `tests/pin/BT/test_post_failure_alerts.py` changed: `test_unsent_alert_does_not_use_up_the_window` became `test_unsent_alert_uses_up_the_window`, and `test_alert_whose_send_fails_does_not_use_up_the_window` became `..._uses_up_the_window`.
+2. BT-6 race: `_flush` registers a per-flush `prepared` list in the new `TranslateBot._preparing`. `_sort_batch(..., prepared)` adds each request before awaiting its context, the list is cleared once queued, and the group is dropped in `finally`. `_waiting_request` also looks there. If a flush fails, the queued requests it took out to rebuild are added to `_fail_all`, so every absorbed interaction gets the failure reply. The earlier "rare gap" is closed. Tests: `tests/regress/test_bt_6_in_flight_edit.py::test_result_arriving_while_the_newer_edit_awaits_its_context_is_not_posted` and `::test_a_queued_request_taken_out_by_a_failed_flush_is_told`. Both fail without the fix.
+3. BT-7: `_complete_translation` calls `on_sent` after a success or after an `Exception` from a sent request. `NoKeyAvailable` and cancellation count nothing, and nothing runs in a `finally`. Test: `tests/regress/test_bt_7_cancelled_call_not_counted.py`.
+4. CM-7: `ask_command` runs under try/finally with an `answered` flag. The call is given back unless a model answer was shown. Errors and cancellation are included. The history is stored after the answer is sent. Test: `tests/regress/test_cm_7_give_back_quota.py::test_an_error_before_the_answer_gives_the_call_back`.
+Checks: full `check` PASS (1142 passed, 1 skipped, 31 xfailed). check-scope is unchanged: 2 areas, both in Owns.

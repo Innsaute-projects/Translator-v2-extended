@@ -199,17 +199,19 @@ class TranslationAPIClient:
     ) -> str:
         """A translation call: the system prompt, then the payload as JSON in the user message, at TRANSLATION_TEMPERATURE.
         `on_sent` is called once when the call reached the API (it succeeded, or a request was sent and failed)."""
+        sent = on_sent or (lambda: None)
         try:
-            return await self.complete([
+            content = await self.complete([
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": json.dumps(user_payload, ensure_ascii=False)},
             ], temperature=TRANSLATION_TEMPERATURE, key=key)
-        except NoKeyAvailable:
-            on_sent = None  # nothing was sent
+        except NoKeyAvailable:  # nothing was sent
             raise
-        finally:
-            if on_sent is not None:
-                on_sent()
+        except Exception:  # a request went out and failed (a cancelled call is not counted)
+            sent()
+            raise
+        sent()
+        return content
 
     async def translate_batch(
         self, items: List[TranslationItem], target_language: str, glossary_terms: Optional[List[str]],

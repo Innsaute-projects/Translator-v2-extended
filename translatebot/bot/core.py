@@ -74,6 +74,9 @@ class TranslateBot(commands.Bot):
         # Translation pipeline: open batches per channel id, then one queue shared by all channels.
         self._batches: Dict[int, TranslationBatch] = {}
         self._queue: List[QueuedItem] = []
+        # Per running flush: the requests it took out of a batch or the queue and has not queued yet (it awaits their
+        # context), so _waiting_request still sees them.
+        self._preparing: List[List[PendingMessage]] = []
         self._queue_ready = asyncio.Event()
         self._background: Set[asyncio.Task] = set()
         # Message ids the bot remembers (bounded): translated ones (so edits re-translate), reaction translations
@@ -602,29 +605,39 @@ class TranslateBot(commands.Bot):
         batch = self._batches.pop(channel_id, None)
         if not batch or not batch.messages:
             return
+        prepared: List[PendingMessage] = []
+        self._preparing.append(prepared)
         try:
             # The flush's snapshot (a batch is one channel, so one server) goes with every request it queues.
             settings = self.settings_for(batch.messages[0].message.guild.id)
-            cached_entries, cached_results, new_entries = await self._sort_batch(batch.messages, settings)
+            cached_entries, cached_results, new_entries = await self._sort_batch(batch.messages, settings, prepared)
             live = [entry for entry in new_entries if entry[0].message.id not in self._deleted]
             if live:
                 self._queue.extend(live)
                 self._queue_ready.set()
+            prepared.clear()  # queued now (or dropped as deleted)
             await self._notify_deleted([pending for pending, _ in new_entries if pending.message.id in self._deleted])
             if cached_entries:
                 await self._post_translations(cached_entries, cached_results, settings)
         except Exception as exc:
             logger.exception("Flush failed for channel %s: %s", channel_id, exc)
-            await self._fail_all(batch.messages, f"⚠️ Translation batch failed in <#{channel_id}>: {type(exc).__name__}: {exc}",
+            # A queued request this flush took out to rebuild (see _sort_batch) is lost too: its requesters are told.
+            taken = [p for p in prepared if not any(p is m for m in batch.messages)]
+            await self._fail_all(batch.messages + taken,
+                                 f"⚠️ Translation batch failed in <#{channel_id}>: {type(exc).__name__}: {exc}",
                                  batch.messages[0].message.guild.id)
+        finally:
+            self._preparing = [group for group in self._preparing if group is not prepared]
 
     async def _sort_batch(
-        self, pendings: List[PendingMessage], settings: GuildSettings,
+        self, pendings: List[PendingMessage], settings: GuildSettings, prepared: Optional[List[PendingMessage]] = None,
     ) -> Tuple[List[QueuedItem], List[TranslationResult], List[QueuedItem]]:
         """Sort a batch of one server, oldest message first, into cached translations (entries and their results) and
         new entries (with context) still to translate. A message already queued absorbs its duplicate unless that
         was edited; an edit replaces it, so only the latest text is translated. Each new entry carries `settings`, the
-        flush's snapshot, to its call and post."""
+        flush's snapshot, to its call and post. Each new entry's request is added to `prepared` before its context is
+        awaited (the caller clears it once they are queued)."""
+        prepared = [] if prepared is None else prepared
         revision = settings.revision
         cached_entries: List[QueuedItem] = []
         cached_results = []
@@ -644,6 +657,7 @@ class TranslateBot(commands.Bot):
                 # A newer edit: the queued entry (now holding the latest message) is rebuilt with the latest text.
                 self._queue = [entry for entry in self._queue if entry[0] is not queued]
                 pending = queued
+            prepared.append(pending)
             context = format_context(await gather_context(pending.message, settings.MAX_CONTEXT_MESSAGES))
             pending.settings = settings
             new_entries.append((pending, TranslationItem(pending.message.content, context)))
@@ -841,11 +855,12 @@ class TranslateBot(commands.Bot):
             self.stats.record_translation(pending.message.guild.id, result.source_language)
 
     def _waiting_request(self, pending: PendingMessage) -> Optional[PendingMessage]:
-        """Another request for the same message still waiting to be translated (in its channel's open batch or in
-        the queue), or None."""
+        """Another request for the same message still waiting to be translated (in its channel's open batch, in a
+        flush preparing it, or in the queue), or None."""
         message_id = pending.message.id
         batch = self._batches.get(pending.message.channel.id)
         waiting = list(batch.messages) if batch else []
+        waiting += [p for group in self._preparing for p in group]
         waiting += [p for p, _ in self._queue]
         return next((p for p in waiting if p.message.id == message_id and p is not pending), None)
 
@@ -886,12 +901,11 @@ class TranslateBot(commands.Bot):
     async def _alert_post_failure(self, channel_id: Any, text: str, guild_id: Optional[int] = None) -> None:
         """Alert the log channel of `guild_id` (the server whose translations failed) about a channel translations
         can't be posted to, at most once per `channel_id` (a channel, or a server's missing translations channel) per
-        POST_FAILURE_ALERT_INTERVAL: a busy channel would otherwise raise one alert per message. An alert that could
-        not be sent (no log channel yet, send failed) does not use up the window."""
+        POST_FAILURE_ALERT_INTERVAL: a busy channel would otherwise raise one alert per message. An alert no log
+        channel took is in the console log (notify_log_channel), so it uses up the window too."""
         now = time.monotonic()
         last = self._post_failure_alerts.get(channel_id)
         if last is not None and now - last < POST_FAILURE_ALERT_INTERVAL:
             return
         self._post_failure_alerts[channel_id] = now  # claimed before the await, so concurrent failures alert once
-        if not await self.notify_log_channel(text, guild_id) and self._post_failure_alerts.get(channel_id) == now:
-            del self._post_failure_alerts[channel_id]
+        await self.notify_log_channel(text, guild_id)
