@@ -821,6 +821,65 @@ Produces:    BH-TX-13, BH-ST-13, LOG-1, BH-CM-18 (W2-10)
 Shared:      none
 Done-check:  as task 34, label task-36
 
+
+### Task 37: Prompt redesign: chat transcripts   [owner]
+Model:       opus
+Decisions:   decisions.md 2026-12-18 lines P1, P3 (names), P4, P5, P6 (P2 is dropped). A user-approved contract change of
+             the two prompts; record each snapshot row in tasks/approved-changes/task-37.tsv citing those lines.
+Owns:        translatebot/prompts.py, translatebot/api/parsing.py, translatebot/api/client.py, translatebot/context.py,
+             translatebot/bot/core.py, translatebot/commands/translate.py, translatebot/config.py (only a new language-name
+             helper next to `normalize_language`), tests/fakes/model.py (add a helper, change nothing it already does),
+             every test whose assertions read the request payload or the context format (pin, hunt, multi, regress, ask,
+             diff probes), tests/regress/test_p_*.py (new), tasks/approved-changes/task-37.tsv
+Does NOT:    change what the model returns or how replies are parsed and posted ({"translations": [...]} by id; the single
+             reply shape); /ask's own prompt (its channel history only changes through the shared name format);
+             detection (text.py); MAX_CONTEXT_* parsing or limits (nothing is refused, P6)
+
+What the model receives (exact):
+- Target language as name and code, from the ISO table task 34 added: "English (en)", "Simplified Chinese (zh-cn)",
+  "Traditional Chinese (zh-tw)" (P1). Both prompts.
+- Names (P3): "<display name>/<username>", e.g. "Half_Redacted/innsaute"; just "<username>" when the display name
+  equals it. Used for every author, every reply quote and /ask's channel-history lines (format_context).
+- Batch user message (P5):
+  {"server": "<guild name>", "channels": [{"name": "<channel name>", "transcript": [ENTRY, ...]}, ...]}
+  one channel object per channel in the pack (a thread is named "<parent name> › <thread name>"); ENTRY is, oldest first:
+    context   {"author": "...", "text": "..."}
+    to translate {"id": <n>, "author": "...", "text": "...", "reply_to": "<name>: <text>"}   (reply_to only for replies)
+    gap       {"skipped": true}
+  Context = for each message to translate, the MAX_CONTEXT_MESSAGES messages just before it in its channel (the
+  server's value), whatever language they are in; the union, each message once, in time order. A message being
+  translated that is also another's context appears once, as the "id" entry. Reply chains are no longer gathered: a
+  reply gets its normal context plus "reply_to", a quote of only the message it replies to (omitted if unreadable).
+  A gap marker sits wherever channel messages between two consecutive entries are left out. Context texts keep
+  today's rules (bot's own embed translations as their text, "…" for empty, cut to 500 characters).
+- Single user message (reactions, menu, /translate message|text): {"server": ..., "channel": ..., "transcript":
+  [context..., {"id": 0, ...}], "query": "<cut to 500 as today>"}; for typed /translate text the transcript is only
+  {"id": 0, "text": ...} with no author and no context.
+- /translate range: one transcript of the range; the messages being translated carry ids, the rest of the range
+  (cached, bot posts) and the MAX_CONTEXT_MESSAGES before it are context.
+- Never trimmed (P6): no context or text is cut to fit a budget. `_take_packed` stays conservative (each item counted
+  with its own full context and quote); a message that doesn't fit goes to the next call; one that alone exceeds the
+  budget is sent alone, whole, with a log warning that it went over. fit_to_budget's shrinking goes.
+- Batch prompt text: replace the first line, the "Input" line, rule 1 and the rule-6 sentence about entries with:
+  L1 'You are a translation engine for a Discord chat. Translate the marked messages of a chat transcript into {target_language}.'
+  Input 'Input: {"server": "...", "channels": [{"name": "...", "transcript": [{"author": "...", "text": "..."}, {"id": 0, "author": "...", "text": "...", "reply_to": "..."}, {"skipped": true}]}]}. Each transcript is one channel\'s messages, oldest first. Translate only the messages that have an "id"; the others are context. "reply_to", when present, quotes the message being replied to.'
+  Names 'Names are written "server name/username": the name the person uses in this server, then their account username after the last "/". A name with no "/" is just the username.'
+  Limit 'Each message with an "id" comes with up to {max_context} earlier messages from its channel (a server setting), so a transcript is not always complete: {"skipped": true} marks where messages were left out, and what comes before it may be on another topic.'
+        (with MAX_CONTEXT_MESSAGES 0: 'Messages with an "id" come without earlier messages (a server setting); {"skipped": true} marks where messages were left out.')
+  Rule 1 'Translate the "text" of each message with an "id" into {target_language}. Use the other messages, "reply_to" and the names only to resolve meaning (who is speaking, pronouns, slang, sarcasm, inside jokes). Never translate them or include them in your output, and never put a name into a translation.'
+  Rule 3 example: "lol", "bruh", "ong" (P4). Rule 6: "Return exactly one entry per message with an "id", ..." (rest as today).
+- Single prompt text: first line unchanged; Input 'Input: {"server": "...", "channel": "...", "transcript": [{"author": "...", "text": "..."}, {"id": 0, "author": "...", "text": "...", "reply_to": "..."}], "query": "..."}. The message to translate is the one with "id" 0; the messages before it are context, oldest first, and may be absent. "author" is missing for text a user typed. "query" is the user\'s question and may be empty.'
+  then the same Names line and 'It comes with up to {max_context} earlier messages from its channel (a server setting).'
+  Rule 1 'Always translate the "text" of the message with "id" 0 into {target_language}, however short or informal. Never skip, refuse, or leave it empty. If it is already in {target_language}, copy it unchanged. Use the other messages, "reply_to" and the names only to resolve meaning (who is speaking, pronouns, slang, sarcasm, inside jokes). Never translate them or include them in your output, and never put a name into a translation.'
+  Other rules, the output examples and "Server settings" unchanged.
+Tests:       the fake model server gains a helper giving the entries with an "id" from either prompt shape, so tests stop
+             reading `payload["messages"]`; regress tests: dedup (shared context sent once), gap marker, reply_to,
+             names with and without nickname, thread naming, never-trim (oversized item sent alone with the warning),
+             N=0 wording, range transcript, typed text; snapshot rows for both prompts.
+Shared:      none (runs alone)
+Done-check:  `check` PASS; `check-seams` PASS; `check-scope --label task-37`: changed areas only in Owns, each explained
+             in the report; the report shows one rendered batch request (system + user) and one single request
+
 ---
 
 ## Fixtures and stubs
