@@ -62,8 +62,11 @@ class TranslationCache:
         key = (message_id, language)
         if key in self._entries:
             self._pop(key)
-        self._entries[key] = (result, revision, text)
-        self.total_chars += self._size(self._entries[key])
+        entry = (result, revision, text)
+        if self._size(entry) > self.max_chars:
+            return  # alone larger than the whole cache: storing it would only push every other entry out first
+        self._entries[key] = entry
+        self.total_chars += self._size(entry)
         while self._entries and (len(self._entries) > self.max_entries or self.total_chars > self.max_chars):
             self._pop(next(iter(self._entries)))
 

@@ -61,6 +61,17 @@ class StatsStore(JsonStore):
         self.dirty = True
         return entry
 
+    def forget_guild(self, guild_id: int) -> bool:
+        """Drop the counters of a server the bot has left (saved at once). False if there were none."""
+        if self.guilds.pop(guild_id, None) is None:
+            return False
+        self.dirty = not self.save()
+        return True
+
+    def known_guilds(self) -> Set[int]:
+        """Every server this store holds data for."""
+        return set(self.guilds)
+
     def save_if_dirty(self) -> None:
         """Write the file if a counter changed. Stays dirty when the write fails, so the next call retries."""
         if self.dirty:

@@ -54,15 +54,13 @@ async def test_a_seven_day_mute_lasts_seven_days(flow_bot, fake_discord):
 
 # --- BH-CM-11: /autotranslate list cuts long lists mid-line --------------------------------------------------------
 
-@pytest.mark.finding("BH-CM-11")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-CM-11")
 async def test_autotranslate_list_cuts_at_a_line_and_counts_the_rest(flow_bot, fake_discord):
     for n in range(60):  # 60 indefinite mutes of ids that are not members: "`<id>` (left server) (indefinitely)"
         flow_bot.mute.mute(111, 700000000000000000 + n, None)
     interaction = await fake_discord.command("autotranslate list", mod_in(fake_discord))
     field = interaction.last.embed.fields[3].value
     *shown, tail = field.split("\n")
-    assert all(line.endswith("(indefinitely)") for line in shown), shown[-1]
+    assert all(line.endswith(("(indefinitely)", ":R>)")) for line in shown), shown[-1]  # 204's mute is timed
     hidden = 62 - len(shown)  # the 2 fixture mutes plus our 60
     assert tail == f"…and {hidden} more"
 

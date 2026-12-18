@@ -357,9 +357,13 @@ async def test_autotranslate_list_truncates_a_long_list(flow_bot, fake_discord):
     listing = "\n".join(["<@203> (indefinitely)", "<@204> (until <t:4102444800:R>)"]
                         + [f"`{uid}` (left server) (indefinitely)" for uid in ids])
     assert len(listing) > 1000
-    # the cut is by characters, so it can land mid-line (as /notmelist did)
-    assert ia.last.embed.to_dict()["fields"][3] == {
-        "name": "Muted by a mod (62)", "value": listing[:1000] + "\n…and 62 total", "inline": False}
+    # whole lines, then how many were left out (BH-CM-11)
+    lines = listing.split("\n")
+    field = ia.last.embed.to_dict()["fields"][3]
+    *shown, tail = field["value"].split("\n")
+    assert shown == lines[:len(shown)] and len(field["value"]) <= 1000
+    assert tail == f"…and {62 - len(shown)} more" and 0 < len(shown) < 62
+    assert field["name"] == "Muted by a mod (62)"
 
 
 async def test_autotranslate_list_truncates_many_channel_overrides(flow_bot, fake_discord):
@@ -369,5 +373,9 @@ async def test_autotranslate_list_truncates_many_channel_overrides(flow_bot, fak
     await fake_discord.command("autotranslate list", ia)
     listing = "\n".join(["<#3001>: **ON**", "<#3002>: **OFF**"] + [f"<#{cid}>: **OFF**" for cid in range(6000001, 6000061)])
     assert len(listing) > 1000
-    assert ia.last.embed.to_dict()["fields"][1] == {
-        "name": "Channel overrides (62)", "value": listing[:1000] + "\n…and 62 total", "inline": False}
+    lines = listing.split("\n")
+    field = ia.last.embed.to_dict()["fields"][1]
+    *shown, tail = field["value"].split("\n")
+    assert shown == lines[:len(shown)] and len(field["value"]) <= 1000
+    assert tail == f"…and {62 - len(shown)} more" and 0 < len(shown) < 62
+    assert field["name"] == "Channel overrides (62)"
