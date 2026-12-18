@@ -70,7 +70,9 @@
   "MAX_MUTE_SECONDS",
   "_load_env_file",
   "_env_number",
-  "_ENV_PROBLEMS"
+  "_ENV_PROBLEMS",
+  "lingua_languages",
+  "_LINGUA_BY_CODE"
  ],
  "translatebot.text": [
   "_URL_RE",
@@ -90,7 +92,13 @@
   "_chunk_lines",
   "_SECONDS_PER_UNIT",
   "_DURATION_RE",
-  "_is_duration_shape"
+  "_is_duration_shape",
+  "_CJK_RE",
+  "_CJK_MIN_CHARACTERS",
+  "_without_shorthand",
+  "_DETECTOR",
+  "build_language_detector",
+  "_language_detector"
  ],
  "translatebot.prompts": [
   "SKIP_SENTINEL",
@@ -120,7 +128,8 @@
  "translatebot.stores.guild_config": [
   "GuildConfigStore",
   "_parsed_defaults",
-  "_default_value"
+  "_default_value",
+  "_RETIRED_SETTINGS"
  ],
  "translatebot.stores.guild": [
   "GuildAuthStore",
