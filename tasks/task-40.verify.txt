@@ -1,0 +1,22 @@
+CONCERNS 3
+Reviewed c381f6c..d757455
+Concerns:
+1. commands/admin.py config_set/config_reset: _setting_for runs before the permission check in _bot_wide_change (the report says it runs after permission checks, true only for show). A non-admin or non-owner typing an unknown key gets "Unknown setting" instead of the denial message; also scope=global with a bad key answers the key error first. Low impact, but the reply order differs from the old flow.
+2. Autocomplete replaces Choice objects with free text: the key option now reaches the handler for show/set/reset as typed text, and Discord does not force a pick. Typed text is matched case-insensitively/trimmed; anything else (e.g. the whole "KEY: description" entry text pasted) is "Unknown setting". Also any other code or test that builds the old Choice-typed key argument (scripts, docs, tests outside the updated list) could now break.
+3. Embed fields in /config show (all): each field value gains "\n*description*". Italic rendering in embed values is unobserved (report says so); 16 fields x (value + description) near the 6000-char embed total and 1024 per-field limits is probably fine but long bot-wide/override values plus description are the area to watch. Autocomplete names must stay <=100 chars (the test covers it).
+Design choices:
+- Description texts, the 100-char rule, "-#" subtext in show one / set refusal: plan / user-approved (decisions.md 2026-12-18).
+- Italics "*...*" instead of "-#" in the show-all embed: owner (plan allowed it if "-#" does not render), unverified in Discord.
+- Typed key trimmed, case-insensitive, unknown text echoed cut at 100 chars: owner.
+- Description also appended to every "Invalid value" refusal, including cross-setting refusals: owner/plan wording ("today's refusal then description"); only the "Invalid value" refusals, not permission refusals.
+- Autocomplete matches on key or description, case-insensitive, first 25 in SETTINGS order: plan.
+- Unknown key error comes before the permission check for set/reset: owner (see concern 1).
+- Several existing tests changed to the new reply texts; covered by approval rows (two `command * config` rows) and decisions line.
+
+--- Round 2 (re-check) ---
+NO CONCERNS
+Reviewed d757455..e3f8aba
+1. Resolved: set/reset now check admin-or-owner before the key lookup. Looked at: a non-admin using scope=global now gets the server-denied text first (previously possibly the owner-only text); same denial family, minor.
+2. Resolved: a pasted "KEY: description" resolves to KEY (text before the first colon). An unknown-key reply now echoes only the part before the colon.
+3. Ruled not a defect by the coordinator.
+New design choices: the text before the first ":" is the key name (owner); set/reset duplicate the show permission check (owner).

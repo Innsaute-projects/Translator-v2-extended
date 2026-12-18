@@ -350,3 +350,6 @@
 2026-12-18 14:01:56	40	verify	CONCERNS 3
 2026-12-18 14:02:10	40	note	verify CONCERNS 3: 1 (permission before key) + 2 (accept pasted 'KEY: desc') sent to owner; 3 not a defect
 2026-12-18 14:02:46	39	note	user approved CL-DC-1..11 (11 = /stats out of glossary.py); phase 2 starts after task 40 merges
+2026-12-18 14:02:53	40	built	round 1: permission before key, pasted entry; check PASS
+2026-12-18 14:03:06	40	verify	NO CONCERNS
+2026-12-18 14:03:11	40	done	verify round 2 NO CONCERNS (r1: permission order + pasted entries fixed; 1 ruled not a defect)
