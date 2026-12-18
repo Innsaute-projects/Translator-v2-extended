@@ -1,0 +1,5 @@
+--- baseline
++++ current
+@@ -1 +1 @@
+-[[('a', 'unknown', True, False), ('b', 'unknown', True, False)], [('a', 'unknown', True, False), ('b', 'unknown', True, False)], [('a', 'unknown', True, False), ('b', 'unknown', True, False)], [('a', 'unknown', True, False), ('A', 'fr', False, False)], [('a', 'es', True, False), ('b', 'unknown', True, False)]]
++[[('', 'unknown', False, True), ('', 'unknown', False, True)], [('', 'unknown', False, True), ('', 'unknown', False, True)], [('', 'unknown', False, True), ('', 'unknown', False, True)], [('A', 'fr', False, False), ('B', 'fr', False, False)], [('Skip!', 'es', False, False), ('', 'unknown', False, True)]]

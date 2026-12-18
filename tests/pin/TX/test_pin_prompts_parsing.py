@@ -127,18 +127,21 @@ def test_retry_after(headers, expected):
 
 
 @pytest.mark.parametrize("value, expected", [
-    ("SKIP", True), ("skip", True), (" Skip. ", True), ('"SKIP"', True), ("`SKIP`", True), ("**skip**", True),
-    ("skip!!", True), ("", False), ("SKIPPED", False), ("no skip", False), ("S K I P", False), ("...", False),
+    # W2-2 (BH-TX-8): only the exact marker, in capitals, nothing else once the whitespace is trimmed
+    ("SKIP", True), (" SKIP\n", True), ("skip", False), ("Skip!", False), (" Skip. ", False), ('"SKIP"', False),
+    ("`SKIP`", False), ("**skip**", False), ("skip!!", False), ("", False), ("SKIPPED", False), ("no skip", False),
+    ("S K I P", False), ("...", False),
 ])
 def test_is_skip(value, expected):
     assert _is_skip(value) is expected
 
 
 def test_is_whole_skip():
-    assert _is_whole_skip("SKIP") and _is_whole_skip(" `skip` ")
+    assert _is_whole_skip("SKIP") and _is_whole_skip(" SKIP ")
+    assert not _is_whole_skip(" `skip` ") and not _is_whole_skip("skip.")
     assert _is_whole_skip('"SKIP"')                       # a JSON string
     assert _is_whole_skip('{"translations": "SKIP"}')
-    assert _is_whole_skip('{"translations": "skip."}')
+    assert not _is_whole_skip('{"translations": "skip."}')
     assert not _is_whole_skip('{"translations": []}')
     assert not _is_whole_skip('{"translation": "SKIP"}')   # single-message shape is not a whole-batch skip
     assert not _is_whole_skip('["SKIP"]')
@@ -201,24 +204,23 @@ def test_result_from_entry_missing_fields():
     assert _result_from_entry({"translation": "Hi", "source_language": None, "note": None}, "x", "en").source_language == "unknown"
 
 
-def test_result_from_entry_label_truncated_to_16_chars():
-    result = _result_from_entry({"translation": "Hi", "source_language": "English (heavily misspelled chat slang)"}, "x", "en")
-    assert result.source_language == "English (heavily"[:16]
-    assert len(result.source_language) == 16
-    # ... and the target-language check sees the truncated label, so this one is not seen as English
-    assert not result.skipped
+def test_result_from_entry_unrecognised_label_is_unknown():  # W2-1 (BH-TX-7): no free text reaches the stats
+    result = _result_from_entry({"translation": "Hi", "source_language": "Klingon (heavily misspelled chat slang)"}, "x", "fr")
+    assert result.source_language == "unknown" and not result.skipped
 
 
-def test_result_from_entry_language_name_is_not_the_target_code():
-    # The model names the language instead of giving its code: not recognised as the target language.
+def test_result_from_entry_language_name_is_the_target_code():
+    # The model names the language instead of giving its code: recognised, and normalised to the code.
     result = _result_from_entry({"translation": "Hi!", "source_language": "English"}, "Hi", "en")
-    assert (result.translation, result.source_language, result.skipped) == ("Hi!", "English", False)
+    assert (result.translation, result.source_language, result.skipped) == ("Hi", "en", True)
+    other = _result_from_entry({"translation": "Hi!", "source_language": "French"}, "Salut", "en")
+    assert (other.translation, other.source_language, other.skipped) == ("Hi!", "fr", False)
 
 
 def test_result_from_entry_skip_variants_return_original():
     for entry in (
         {"translation": "SKIP", "source_language": "fr", "note": "n"},
-        {"translation": "skip.", "source_language": "fr"},
+        {"translation": " SKIP ", "source_language": "fr"},
         {"translation": "Same text", "source_language": "fr", "note": "n"},   # equals the original
         {"translation": "other", "source_language": "EN-us", "note": "n"},    # source is the target language
     ):
@@ -239,7 +241,7 @@ def test_result_from_entry_empty_translation_fails():
 
 def test_result_from_entry_stringifies_non_strings():
     result = _result_from_entry({"translation": 123, "source_language": ["fr"], "note": 0, "answer": False}, "x", "en")
-    assert (result.translation, result.source_language, result.note, result.answer) == ("123", "['fr']", "", "")
+    assert (result.translation, result.source_language, result.note, result.answer) == ("123", "unknown", "", "")
     assert _result_from_entry({"translation": 0}, "x", "en").failed  # 0 is falsy: treated as empty
 
 
@@ -283,20 +285,19 @@ def test_parse_batch_unparseable_fails_everything_and_logs(caplog):
     assert "x" * 300 in caplog.text and "x" * 301 not in caplog.text
 
 
-def test_parse_batch_missing_entry_is_skipped_and_warns(caplog):
+def test_parse_batch_missing_entry_fails_and_warns(caplog):  # W2-3 (BH-TX-9)
     reply = '[{"id": 1, "translation": "Bye", "source_language": "de"}]'
     with caplog.at_level(logging.WARNING, logger="translate_bot"):
         results = _parse_batch(reply, _items("Eins", "Zwei"), "en")
-    assert _tuples(results) == [("Eins", "unknown", "", True, False), ("Bye", "de", "", False, False)]
-    assert "Model returned no entry for item 0; treating it as skipped." in caplog.text
+    assert _tuples(results) == [("", "unknown", "", False, True), ("Bye", "de", "", False, False)]
+    assert "Model returned no entry for item 0; treating it as failed." in caplog.text
 
 
 def test_parse_batch_single_item_ignores_the_id():
     reply = '{"id": 7, "translation": "Bye", "source_language": "de", "note": "slang"}'
     assert _tuples(_parse_batch(reply, _items("Tschüss"), "en")) == [("Bye", "de", "slang", False, False)]
     # with two items the same single entry is matched by id only
-    assert _tuples(_parse_batch(reply, _items("a", "b"), "en")) == [
-        ("a", "unknown", "", True, False), ("b", "unknown", "", True, False)]
+    assert _tuples(_parse_batch(reply, _items("a", "b"), "en")) == [("", "unknown", "", False, True)] * 2
 
 
 def test_parse_batch_ids_are_coerced_and_junk_ids_ignored():
@@ -314,7 +315,7 @@ def test_parse_batch_duplicate_ids_last_wins_and_extra_ids_ignored():
 
 
 def test_parse_batch_empty_entries_and_empty_items():
-    assert _tuples(_parse_batch('{"translations": []}', _items("a"), "en")) == [("a", "unknown", "", True, False)]
+    assert _tuples(_parse_batch('{"translations": []}', _items("a"), "en")) == [("", "unknown", "", False, True)]
     assert _parse_batch("[]", [], "en") == []
     assert _parse_batch("SKIP", [], "en") == []
 

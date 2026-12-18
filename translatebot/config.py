@@ -160,9 +160,83 @@ def _base_language(code: str) -> str:
     return code.strip().lower().split("-")[0]
 
 
+# Every ISO 639-1 code with its English name(s) and ISO 639-2 code(s), plus langdetect's "zh-cn" and "zh-tw". A model
+# answers with any of these, and each stands for its code (Norwegian Bokmal and Nynorsk for "no", as langdetect has it).
+_LANGUAGE_ALIASES = {
+    "aa": "afar aar", "ab": "abkhazian abk", "ae": "avestan ave", "af": "afrikaans afr", "ak": "akan aka",
+    "am": "amharic amh", "an": "aragonese arg", "ar": "arabic ara", "as": "assamese asm", "av": "avaric ava",
+    "ay": "aymara aym", "az": "azerbaijani aze", "ba": "bashkir bak", "be": "belarusian bel", "bg": "bulgarian bul",
+    "bi": "bislama bis", "bm": "bambara bam", "bn": "bengali bangla ben", "bo": "tibetan bod tib", "br": "breton bre",
+    "bs": "bosnian bos", "ca": "catalan valencian cat", "ce": "chechen che", "ch": "chamorro cha", "co": "corsican cos",
+    "cr": "cree cre", "cs": "czech ces cze", "cu": "church-slavic old-church-slavonic chu", "cv": "chuvash chv",
+    "cy": "welsh cym wel", "da": "danish dan", "de": "german deu ger", "dv": "divehi dhivehi maldivian div",
+    "dz": "dzongkha dzo", "ee": "ewe", "el": "greek ell gre", "en": "english eng", "eo": "esperanto epo",
+    "es": "spanish castilian spa", "et": "estonian est", "eu": "basque eus baq", "fa": "persian farsi fas per",
+    "ff": "fulah ful", "fi": "finnish fin", "fj": "fijian fij", "fo": "faroese fao", "fr": "french fra fre",
+    "fy": "western-frisian frisian fry", "ga": "irish gle", "gd": "scottish-gaelic gaelic gla", "gl": "galician glg",
+    "gn": "guarani grn", "gu": "gujarati guj", "gv": "manx glv", "ha": "hausa hau", "he": "hebrew heb",
+    "hi": "hindi hin", "ho": "hiri-motu hmo", "hr": "croatian hrv", "ht": "haitian haitian-creole hat",
+    "hu": "hungarian hun", "hy": "armenian hye arm", "hz": "herero her", "ia": "interlingua ina", "id": "indonesian ind",
+    "ie": "interlingue occidental ile", "ig": "igbo ibo", "ii": "sichuan-yi nuosu iii", "ik": "inupiaq ipk", "io": "ido",
+    "is": "icelandic isl ice", "it": "italian ita", "iu": "inuktitut iku", "ja": "japanese jpn", "jv": "javanese jav",
+    "ka": "georgian kat geo", "kg": "kongo kon", "ki": "kikuyu kik", "kj": "kuanyama kua", "kk": "kazakh kaz",
+    "kl": "kalaallisut greenlandic kal", "km": "khmer khm", "kn": "kannada kan", "ko": "korean kor", "kr": "kanuri kau",
+    "ks": "kashmiri kas", "ku": "kurdish kur", "kv": "komi kom", "kw": "cornish cor", "ky": "kyrgyz kirghiz kir",
+    "la": "latin lat", "lb": "luxembourgish letzeburgesch ltz", "lg": "ganda lug", "li": "limburgish lim",
+    "ln": "lingala lin", "lo": "lao", "lt": "lithuanian lit", "lu": "luba-katanga lub", "lv": "latvian lav",
+    "mg": "malagasy mlg", "mh": "marshallese mah", "mi": "maori mri mao", "mk": "macedonian mkd mac",
+    "ml": "malayalam mal", "mn": "mongolian mon", "mr": "marathi mar", "ms": "malay msa may", "mt": "maltese mlt",
+    "my": "burmese mya bur", "na": "nauru nau", "nb": "norwegian-bokmal bokmal nob", "nd": "north-ndebele nde",
+    "ne": "nepali nep", "ng": "ndonga ndo", "nl": "dutch flemish nld dut", "nn": "norwegian-nynorsk nynorsk nno",
+    "no": "norwegian nor", "nr": "south-ndebele nbl", "nv": "navajo nav", "ny": "chichewa nyanja nya", "oc": "occitan oci",
+    "oj": "ojibwa oji", "om": "oromo orm", "or": "oriya odia ori", "os": "ossetian ossetic oss",
+    "pa": "punjabi panjabi pan", "pi": "pali pli", "pl": "polish pol", "ps": "pashto pushto pus", "pt": "portuguese por",
+    "qu": "quechua que", "rm": "romansh roh", "rn": "rundi kirundi run", "ro": "romanian moldovan ron rum",
+    "ru": "russian rus", "rw": "kinyarwanda kin", "sa": "sanskrit san", "sc": "sardinian srd", "sd": "sindhi snd",
+    "se": "northern-sami sme", "sg": "sango sag", "si": "sinhala sinhalese sin", "sk": "slovak slk slo",
+    "sl": "slovenian slovene slv", "sm": "samoan smo", "sn": "shona sna", "so": "somali som", "sq": "albanian sqi alb",
+    "sr": "serbian srp", "ss": "swati ssw", "st": "southern-sotho sot", "su": "sundanese sun", "sv": "swedish swe",
+    "sw": "swahili swa", "ta": "tamil tam", "te": "telugu tel", "tg": "tajik tgk", "th": "thai tha",
+    "ti": "tigrinya tir", "tk": "turkmen tuk", "tl": "tagalog filipino fil tgl", "tn": "tswana tsn",
+    "to": "tonga tonga-islands ton", "tr": "turkish tur", "ts": "tsonga tso", "tt": "tatar tat", "tw": "twi",
+    "ty": "tahitian tah", "ug": "uyghur uighur uig", "uk": "ukrainian ukr", "ur": "urdu urd", "uz": "uzbek uzb",
+    "ve": "venda ven", "vi": "vietnamese vie", "vo": "volapuk vol", "wa": "walloon wln", "wo": "wolof wol",
+    "xh": "xhosa xho", "yi": "yiddish yid", "yo": "yoruba yor", "za": "zhuang zha", "zu": "zulu zul",
+    "zh-cn": "chinese mandarin simplified-chinese chinese-simplified zho chi cmn zh-hans",
+    "zh-tw": "traditional-chinese chinese-traditional cantonese yue zh-hant",
+}
+# Norwegian Bokmal and Nynorsk are counted as "no", the one Norwegian profile langdetect has.
+_LANGUAGE_MERGED = {"nb": "no", "nn": "no"}
+_LANGUAGE_BY_ALIAS = {
+    alias: _LANGUAGE_MERGED.get(code, code) for code, aliases in _LANGUAGE_ALIASES.items() for alias in aliases.split()}
+_LANGUAGE_BY_ALIAS.update(_LANGUAGE_MERGED)
+_LANGUAGE_CODES = {_LANGUAGE_MERGED.get(code, code) for code in _LANGUAGE_ALIASES}
+
+
+def normalize_language(label: str) -> str:
+    """A language label from the model as one language code, or "unknown".
+
+    Case and `_` versus `-` do not matter; an ISO 639-1 code, an English language name ("French") or an ISO 639-2
+    code ("fra") is that language's two-letter code; a regional code ("en-US", "pt_BR") is its base language; "zh" is
+    "zh-cn" and a Hant or TW/HK/MO region is "zh-tw". Anything else is "unknown"."""
+    value = label.strip().lower().replace("_", "-").replace(" ", "-")
+    if value in _LANGUAGE_CODES:
+        return value
+    if value in _LANGUAGE_BY_ALIAS:
+        return _LANGUAGE_BY_ALIAS[value]
+    base, _, region = value.partition("-")
+    if base in ("zh", "zho", "chi", "chinese"):
+        return "zh-tw" if region.split("-")[0] in ("tw", "hk", "mo", "hant") else "zh-cn"
+    return base if base in _LANGUAGE_CODES else _LANGUAGE_BY_ALIAS.get(base, "unknown")
+
+
 def same_language(a: str, b: str) -> bool:
-    """'zh', 'zh-cn' and 'zh-tw' all count as the same language."""
-    return _base_language(a) == _base_language(b)
+    """True when both labels are the same language once normalised ("zh", "zh-cn" and "zh-tw" count as the same;
+    "English", "en_US" and "en" too). A label that is not recognised is compared by its own base code instead."""
+    code_a, code_b = normalize_language(a), normalize_language(b)
+    if "unknown" in (code_a, code_b):
+        return _base_language(a) == _base_language(b)
+    return _base_language(code_a) == _base_language(code_b)
 
 
 def _language_code(raw: str) -> str:

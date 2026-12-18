@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Any, List, Optional, Sequence, Tuple
 
 from translatebot.config import (
-    logger, CHARS_PER_TOKEN, ITEM_OVERHEAD_CHARS, MAX_LANGUAGE_LABEL, MAX_RATE_LIMIT_COOLDOWN, same_language, cfg,
+    logger, CHARS_PER_TOKEN, ITEM_OVERHEAD_CHARS, MAX_RATE_LIMIT_COOLDOWN, normalize_language, same_language, cfg,
 )
 from translatebot.text import _truncate
 from translatebot.prompts import SKIP_SENTINEL, BATCH_PROMPT, render_prompt
@@ -68,8 +68,8 @@ def _retry_after(headers: Any) -> Optional[float]:
 
 
 def _is_skip(value: str) -> bool:
-    """True for 'SKIP', 'skip.', '"SKIP"', '`SKIP`', etc."""
-    return bool(value) and value.strip(" \t\r\n.!\"'`*").upper() == SKIP_SENTINEL
+    """True only for the exact marker 'SKIP' (capitals, nothing else once the whitespace around it is trimmed)."""
+    return value.strip() == SKIP_SENTINEL
 
 
 # `_extract_json` gives up once its failed tries have scanned this many times the length of the reply in total.
@@ -120,12 +120,13 @@ def _extract_entries(content: str) -> Optional[List[dict]]:
 
 
 def _result_from_entry(entry: dict, original: str, target_language: str) -> TranslationResult:
-    """One parsed entry as a result. It counts as skipped (the original text, no note) when the model said SKIP,
-    repeated the original, or reported the target language as the source; an empty translation is a failure."""
+    """One parsed entry as a result, its source language normalised to one code. It counts as skipped (the original
+    text, no note) when the model said SKIP, repeated the original, or reported the target language as the source;
+    an empty translation is a failure."""
     translation = str(entry.get("translation") or "").strip()
     result = TranslationResult(
         translation=translation,
-        source_language=str(entry.get("source_language") or "").strip()[:MAX_LANGUAGE_LABEL] or "unknown",
+        source_language=normalize_language(str(entry.get("source_language") or "")),
         note=str(entry.get("note") or "").strip(),
         answer=str(entry.get("answer") or "").strip(),
     )
@@ -151,9 +152,10 @@ def _is_whole_skip(content: str) -> bool:
     return isinstance(data, str) and _is_skip(data)
 
 
-def _entries_by_id(entries: Sequence[dict], single: bool) -> dict:
+def _entries_by_id(entries: Sequence[dict], single: bool, item_count: int) -> dict:
     """Entries keyed by their integer "id" (entries without a usable id are dropped; a repeated id keeps the
-    last). With a lone item and a lone entry the id is not trusted: the entry belongs to item 0."""
+    last). With a lone item and a lone entry the id is not trusted: the entry belongs to item 0. Ids that are
+    exactly 1..`item_count` are the model counting from 1: they are read as 0..`item_count` - 1."""
     if single:
         return {0: entries[0]}
     by_id = {}
@@ -162,11 +164,14 @@ def _entries_by_id(entries: Sequence[dict], single: bool) -> dict:
             by_id[int(entry["id"])] = entry
         except (KeyError, TypeError, ValueError):
             continue
+    if set(by_id) == set(range(1, item_count + 1)):
+        by_id = {number - 1: entry for number, entry in by_id.items()}
     return by_id
 
 
 def _parse_batch(content: str, items: Sequence[TranslationItem], target_language: str) -> List[TranslationResult]:
-    """One result per item, in order. An unparseable reply fails every item; an item the model left out is skipped."""
+    """One result per item, in order. An unparseable reply fails every item; so does an item the model gave no
+    entry for (an entry cannot be matched to an item except by its id)."""
     if _is_whole_skip(content):
         return [TranslationResult(item.text, skipped=True) for item in items]
 
@@ -175,13 +180,13 @@ def _parse_batch(content: str, items: Sequence[TranslationItem], target_language
         logger.error("Could not parse translation JSON from model output: %s", content[:300])
         return [TranslationResult("", failed=True) for _ in items]
 
-    by_id = _entries_by_id(entries, single=len(items) == 1 and len(entries) == 1)
+    by_id = _entries_by_id(entries, single=len(items) == 1 and len(entries) == 1, item_count=len(items))
     results = []
     for index, item in enumerate(items):
         entry = by_id.get(index)
         if entry is None:
-            logger.warning("Model returned no entry for item %d; treating it as skipped.", index)
-            results.append(TranslationResult(item.text, skipped=True))
+            logger.warning("Model returned no entry for item %d; treating it as failed.", index)
+            results.append(TranslationResult("", failed=True))
         else:
             results.append(_result_from_entry(entry, item.text, target_language))
     return results

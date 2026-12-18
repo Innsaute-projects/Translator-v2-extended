@@ -4,7 +4,7 @@ from typing import Any, Dict, Set, Tuple
 
 import discord
 
-from translatebot.config import OWNER_USER_ID
+from translatebot.config import OWNER_USER_ID, normalize_language
 from translatebot.stores.base import JsonStore, _checked, _snowflake
 
 
@@ -37,7 +37,9 @@ class StatsStore(JsonStore):
                     counts: Dict[str, int] = {}
                     for language, count in _checked(value, dict).items():
                         with self._skip_if_bad(f"guild {gid!r} by_language {language!r}"):
-                            counts[language] = _checked(count, int)
+                            # Rows saved under a model's raw label ("French", "FR") merge into the normalised code.
+                            code = normalize_language(language)
+                            counts[code] = counts.get(code, 0) + _checked(count, int)
                     kept[key] = counts
                 else:
                     kept[key] = value
