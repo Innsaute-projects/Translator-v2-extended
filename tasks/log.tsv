@@ -379,3 +379,9 @@
 2026-12-18 14:28:03	42	built	verify round 1 fixed; check PASS 1287, seams PASS
 2026-12-18 14:28:42	42	verify	NO CONCERNS
 2026-12-18 14:28:54	42	done	verify round 2 NO CONCERNS (r1: 3 defects fixed)
+2026-12-18 14:28:58	41	built	BT-10,11,12,16,17,18,19,20 + W3-1; check PASS; scope 3 areas in core.py
+2026-12-18 14:30:51	41	verify	CONCERNS 3
+2026-12-18 14:31:10	41	note	verify CONCERNS 3: all defects, sent to owner (close vs running flushes, no session after close, W3-10 keyed by text too)
+2026-12-18 14:33:53	41	built	verify round 1: 3 defects fixed; check PASS 1285
+2026-12-18 14:34:37	41	verify	NO CONCERNS
+2026-12-18 14:34:48	41	done	verify round 2 NO CONCERNS (r1: 3 defects fixed)

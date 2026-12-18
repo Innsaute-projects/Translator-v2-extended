@@ -1,0 +1,32 @@
+CONCERNS 3
+Reviewed 1f8ef45..ab5feab
+Concerns:
+1. bot/core.py close() with a flush already running: _flush pops its batch from _batches at its start, so a flush that is under way (immediate MAX_BATCH_AGE flush, or a window that already expired) is neither in _batches nor in _background and is not cancelled. Its requesters are told "restarting" (they are in _preparing/_in_flight) while the flush carries on and can still post cached translations or put items back in the queue that close() just emptied: a requester may get both the restart notice and a translation, and re-queued items sit there unanswered.
+2. api/client.py close() vs command calls: /ask, /translate text|message and /translate range call bot.api directly and are not tracked by close(); a call in progress when close() shuts the session fails underneath, and a call starting after it gets a fresh session from _http() that nothing closes (shutdown leaves an unclosed aiohttp session).
+3. bot/core.py reaction check (_reaction_translated now set by every public post, W3-10) is keyed by message and revision only, not by text: once a message has been posted publicly, an edit that is not re-translated (edit held in the cooldown, or dropped by _requeue_edited / the edit-language check because the new text needs no translation by auto rules) leaves a reaction on the edited message silently doing nothing, though the visible translation is of the old text.
+Design choices:
+- W3-1: posted translations are never deleted by the bot, on delete or edit; deletes still drop waiting requests (decisions.md W3-1, user).
+- W3-10: a reaction on a message already posted publicly under the same revision does nothing, silently; this includes auto-translations posted in a dedicated translations channel, so reacting in the original channel shows nothing there (decisions.md W3-10; owner chose to count any public post).
+- A private (menu / interaction-only) translation does not block a later public reaction (owner).
+- A failed reaction post is not remembered, so the reaction can be retried; a "skipped" result (no translation needed) is remembered and later reactions under the same revision do nothing (owner).
+- W3-7 shutdown text "⚠️ The bot is restarting; try again in a minute." as an ephemeral followup, also for requests arriving after close() started (decisions.md W3-7; owner for the post-close case).
+- BT-19: an in-flight auto-translation whose message was edited into text that needs no translation is dropped silently; a requester merged into it still gets a private forced translation (owner).
+- BT-16: an uncached edit is re-translated only when its text differs from the text last translated; edits of messages not translated in this process (e.g. before a restart) are ignored as before (owner).
+- BT-17: the first item of a server/settings group that doesn't fit ends taking for that group; other servers' items still go (plan, per wave3-recheck).
+- BT-10: when a flush or call fails, only requests not yet delivered or handed on get the failure notice (plan).
+- BT-20: one HTTP session per API client, timeout per session as before (plan).
+- _translated now holds each translated message's text (up to MAX_TRACKED_MESSAGES entries of up to 2000 characters) (owner).
+- Tests outside Owns changed: tests/flow/test_flows.py, tests/diff/probes_pin_bt.py (report: orchestrator instruction/approval; covered by W3-1). No snapshot changes, no approved-changes file needed.
+--- Round 2 (re-check) ---
+NO CONCERNS
+Reviewed ab5feab..a2979be
+Earlier concerns:
+1. Resolved: batch windows and immediate flushes now go through _spawn, so close() cancels them; _flush, the dispatcher and _deliver stop queueing and posting once _closing is set.
+2. Resolved: the client keeps a _closed flag; complete() raises NoKeyAvailable and _http() opens no new session after close(). A command call already in progress at close() still fails on the closed session and fails over through the other keys, each recording a failure, but key failure state is in memory only, so nothing outlasts the shutdown.
+3. Resolved: _reaction_translated holds (revision, text), checked after fetch_message against the current text.
+Looked at beyond their own case: _deliver's early return on _closing (reaction posts carry no interactions; interaction requests are in close()'s snapshot); the batch-restart cancel in _enqueue now that batch tasks are in _background; the reaction check after fetch_message (each duplicate reaction now fetches before it is ignored).
+Design choices:
+- Once close() starts, nothing is posted at all, even a finished translation whose requesters already got the restart notice (owner, per round-1 concern).
+- An /ask or /translate call made after close() fails the way "no key available" does (NoKeyAvailable: nothing sent, the call is not charged), with that path's normal failure reply rather than the W3-7 restart line (owner).
+- A W3-10 reaction is silent only when the current text matches the text already posted or skipped under the same revision; after an edit, a reaction translates the new text (owner, per round-1 concern).
+- Test outside Owns changed: tests/multi/test_settings.py (value shape of _reaction_translated; report says the orchestrator approved it).
