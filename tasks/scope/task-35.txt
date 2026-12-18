@@ -1,0 +1,4 @@
+# base baseline, 170 areas probed
+CHANGED translatebot/api/client.py:TranslationAPIClient.chat[pin-bt]  diff: tasks/scope/task-35/translatebot_api_client.py_TranslationAPIClient.chat_pin-bt_.diff
+CHANGED translatebot/commands/helpers.py+translate.py:links[cm]/_fetch_range  diff: tasks/scope/task-35/translatebot_commands_helpers.py_translate.py_links_cm___fetch_range.diff
+CHANGED 2 areas

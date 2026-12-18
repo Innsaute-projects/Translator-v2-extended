@@ -39,6 +39,7 @@ def register(bot: TranslateBot) -> None:
     ):
         if not await _require_ask_access(interaction, bot):
             return
+        system_override = (system_override or "").strip()  # a blank override is no override
         if system_override and not await _require(
             interaction, bot.ask_config.can_set_system_prompt(interaction.user.id), _NO_SYSTEM_OVERRIDE
         ):
@@ -55,28 +56,39 @@ def register(bot: TranslateBot) -> None:
                 f"📵 You've used all {limit} of your `/ask` calls for today. They reset at midnight UTC.", ephemeral=True
             )
             return
-        await interaction.response.defer(ephemeral=not public)
+        # The day's call is reserved now (parallel calls can't pass the limit). It is charged, and the turn stored,
+        # once the model gave an answer; on every other path (a failed request, an error or a cancellation before
+        # the answer) it is given back.
+        quota_day = bot.ask_config.usage_day
+        answered = False
+        try:
+            await interaction.response.defer(ephemeral=not public)
 
-        saved_prompt, _ = bot.ask_config.effective_system_prompt(interaction.user.id)
-        system_prompt = (system_override or saved_prompt or DEFAULT_ASK_SYSTEM_PROMPT).strip()
-        shared_messages = await gather_channel_history(interaction.channel, channel_history)
-        if shared_messages:
-            system_prompt += _channel_history_note(shared_messages)
+            saved_prompt, _ = bot.ask_config.effective_system_prompt(interaction.user.id)
+            system_prompt = (system_override or saved_prompt.strip() or DEFAULT_ASK_SYSTEM_PROMPT).strip()
+            shared_messages = await gather_channel_history(interaction.channel, channel_history)
+            if shared_messages:
+                system_prompt += _channel_history_note(shared_messages)
 
-        history = bot.ask_history.setdefault(interaction.user.id, [])
-        reply = await bot.api.chat(prompt, system_prompt, list(history) if include_history else [])
-        history += [{"role": "user", "content": prompt}, {"role": "assistant", "content": reply}]
-        del history[:-ASK_HISTORY_MAX_TURNS * 2]
+            history = bot.ask_history.setdefault(interaction.user.id, [])
+            reply = await bot.api.chat(prompt, system_prompt, list(history) if include_history else [])
+            if not reply.failed:  # a failure is shown, but neither charged nor kept as the model's answer
+                history += [{"role": "user", "content": prompt}, {"role": "assistant", "content": reply.text}]
+                del history[:-ASK_HISTORY_MAX_TURNS * 2]
+                answered = True
 
-        footer_bits = []
-        if system_override:
-            footer_bits.append("one-off system prompt override")
-        if include_history:
-            footer_bits.append("history included")
-        if shared_messages:
-            footer_bits.append(f"{len(shared_messages)} channel messages included")
-        for embed in _reply_embeds(reply, prompt, footer_bits):
-            await interaction.followup.send(embed=embed, ephemeral=not public)
+            footer_bits = []
+            if system_override:
+                footer_bits.append("one-off system prompt override")
+            if include_history:
+                footer_bits.append("history included")
+            if shared_messages:
+                footer_bits.append(f"{len(shared_messages)} channel messages included")
+            for embed in _reply_embeds(reply.text, prompt, footer_bits):
+                await interaction.followup.send(embed=embed, ephemeral=not public)
+        finally:
+            if not answered:
+                bot.ask_config.give_back_daily_quota(interaction.user.id, quota_day)
 
     @bot.tree.command(name="asksystem", description="Set your own /ask system prompt (owner, or users allowed to).")
     @app_commands.describe(prompt="New system prompt for /ask. Leave empty to view current. 'reset' restores the default.")

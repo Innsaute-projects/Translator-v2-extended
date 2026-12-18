@@ -510,7 +510,7 @@ async def test_range_mixed_cached_uncached_and_blank(flow_bot, fake_discord, fak
         "description": "**Mod:** One\n**Mod:** Two\n**Frieda:** Three",
         "author": {"name": "Range: 3 messages → en"},
     }
-    assert counters(flow_bot) == (before[0], before[1] + 1, before[2] + 1)  # pinned as-is: range output is never counted as translations
+    assert counters(flow_bot) == (before[0] + 3, before[1] + 1, before[2] + 1)  # BH-CM-10: each line shown counts
     assert flow_bot.cache.get(messages[2], "en", flow_bot.revision_for(111)).translation == "Two"
     assert flow_bot.cache.get(messages[3], "en", flow_bot.revision_for(111)).translation == "Three"
     assert flow_bot.cache.get(messages[1], "en", flow_bot.revision_for(111)) is None
@@ -526,7 +526,7 @@ async def test_range_all_cached_makes_no_api_call(flow_bot, fake_discord, fake_m
     await run_range(fake_discord, interaction, messages)
     assert interaction.last.embed.description == "**Mod:** One\n**Frieda:** Two"
     assert fake_model.requests == []
-    assert counters(flow_bot) == (before[0], before[1], before[2] + 2)
+    assert counters(flow_bot) == (before[0] + 2, before[1], before[2] + 2)  # BH-CM-10: cached lines count too
 
 
 async def test_range_all_fail(flow_bot, fake_discord, fake_model):

@@ -142,12 +142,12 @@ async def test_system_override_replaces_the_saved_prompt_for_one_call(flow_bot, 
     assert read_ask_config(data_dir)["system_prompt"] == ""  # the saved prompt is untouched
 
 
-async def test_whitespace_system_override_sends_an_empty_system_prompt(flow_bot, fake_discord, fake_model):
-    # pinned as-is: "   " is truthy, so it replaces the saved/default prompt and the system message is empty
+async def test_whitespace_system_override_falls_back_to_the_default(flow_bot, fake_discord, fake_model):
+    # W2-8 (BH-CM-9): a blank override is no override: the saved prompt or the default is used
     fake_model.reply("ok")
     interaction = await fake_discord.command("ask", dm(fake_discord, 100), prompt="hi", system_override="   ")
-    assert fake_model.requests[0].system == ""
-    assert interaction.last.embed.footer.text == "One-off system prompt override"
+    assert fake_model.requests[0].system == DEFAULT
+    assert interaction.last.embed.footer.text is None
 
 
 async def test_include_history_sends_the_earlier_turns(flow_bot, fake_discord, fake_model):
@@ -194,12 +194,12 @@ async def test_long_reply_is_split_into_embeds_of_4000(flow_bot, fake_discord, f
 
 
 async def test_empty_model_reply_is_shown_as_a_warning(flow_bot, fake_discord, fake_model):
-    # pinned as-is: chat() turns an empty reply into this warning, so ask.py's "(empty response)" fallback
-    # is never reached from /ask
+    # chat() turns an empty reply into this warning, so ask.py's "(empty response)" fallback is never reached from
+    # /ask. W2-7: it counts as a failure, so it is not kept in the history.
     fake_model.reply("")
     interaction = await fake_discord.command("ask", dm(fake_discord, 100), prompt="anything")
     assert interaction.last.embed.description == "⚠️ Empty response from the model."
-    assert flow_bot.ask_history[100][-1] == {"role": "assistant", "content": "⚠️ Empty response from the model."}
+    assert flow_bot.ask_history.get(100, []) == []
 
 
 # --- /ask: channel history ------------------------------------------------------------------------------------------

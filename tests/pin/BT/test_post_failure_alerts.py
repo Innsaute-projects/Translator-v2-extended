@@ -59,31 +59,31 @@ async def test_alert_just_inside_the_interval_is_suppressed(flow_bot, fake_disco
     assert [s.embed.description for s in log.sent] == ["first"]
 
 
-async def test_unsent_alert_does_not_use_up_the_window(flow_bot, fake_discord, fake_model):
-    """No log channel yet: the failure is not alerted, and once LOG_CHANNEL_ID is set the next one alerts at once."""
+async def test_unsent_alert_uses_up_the_window(flow_bot, fake_discord, fake_model):
+    """No log channel yet: the alert goes to the console log (BH-BT-21), which uses up the window, so a failure
+    inside it is not alerted again, even once LOG_CHANNEL_ID is set."""
     _translate_everything(fake_model)
     channel = fake_discord.channels[3001]
     channel.raise_on["send"] = forbidden()
     await fake_discord.say(channel, fake_discord.member_of(111, 206), GERMAN)
     await fake_discord.settle()
-    assert 3001 not in flow_bot._post_failure_alerts
+    assert 3001 in flow_bot._post_failure_alerts
 
     log = _log_channel(fake_discord)  # the operator sets LOG_CHANNEL_ID via /config
     await fake_discord.say(channel, fake_discord.member_of(111, 205), GERMAN_2)
     await fake_discord.settle()
-    assert [s.embed.description for s in log.sent] == [FORBIDDEN_3001]
+    assert log.sent == []
 
 
-async def test_alert_whose_send_fails_does_not_use_up_the_window(flow_bot, fake_discord):
+async def test_alert_whose_send_fails_uses_up_the_window(flow_bot, fake_discord):
     from fakes import http_error
     log = _log_channel(fake_discord)
     log.raise_on["send"] = http_error(500)
-    await flow_bot._alert_post_failure(3001, "lost")
-    assert 3001 not in flow_bot._post_failure_alerts
-    del log.raise_on["send"]
-    await flow_bot._alert_post_failure(3001, "sent")
-    assert [s.embed.description for s in log.sent] == ["sent"]
+    await flow_bot._alert_post_failure(3001, "lost")  # written to the console log instead (BH-BT-21)
     assert 3001 in flow_bot._post_failure_alerts
+    del log.raise_on["send"]
+    await flow_bot._alert_post_failure(3001, "inside the window")
+    assert log.sent == []
 
 
 async def test_notify_log_channel_reports_whether_it_sent(flow_bot, fake_discord):

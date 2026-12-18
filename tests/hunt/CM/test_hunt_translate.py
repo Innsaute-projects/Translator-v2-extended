@@ -88,8 +88,6 @@ async def test_a_link_into_a_channel_without_read_history_is_refused(flow_bot, f
 
 # --- BH-CM-6: /translate range ignores to_message's channel -------------------------------------------------------
 
-@pytest.mark.finding("BH-CM-6")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-CM-6")
 async def test_range_with_links_from_two_channels_is_refused(flow_bot, fake_discord, fake_model):
     fake_model.strict = False
     general, translate_on = fake_discord.channels[3000], fake_discord.channels[3001]
@@ -119,8 +117,6 @@ async def test_range_cooldown_never_says_wait_0s(flow_bot, fake_discord, fake_mo
 
 # --- BH-CM-10: range translations are missing from /stats ----------------------------------------------------------
 
-@pytest.mark.finding("BH-CM-10")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BH-CM-10")
 async def test_range_translations_count_in_the_server_stats(flow_bot, fake_discord, fake_model):
     fake_model.translations("Hello everyone", "Second message", source="de")
     general = fake_discord.channels[3000]
