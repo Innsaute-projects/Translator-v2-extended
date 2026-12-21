@@ -5,9 +5,10 @@ from typing import Any, Dict, List, Optional, Set
 from translatebot.config import CHANNEL_SETTINGS, SETTINGS, GuildSettings, cfg, logger
 from translatebot.stores.base import JsonStore, _checked, _snowflake
 
-# Settings that no longer exist (DETECTION_TARGET_CONFIDENCE replaced LANGDETECT_CONFIDENCE_THRESHOLD). A server's
-# stored value is dropped on load with one info line and no .bad copy; the next save leaves it out of the file.
-_RETIRED_SETTINGS = frozenset({"LANGDETECT_CONFIDENCE_THRESHOLD"})
+# Settings that no longer exist (DETECTION_WORD_MARGIN replaced DETECTION_TARGET_CONFIDENCE, which had replaced
+# LANGDETECT_CONFIDENCE_THRESHOLD; their scales differ). A server's stored value is dropped on load with one info line
+# and no .bad copy; the next save leaves it out of the file.
+_RETIRED_SETTINGS = frozenset({"LANGDETECT_CONFIDENCE_THRESHOLD", "DETECTION_TARGET_CONFIDENCE"})
 
 # The built-in default of each setting, parsed; filled on first use (the defaults never change).
 _parsed_defaults: Dict[str, Any] = {}

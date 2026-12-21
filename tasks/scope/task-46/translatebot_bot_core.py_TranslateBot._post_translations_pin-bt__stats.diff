@@ -1,0 +1,5 @@
+--- baseline
++++ current
+@@ -1 +1 @@
+-{'total': 16, 'by_language': {'ja': 7, 'fr': 6, 'de': 3}, 'since': '2026-11-01T00:00:00+00:00', 'api_calls': 4, 'cache_hits': 2}
++{'total': 16, 'by_language': {'ja': 7, 'fr': 6, 'de': 3}, 'since': '2026-11-01T00:00:00+00:00', 'api_calls': 4, 'cache_hits': 2, 'api_calls_day': '', 'api_calls_today': 0, 'not_needed': 1}

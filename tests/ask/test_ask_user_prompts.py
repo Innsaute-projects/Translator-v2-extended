@@ -45,6 +45,7 @@ def test_an_old_file_without_the_new_keys_loads_unchanged(data_dir):
     # the old single `usage_count` is dropped; the per-user counters and limits start empty (decisions.md D1)
     assert store.dump() == {"system_prompt": "Be brief.", "allowed_user_ids": [201, 202], "access_enabled": True,
                             "usage_day": "2026-12-01", "usage_counts": {}, "daily_limits": {},
+                            "total_counts": {}, "total_since": "",
                             "user_system_prompts": {}, "system_user_ids": []}
 
 

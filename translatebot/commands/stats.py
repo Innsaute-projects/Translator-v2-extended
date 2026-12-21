@@ -18,7 +18,8 @@ def register(bot: TranslateBot) -> None:
         if data["by_language"]:
             top = sorted(data["by_language"].items(), key=lambda kv: kv[1], reverse=True)[:5]
             embed.add_field(name="Top source languages", value="\n".join(f"`{lang}` — {n}" for lang, n in top), inline=False)
-        embed.add_field(name="API calls", value=str(data["api_calls"]), inline=True)
+        embed.add_field(name="API calls", value=f"{data['api_calls']}\n{data['api_calls_today']} today", inline=True)
+        embed.add_field(name="Nothing to translate", value=str(data["not_needed"]), inline=True)
         embed.add_field(name="Cache hits", value=str(data["cache_hits"]), inline=True)
         embed.add_field(
             name="Cache size",

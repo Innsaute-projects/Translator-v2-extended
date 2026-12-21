@@ -1,5 +1,5 @@
-"""W3-D1: detection by lingua (all languages): foreign when the likeliest language isn't the target AND the confidence in
-the target is below DETECTION_TARGET_CONFIDENCE; shorthand words are removed first. Orchestrator answers of 2026-12-18
+"""W3-D1: detection by lingua (all languages): foreign when the likeliest language isn't the target (and, since W4-D1,
+the words don't read as the target: test_w4_d1_word_check.py); shorthand words are removed first. Orchestrator answers of 2026-12-18
 (task 38): "no" is Bokmal and Nynorsk together (Q1); kn, ml and ne stay valid targets and everything is foreign there
 (Q2); text with letters and no detectable language is foreign as "unknown" (Q3); TARGET_LANGUAGE_CODES (Q4)."""
 import pytest
@@ -11,13 +11,6 @@ from translatebot.text import _without_shorthand, detect_foreign_language
 
 NORWEGIAN = "Eg veit ikkje kva som skjer her, ærleg talt"  # Nynorsk
 KANNADA = "ನಾನು ನಾಳೆ ಬರುತ್ತೇನೆ"
-
-
-def test_a_likely_target_language_is_not_foreign(monkeypatch):
-    # "oh my god way" (shorthand "no" removed): Welsh is likeliest, but English is at 0.058
-    assert detect_foreign_language("oh my god no way", cfg) is None
-    monkeypatch.setattr(cfg, "DETECTION_TARGET_CONFIDENCE", 0.1)
-    assert detect_foreign_language("oh my god no way", cfg) == "cy"
 
 
 def test_shorthand_words_are_removed_before_detecting():

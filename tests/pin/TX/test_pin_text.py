@@ -65,9 +65,9 @@ def test_detect_foreign_language_respects_settings(monkeypatch):
     monkeypatch.setattr(cfg, "TARGET_LANGUAGE", "fr-ca")  # compared by base language
     assert detect_foreign_language(french, cfg) is None
     monkeypatch.setattr(cfg, "TARGET_LANGUAGE", "en")
-    monkeypatch.setattr(cfg, "DETECTION_TARGET_CONFIDENCE", 0.0)
-    assert detect_foreign_language(french, cfg) is None  # no confidence in English is below 0
-    monkeypatch.setattr(cfg, "DETECTION_TARGET_CONFIDENCE", 0.05)
+    monkeypatch.setattr(cfg, "DETECTION_WORD_MARGIN", -3.0)
+    assert detect_foreign_language(french, cfg) == "fr"  # clearly French words: foreign at any margin
+    monkeypatch.setattr(cfg, "DETECTION_WORD_MARGIN", 0.0)
     monkeypatch.setattr(cfg, "MIN_TEXT_LENGTH", 1000)
     assert detect_foreign_language(french, cfg) is None
     monkeypatch.setattr(cfg, "MIN_TEXT_LENGTH", 1)

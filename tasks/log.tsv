@@ -391,3 +391,5 @@
 2026-12-18 14:37:16	45	verify	NO CONCERNS
 2026-12-18 14:37:23	45	done	verify NO CONCERNS
 2026-12-18 14:39:09	orch	note	CHANGELOG.md committed
+2026-12-21 08:51:54	46	launched	orchestrator small: word check after lingua, DETECTION_WORD_MARGIN, /stats counters; branch task-46
+2026-12-21 08:57:11	46	built	word check after lingua (wordfreq), DETECTION_WORD_MARGIN, /stats today + nothing to translate, /askusage; check 1374 PASS + 1 xfail, seams PASS, scope 12 areas all explained; no verifier run; branch task-46, not merged

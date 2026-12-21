@@ -1,4 +1,4 @@
-"""Ask commands: /ask, /asksystem, /askreset, /askallow, /askaccess."""
+"""Ask commands: /ask, /asksystem, /askreset, /askallow, /askaccess, /askusage."""
 
 import re
 from typing import List, Optional
@@ -13,6 +13,7 @@ from translatebot.commands.helpers import (
 from translatebot.config import ASK_DAILY_LIMIT_MAX, ASK_HISTORY_MAX_TURNS, ASK_MAX_CHANNEL_HISTORY, MAX_INPUT_CHARS, cfg
 from translatebot.context import format_context, gather_channel_history
 from translatebot.prompts import DEFAULT_ASK_SYSTEM_PROMPT
+from translatebot.stores.usage import AskConfigStore
 from translatebot.text import _truncate
 
 _NO_SYSTEM_OVERRIDE = "❌ Only the bot owner and users allowed to set a system prompt can use `system_override`."
@@ -21,11 +22,12 @@ _NO_SYSTEM_PERMISSION = (
 )
 _NO_HISTORY_ACCESS = "❌ You need Read Message History in this channel to use `channel_history`."
 _CLOSING_TAG = re.compile(r"<\s*/\s*channel_history\s*>", re.IGNORECASE)
+_USAGE_MAX_USERS = 25  # listed by /askusage, so the reply stays below Discord's 2000 characters
 _SOURCES = {"own": "your own prompt", "default": "the built-in default"}
 
 
 def register(bot: TranslateBot) -> None:
-    """Add /ask, /asksystem, /askreset and the owner utilities (/askallow, /askaccess) to bot.tree."""
+    """Add /ask, /asksystem, /askreset and the owner utilities (/askallow, /askaccess, /askusage) to bot.tree."""
     # --- /ask ---
 
     @bot.tree.command(name="ask", description="Ask the AI anything (owner, plus anyone the owner has allowed).")
@@ -216,6 +218,26 @@ def register(bot: TranslateBot) -> None:
                 text += f"\nMay set their own system prompt: {with_prompt}"
         await interaction.response.send_message(text, ephemeral=True)
 
+    @bot.tree.command(name="askusage", description="Owner utility. Show how much /ask has been used, in total and per user.")
+    @app_commands.default_permissions(administrator=True)
+    async def askusage_command(interaction: discord.Interaction):
+        if not await _require_owner(interaction, "see /ask usage"):
+            return
+        await interaction.response.send_message(_usage_text(bot.ask_config), ephemeral=True)
+
+
+def _usage_text(config: AskConfigStore) -> str:
+    """The /askusage reply: all answered /ask calls (every server and DMs), then each user's, most calls first."""
+    today = config.usage_today()
+    if not config.total_counts:
+        return "`/ask` hasn't been used yet."
+    lines = [f"**`/ask` usage**: {sum(config.total_counts.values())} in total since {config.total_since}, "
+             f"{sum(today.values())} today (UTC)"]
+    ranked = sorted(config.total_counts.items(), key=lambda entry: (-entry[1], entry[0]))
+    lines += [f"• <@{uid}>: {count} ({today.get(uid, 0)} today)" for uid, count in ranked[:_USAGE_MAX_USERS]]
+    if len(ranked) > _USAGE_MAX_USERS:
+        lines.append(f"• … and {len(ranked) - _USAGE_MAX_USERS} more")
+    return "\n".join(lines)
 
 
 def _channel_history_note(shared_messages: List[discord.Message]) -> str:

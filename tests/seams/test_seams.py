@@ -14,8 +14,8 @@ from translatebot import config
 
 MAP = json.loads(Path(__file__).with_name("module_map.json").read_text(encoding="utf-8"))
 COMMAND_NAMES = {
-    "Translate", "apikey", "ask", "askaccess", "askallow", "askreset", "asksystem", "autotranslate", "config",
-    "glossary", "password", "stats", "status", "translate",
+    "Translate", "apikey", "ask", "askaccess", "askallow", "askreset", "asksystem", "askusage", "autotranslate",
+    "config", "glossary", "password", "stats", "status", "translate",
 }
 
 

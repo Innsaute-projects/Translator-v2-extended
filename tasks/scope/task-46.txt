@@ -1,0 +1,14 @@
+# base baseline, 171 areas probed
+CHANGED translatebot/bot/core.py:TranslateBot._post_translations[pin-bt]/stats  diff: tasks/scope/task-46/translatebot_bot_core.py_TranslateBot._post_translations_pin-bt__stats.diff
+CHANGED translatebot/commands/ask.py:register[ask]  diff: tasks/scope/task-46/translatebot_commands_ask.py_register_ask_.diff
+CHANGED translatebot/commands/glossary.py:register[pin-cm]  diff: tasks/scope/task-46/translatebot_commands_glossary.py_register_pin-cm_.diff
+CHANGED translatebot/commands:/askusage  diff: tasks/scope/task-46/translatebot_commands__askusage.diff
+CHANGED translatebot/config.py:SETTINGS/DETECTION_TARGET_CONFIDENCE  diff: tasks/scope/task-46/translatebot_config.py_SETTINGS_DETECTION_TARGET_CONFIDENCE.diff
+CHANGED translatebot/config.py:SETTINGS/DETECTION_WORD_MARGIN  diff: tasks/scope/task-46/translatebot_config.py_SETTINGS_DETECTION_WORD_MARGIN.diff
+CHANGED translatebot/config.py:config_problems+display_value[pin]  diff: tasks/scope/task-46/translatebot_config.py_config_problems_display_value_pin_.diff
+CHANGED translatebot/stores/AskConfigStore  diff: tasks/scope/task-46/translatebot_stores_AskConfigStore.diff
+CHANGED translatebot/stores/usage.py:*[pin-st]  diff: tasks/scope/task-46/translatebot_stores_usage.py___pin-st_.diff
+CHANGED translatebot/stores/usage.py:StatsStore.get[pin-st]  diff: tasks/scope/task-46/translatebot_stores_usage.py_StatsStore.get_pin-st_.diff
+CHANGED translatebot/text.py:detect_foreign_language[pin]  diff: tasks/scope/task-46/translatebot_text.py_detect_foreign_language_pin_.diff
+CHANGED translatebot/text.py:detect_foreign_language[tx]  diff: tasks/scope/task-46/translatebot_text.py_detect_foreign_language_tx_.diff
+CHANGED 12 areas

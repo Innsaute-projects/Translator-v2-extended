@@ -13,7 +13,7 @@ DESCRIPTIONS = {
     "OUTPUT_MODE": "Post translations under each message, or all in one channel.",
     "TRANSLATIONS_CHANNEL_ID": "Where translations go when OUTPUT_MODE is dedicated_channel.",
     "MAX_CONTEXT_TOKENS": "Size limit for one model call (about 4 characters per token).",
-    "DETECTION_TARGET_CONFIDENCE": "Sensitivity, 0-1: higher translates more messages, lower fewer.",
+    "DETECTION_WORD_MARGIN": "Sensitivity, -3 to 3 (0 = normal): higher translates more, lower fewer.",
     "MIN_TEXT_LENGTH": "Shorter messages aren't auto-translated (Chinese/Japanese/Korean exempt).",
     "MAX_CONTEXT_MESSAGES": "Earlier messages sent along with each one to explain it (0 = none).",
     "TRANSLATION_NOTE_PERSONALITY": 'Tone of the explanation notes, e.g. "friendly". Empty = neutral.',
@@ -63,7 +63,7 @@ async def test_autocomplete_filters_on_key_or_description_ignoring_case(flow_bot
     by_key = await _autocomplete(fake_discord, "set", "min_text")
     assert [c.value for c in by_key] == ["MIN_TEXT_LENGTH"]
     by_text = await _autocomplete(fake_discord, "set", "SENSITIVITY")
-    assert [c.value for c in by_text] == ["DETECTION_TARGET_CONFIDENCE"]
+    assert [c.value for c in by_text] == ["DETECTION_WORD_MARGIN"]
     assert await _autocomplete(fake_discord, "set", "no such setting") == []
 
 

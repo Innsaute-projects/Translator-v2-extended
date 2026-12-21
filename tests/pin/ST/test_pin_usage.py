@@ -8,6 +8,9 @@ import pytest
 from translatebot.stores.usage import AskConfigStore, CommandSyncStore, StatsStore, _empty_stats
 
 
+NEW_AT_ZERO = {"api_calls_day": "", "api_calls_today": 0, "not_needed": 0}  # counters added by task 46
+
+
 def saved(data_dir, name):
     return json.loads((data_dir / name).read_text(encoding="utf-8"))
 
@@ -20,7 +23,7 @@ def utc_now(monkeypatch):
 
 
 def test_empty_stats_shape_is_fresh_each_time():
-    assert _empty_stats() == {"total": 0, "by_language": {}, "since": None, "api_calls": 0, "cache_hits": 0}
+    assert _empty_stats() == {"total": 0, "by_language": {}, "since": None, "api_calls": 0, "cache_hits": 0, **NEW_AT_ZERO}
     assert _empty_stats()["by_language"] is not _empty_stats()["by_language"]
 
 
@@ -37,7 +40,7 @@ def test_stats_get_fills_missing_keys(data_dir):
     store = StatsStore()
     assert store.get(999) == _empty_stats()
     store.guilds[5] = {"total": 3}
-    assert store.get(5) == {"total": 3, "by_language": {}, "since": None, "api_calls": 0, "cache_hits": 0}
+    assert store.get(5) == {"total": 3, "by_language": {}, "since": None, "api_calls": 0, "cache_hits": 0, **NEW_AT_ZERO}
     assert store.guilds[5] == {"total": 3}  # get() never stores
     assert 999 not in store.guilds
 
@@ -66,7 +69,7 @@ def test_stats_record_translation_new_guild_sets_since(data_dir, utc_now):
     store = StatsStore()
     store.record_translation(444, "unknown")
     assert store.guilds[444] == {"total": 1, "by_language": {"unknown": 1}, "since": "2026-12-05T10:00:00+00:00",
-                                 "api_calls": 0, "cache_hits": 0}
+                                 "api_calls": 0, "cache_hits": 0, **NEW_AT_ZERO}
 
 
 def test_stats_record_translation_tolerates_partial_entries(data_dir, utc_now):
@@ -89,7 +92,8 @@ def test_stats_record_api_call_and_cache_hit(data_dir):
     store.record_cache_hit(111)
     store.record_cache_hit(555)
     assert store.guilds[111]["api_calls"] == 5 and store.guilds[111]["cache_hits"] == 3
-    assert store.guilds[555] == {"total": 0, "by_language": {}, "since": None, "api_calls": 0, "cache_hits": 1}
+    assert store.guilds[555] == {"total": 0, "by_language": {}, "since": None, "api_calls": 0, "cache_hits": 1,
+                                 **NEW_AT_ZERO}
     assert store.dirty is True
 
 
@@ -145,6 +149,7 @@ def test_ask_load_dump(data_dir):
         "", {201}, True, "2026-12-01", {100: 3})
     assert store.dump() == {"system_prompt": "", "allowed_user_ids": [201], "access_enabled": True,
                             "usage_day": "2026-12-01", "usage_counts": {"100": 3}, "daily_limits": {},
+                            "total_counts": {"100": 3}, "total_since": "2026-12-01",
                             "user_system_prompts": {}, "system_user_ids": []}
 
 
@@ -152,7 +157,7 @@ def test_ask_load_defaults(data_dir):
     (data_dir / "ask_config.json").write_text("{}", encoding="utf-8")
     store = AskConfigStore()
     assert store.dump() == {"system_prompt": "", "allowed_user_ids": [], "access_enabled": False,
-                            "usage_day": "", "usage_counts": {}, "daily_limits": {},
+                            "usage_day": "", "usage_counts": {}, "daily_limits": {}, "total_counts": {}, "total_since": "",
                             "user_system_prompts": {}, "system_user_ids": []}
 
 
