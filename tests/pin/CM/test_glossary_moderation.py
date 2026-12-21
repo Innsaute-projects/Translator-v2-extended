@@ -145,7 +145,8 @@ STATS_111 = {
     "fields": [
         {"name": "Total translated", "value": "12", "inline": False},
         {"name": "Top source languages", "value": "`ja` — 7\n`fr` — 5", "inline": False},
-        {"name": "API calls", "value": "4", "inline": True},
+        {"name": "API calls", "value": "4\n0 today", "inline": True},
+        {"name": "Nothing to translate", "value": "0", "inline": True},
         {"name": "Cache hits", "value": "2", "inline": True},
         # pinned as-is: the cache is bot-wide, so every guild shows the same cache line
         {"name": "Cache size", "value": "0/20000 entries\n0/8000000 chars", "inline": True},
@@ -174,7 +175,8 @@ async def test_stats_with_no_data_omits_languages_and_footer(flow_bot, fake_disc
         "color": BLURPLE,
         "fields": [
             {"name": "Total translated", "value": "0", "inline": False},  # no "Top source languages" field
-            {"name": "API calls", "value": "0", "inline": True},
+            {"name": "API calls", "value": "0\n0 today", "inline": True},
+            {"name": "Nothing to translate", "value": "0", "inline": True},
             {"name": "Cache hits", "value": "0", "inline": True},
             {"name": "Cache size", "value": "0/20000 entries\n0/8000000 chars", "inline": True},
         ],

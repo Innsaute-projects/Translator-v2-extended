@@ -1,0 +1,5 @@
+--- baseline
++++ current
+@@ -1 +1 @@
+-<absent>
++{'name': 'askusage', 'description': 'Owner utility. Show how much /ask has been used, in total and per user.', 'type': 1, 'options': [], 'nsfw': False, 'dm_permission': True, 'default_member_permissions': 8, 'contexts': None, 'integration_types': None}

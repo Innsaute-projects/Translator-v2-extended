@@ -8,9 +8,16 @@ from translatebot.config import OWNER_USER_ID, normalize_language
 from translatebot.stores.base import JsonStore, _checked, _snowflake
 
 
+def _today() -> str:
+    """Today's date in UTC ("2026-12-21"): the day the daily counters belong to."""
+    return discord.utils.utcnow().date().isoformat()
+
+
 def _empty_stats() -> dict:
-    """A guild's counters before anything has happened (also the defaults for entries missing a key)."""
-    return {"total": 0, "by_language": {}, "since": None, "api_calls": 0, "cache_hits": 0}
+    """A guild's counters before anything has happened (also the defaults for entries missing a key).
+    `api_calls_today` belongs to the day `api_calls_day`; `not_needed` counts auto-translations the model skipped."""
+    return {"total": 0, "by_language": {}, "since": None, "api_calls": 0, "cache_hits": 0,
+            "api_calls_day": "", "api_calls_today": 0, "not_needed": 0}
 
 
 class StatsStore(JsonStore):
@@ -29,8 +36,10 @@ class StatsStore(JsonStore):
         kept: dict = {}
         for key, value in stats.items():
             with self._skip_if_bad(f"guild {gid!r} {key}"):
-                if key in ("total", "api_calls", "cache_hits"):
+                if key in ("total", "api_calls", "cache_hits", "api_calls_today", "not_needed"):
                     kept[key] = _checked(value, int)
+                elif key == "api_calls_day":
+                    kept[key] = _checked(value, str)
                 elif key == "since":
                     kept[key] = _checked(value, str, type(None))
                 elif key == "by_language":
@@ -49,8 +58,11 @@ class StatsStore(JsonStore):
         return {str(gid): stats for gid, stats in self.guilds.items()}
 
     def get(self, guild_id: int) -> dict:
-        """A copy of the guild's counters with any missing keys filled in. Reading never creates an entry."""
+        """A copy of the guild's counters with any missing keys filled in and an earlier day's `api_calls_today` as 0.
+        Reading never creates an entry."""
         stats = {**_empty_stats(), **self.guilds.get(guild_id, {})}
+        if stats["api_calls_day"] != _today():
+            stats["api_calls_today"] = 0
         stats["by_language"] = dict(stats["by_language"])  # a copy: editing the result must not skip the dirty flag
         return stats
 
@@ -85,8 +97,16 @@ class StatsStore(JsonStore):
         entry["since"] = entry.get("since") or discord.utils.utcnow().isoformat()
 
     def record_api_call(self, guild_id: int) -> None:
-        """Count one request to the model API."""
-        self._bump(guild_id, "api_calls")
+        """Count one request to the model API, in total and for today (UTC)."""
+        entry = self._bump(guild_id, "api_calls")
+        if entry.get("api_calls_day") != _today():
+            entry["api_calls_day"], entry["api_calls_today"] = _today(), 0
+        entry["api_calls_today"] = entry.get("api_calls_today", 0) + 1
+
+    def record_not_needed(self, guild_id: int) -> None:
+        """Count one auto-translation the model skipped: the message was in the target language after all, or was only
+        filler or gibberish."""
+        self._bump(guild_id, "not_needed")
 
     def record_cache_hit(self, guild_id: int) -> None:
         """Count one translation served from the cache."""
@@ -119,10 +139,12 @@ def _at_least_one(value: int) -> int:
 
 
 class AskConfigStore(JsonStore):
-    """/ask settings: the owner's system prompt ('' = default), per-user prompts, who may use /ask, today's usage.
+    """/ask settings: the owner's system prompt ('' = default), per-user prompts, who may use /ask, and its usage.
 
     The daily quota is per user: `usage_counts` holds each user's calls today (all reset when `usage_day` changes) and
     `daily_limits` the owner's own limit for single users (a user without an entry has the default limit).
+    `total_counts` holds each user's calls since the day `total_since` ('' before the first one); it is never reset, and
+    stays when the user is removed.
 
     `system_prompt` is the owner's own prompt (it applies to the owner only). `system_user_ids` are the allowed users
     who may set a prompt of their own; their prompts live in `user_system_prompts`.
@@ -136,10 +158,12 @@ class AskConfigStore(JsonStore):
         self.access_enabled: bool = self._field(raw, "access_enabled", False, bool)
         self.usage_day: str = self._field(raw, "usage_day", "", str)
         # An old file's single `usage_count` is not read: the counters now live per user and start empty.
-        self.usage_counts: Dict[int, int] = {}
-        for uid, count in self._field(raw, "usage_counts", {}, dict).items():
-            with self._skip_if_bad(f"usage_counts {uid!r}"):
-                self.usage_counts[_snowflake(uid)] = _non_negative(_checked(count, int))
+        self.usage_counts: Dict[int, int] = self._counts(raw, "usage_counts")
+        if "total_counts" in raw:
+            self.total_counts: Dict[int, int] = self._counts(raw, "total_counts")
+            self.total_since: str = self._field(raw, "total_since", "", str)
+        else:  # a file from before the totals: they start with the calls of its last day
+            self.total_counts, self.total_since = dict(self.usage_counts), self.usage_day if self.usage_counts else ""
         self.daily_limits: Dict[int, int] = {}
         for uid, limit in self._field(raw, "daily_limits", {}, dict).items():
             with self._skip_if_bad(f"daily_limits {uid!r}"):
@@ -151,6 +175,14 @@ class AskConfigStore(JsonStore):
                     self.user_system_prompts[_snowflake(uid)] = prompt
         self.system_user_ids: Set[int] = self._id_set(raw, "system_user_ids")
 
+    def _counts(self, raw: dict, key: str) -> Dict[int, int]:
+        """A saved {"<user>": calls} field, less each bad entry."""
+        counts: Dict[int, int] = {}
+        for uid, count in self._field(raw, key, {}, dict).items():
+            with self._skip_if_bad(f"{key} {uid!r}"):
+                counts[_snowflake(uid)] = _non_negative(_checked(count, int))
+        return counts
+
     def dump(self) -> Any:
         return {
             "system_prompt": self.system_prompt,
@@ -158,6 +190,8 @@ class AskConfigStore(JsonStore):
             "access_enabled": self.access_enabled,
             "usage_day": self.usage_day,
             "usage_counts": {str(uid): self.usage_counts[uid] for uid in sorted(self.usage_counts)},
+            "total_counts": {str(uid): self.total_counts[uid] for uid in sorted(self.total_counts)},
+            "total_since": self.total_since,
             "daily_limits": {str(uid): self.daily_limits[uid] for uid in sorted(self.daily_limits)},
             "user_system_prompts": {str(uid): self.user_system_prompts[uid] for uid in sorted(self.user_system_prompts)},
             "system_user_ids": sorted(self.system_user_ids),
@@ -187,9 +221,14 @@ class AskConfigStore(JsonStore):
         """The user's own daily limit if the owner set one, else the default (0 = unlimited, default only)."""
         return self.daily_limits.get(user_id) or default_limit
 
+    def usage_today(self) -> Dict[int, int]:
+        """Each user's /ask calls today (UTC); empty when the saved counts are from an earlier day."""
+        return dict(self.usage_counts) if self.usage_day == _today() else {}
+
     def use_daily_quota(self, user_id: int, default_limit: int) -> bool:
-        """Count one /ask call of this user against today's (UTC) limit. False if their limit is reached."""
-        today = discord.utils.utcnow().date().isoformat()
+        """Count one /ask call of this user against today's (UTC) limit and in their total. False (nothing counted) if
+        their limit is reached."""
+        today = _today()
         if self.usage_day != today:
             self.usage_day, self.usage_counts = today, {}
         limit = self.daily_limit_for(user_id, default_limit)
@@ -197,20 +236,31 @@ class AskConfigStore(JsonStore):
         if limit and used >= limit:
             return False
         self.usage_counts[user_id] = used + 1
+        self.total_counts[user_id] = self.total_counts.get(user_id, 0) + 1
+        self.total_since = self.total_since or today
         self.save()
         return True
 
     def give_back_daily_quota(self, user_id: int, day: str) -> None:
         """Undo one use_daily_quota of this user made on `day` (a usage_day value), e.g. for a call that failed.
-        Nothing happens once the day has changed: the counters were reset then."""
-        used = self.usage_counts.get(user_id, 0)
-        if self.usage_day != day or used < 1:
-            return
+        Once the day has changed only their total is corrected: the daily counters were reset then."""
+        changed = self._take_one(self.total_counts, user_id)
+        if self.usage_day == day:
+            changed = self._take_one(self.usage_counts, user_id) or changed
+        if changed:
+            self.save()
+
+    @staticmethod
+    def _take_one(counts: Dict[int, int], user_id: int) -> bool:
+        """Lower the user's count by one (an entry at 0 is removed). False if there was nothing to take."""
+        used = counts.get(user_id, 0)
+        if used < 1:
+            return False
         if used == 1:
-            del self.usage_counts[user_id]
+            del counts[user_id]
         else:
-            self.usage_counts[user_id] = used - 1
-        self.save()
+            counts[user_id] = used - 1
+        return True
 
     def set_daily_limit(self, user_id: int, limit: int) -> bool:
         """Give the user their own daily limit (0 removes it, so the default applies). False if nothing changed."""

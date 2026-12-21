@@ -951,6 +951,8 @@ class TranslateBot(commands.Bot):
             await self._tell_requesters([pending], "❌ Couldn't translate that right now. Please try again in a moment.")
             return
         if result.skipped:
+            if not pending.forced:  # detection sent it, for nothing
+                self.stats.record_not_needed(pending.message.guild.id)
             for interaction in pending.interactions:
                 await _followup(interaction, content=f"That message is already in {settings.TARGET_LANGUAGE}.")
             return

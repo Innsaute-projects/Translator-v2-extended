@@ -71,6 +71,7 @@ async def test_ask_refuses_once_the_daily_quota_is_used_up(flow_bot, fake_discor
     assert read_ask_config(data_dir) == {
         "system_prompt": "", "allowed_user_ids": [201], "access_enabled": True,
         "usage_day": today, "usage_counts": {"100": 1}, "daily_limits": {}, "user_system_prompts": {},
+        "total_counts": {"100": 4}, "total_since": "2026-12-01",  # the fixture's 3 calls of 2026-12-01, plus this one
         "system_user_ids": []}
 
 
@@ -276,6 +277,7 @@ async def test_asksystem_set_is_saved_stripped_and_used_by_ask(flow_bot, fake_di
     assert read_ask_config(data_dir) == {
         "system_prompt": "Be brief.", "allowed_user_ids": [201], "access_enabled": True,
         "usage_day": "2026-12-01", "usage_counts": {"100": 3}, "daily_limits": {}, "user_system_prompts": {},
+        "total_counts": {"100": 3}, "total_since": "2026-12-01",
         "system_user_ids": []}
 
     view = await fake_discord.command("asksystem", dm(fake_discord, 100))

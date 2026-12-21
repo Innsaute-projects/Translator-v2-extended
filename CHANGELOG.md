@@ -130,11 +130,18 @@ The bot can now work in many servers at once, each with independent settings. Be
 - New `/apikey reset name:<key>` command for the bot owner only. It clears that key's cooldown, rate-limit count and disabled state at once, and keeps its call and failure counters. The reply is "API key `<name>` is ready again."
 - Not included: a richer key status view, which was considered but not chosen.
 
+## Phase 14: Fewer wasted calls (21 Dec 2026)
+
+- When lingua calls a message foreign, the bot now also checks its words against word lists. If they are at least as common in the server's language as in the language lingua guessed, the message is left alone. lingua only knows letter patterns, so typos, slang and names ("thnaks bro", "wassup gang") used to be sent for translation.
+- `DETECTION_WORD_MARGIN` (default 0, between -3 and 3; higher translates more) replaces `DETECTION_TARGET_CONFIDENCE`. The old setting could not tell short foreign messages from English slang: values low enough to stop the slang also hid real Spanish, French, German, Italian and Tagalog messages.
+- `/stats` also shows today's API calls and "Nothing to translate": messages that were sent for translation but didn't need it.
+- New `/askusage` command for the bot owner: how often `/ask` was used, in total and per user, DMs included.
+
 ## Things to know
 
 **Settings**
 
-- `DETECTION_TARGET_CONFIDENCE` (default 0.05, between 0 and 1) replaces `LANGDETECT_CONFIDENCE_THRESHOLD`. Stored per-server values of the old setting were dropped quietly.
+- `DETECTION_WORD_MARGIN` (default 0, between -3 and 3) replaces `DETECTION_TARGET_CONFIDENCE`, which had replaced `LANGDETECT_CONFIDENCE_THRESHOLD`. Stored per-server values of the old settings are dropped quietly.
 - `TARGET_LANGUAGE` accepts every code it accepted before, plus 25 languages lingua knows (for example Latin, Esperanto, Malay, Irish, Yoruba).
 - `WATCHED_CHANNEL_IDS` was removed; its channels moved into `/autotranslate channel` per server.
 - `MAX_TRACKED_MESSAGES` (default 5000) is new. It sets the shared message memory for all servers.
@@ -148,6 +155,7 @@ The bot can now work in many servers at once, each with independent settings. Be
 
 - The `.env` migration (moving old `.env` settings into per-server settings) must run on the host before its code is removed. The removal is held back until the restructured bot has run on the host and `data/guild_config.json` shows `"migrated_env": true`. Do not remove the migration before that.
 - Memory: lingua adds about 155 MB of RAM at worst and about 292 MB of disk. The host has 512 MB of RAM and 1 GB of disk, and the owner accepted this cost.
+- `wordfreq` (the word lists) adds about 75 MB of disk and 15 MB of RAM, plus about 4 MB for each language in use, at most 10 at a time.
 - Log lines used to print twice on the host console. This is fixed.
 
 **Deliberately not fixed**

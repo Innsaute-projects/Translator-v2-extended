@@ -121,14 +121,17 @@ async def test_the_glossary_and_personality_of_a_server_reach_only_its_own_calls
     assert "Kirito" not in by_text[GERMAN_2].system
 
 
-@pytest.mark.parametrize("key, value", [("MIN_TEXT_LENGTH", "500"), ("DETECTION_TARGET_CONFIDENCE", "0")])
-async def test_detection_settings_are_per_server(flow_bot, fake_discord, fake_model, key, value):
+@pytest.mark.parametrize("key, value, text", [
+    ("MIN_TEXT_LENGTH", "500", GERMAN),
+    ("DETECTION_WORD_MARGIN", "-3", "das war gut"),  # its words are about 150 times as common in German
+])
+async def test_detection_settings_are_per_server(flow_bot, fake_discord, fake_model, key, value, text):
     flow_bot.guild_config.set(222, key, value)
     fake_model.handler = echo()
-    await say_in(fake_discord, 111, alpha(fake_discord), GERMAN)
-    await say_in(fake_discord, 222, beta(fake_discord), GERMAN)
+    await say_in(fake_discord, 111, alpha(fake_discord), text)
+    await say_in(fake_discord, 222, beta(fake_discord), text)
     await fake_discord.settle()
-    assert texts(alpha(fake_discord)) == ["EN: " + GERMAN] and beta(fake_discord).sent == []
+    assert texts(alpha(fake_discord)) == ["EN: " + text] and beta(fake_discord).sent == []
     assert len(fake_model.requests) == 1
 
 

@@ -1,0 +1,5 @@
+--- baseline
++++ current
+@@ -1 +1 @@
+-[[], ['MAX_BATCH_AGE_SECONDS must be >= BATCH_WINDOW_SECONDS'], ['TRANSLATIONS_CHANNEL_ID is required when OUTPUT_MODE=dedicated_channel'], [], ['en', '2', '2', '5.0', '0', 'dedicated_channel', '(not set)', '5000', '0.05', '8', '5', '(not set)', 'False', 'low', '(not set)', '🌐']]
++[[], ['MAX_BATCH_AGE_SECONDS must be >= BATCH_WINDOW_SECONDS'], ['TRANSLATIONS_CHANNEL_ID is required when OUTPUT_MODE=dedicated_channel'], [], ['en', '2', '2', '5.0', '0', 'dedicated_channel', '(not set)', '5000', '0.0', '8', '5', '(not set)', 'False', 'low', '(not set)', '🌐']]

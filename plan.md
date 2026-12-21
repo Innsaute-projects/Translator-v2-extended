@@ -5,7 +5,8 @@ Goal: turn the single-file Discord translation bot (git tag `baseline`, 2,651-li
 it up for readability (deletions and behaviour changes only with the user's approval), hunt for bugs area by area to
 feed `/wave`, and design per-server (multi-guild) configuration for approval.
 
-## Contracts (version 2.0)
+## Contracts (version 2.1)
+Version 2.1 (2026-12-21, decisions.md W4 lines): `stats.json` and `ask_config.json` gain optional counters; new command `/askusage` (task 46).
 Version 2.0 (2026-12-17, decisions.md "Contract v2 approved" line): the multi-server contract under Tasks, "Multi-server build", is part of this section.
 Version 1.1 (2026-12-15, decisions.md W4 lines): `auto_translate.json` gains `excluded`; `/autotranslate` gains `exclude` (task 24).
 Agents never change this section. The orchestrator may add to it (a new optional field, a new function) and bumps the version. Changing or removing an existing item needs the user's explicit yes first.
@@ -54,7 +55,7 @@ Command groups (task 3's internal files; each has `register(bot: TranslateBot) -
 |---|---|
 | `commands/admin.py` | `@bot.tree.error` handler, `/password`, `/status`, `/config` |
 | `commands/apikey.py` | `apikey_group`, `key_name_autocomplete`, `/apikey add/list/remove` |
-| `commands/ask.py` | `/ask`, `/asksystem`, `/askreset`, `/askallow`, `/askaccess` |
+| `commands/ask.py` | `/ask`, `/asksystem`, `/askreset`, `/askallow`, `/askaccess`, `/askusage` |
 | `commands/moderation.py` | `/autotranslate`, `/translatemute`, `/translatelock`, `/translateunmute`, `/notme`, `/notmelist` |
 | `commands/glossary.py` | `/glossaryadd`, `/glossaryremove`, `/glossarylist` |
 | `commands/stats.py` | `/stats` (moved out of glossary.py, CL-DC-11) |
@@ -78,9 +79,9 @@ Command groups (task 3's internal files; each has `register(bot: TranslateBot) -
 | `translate_mute.json` | `{"<guild>": {"<user>": float unix-expiry \| null (indefinite)}}` |
 | `glossary.json` | `{"<guild>": [str]}` |
 | `notme.json` | `{"opted_out": {"<guild>": [int]}, "locked_users": {"<guild>": [int]}}` |
-| `stats.json` | `{"<guild>": {"total": int, "by_language": {str: int}, "since": str \| null, "api_calls": int, "cache_hits": int}}` |
+| `stats.json` | `{"<guild>": {"total": int, "by_language": {str: int}, "since": str \| null, "api_calls": int, "cache_hits": int}}`; from v2.1 also `"api_calls_day": str (UTC date), "api_calls_today": int, "not_needed": int`, each optional |
 | `command_sync.json` | `{"fingerprint": str}` |
-| `ask_config.json` | `{"system_prompt": str, "allowed_user_ids": [int], "access_enabled": bool, "usage_day": str, "usage_count": int}` (+ task 16's keys); from task 30: `usage_counts: {"<user>": int}` and `daily_limits: {"<user>": int}` replace `usage_count` |
+| `ask_config.json` | `{"system_prompt": str, "allowed_user_ids": [int], "access_enabled": bool, "usage_day": str, "usage_count": int}` (+ task 16's keys); from task 30: `usage_counts: {"<user>": int}` and `daily_limits: {"<user>": int}` replace `usage_count`; from v2.1 also `total_counts: {"<user>": int}` and `total_since: str (UTC date)` |
 | `guild_config.json` (v2, task 26) | `{"migrated_env": bool, "guilds": {"<guild>": {"<SETTING>": str raw value}}}` (tasks/proposals/multi-server.md 3.2) |
 | `api_keys.json` | `{"keys": [{"name": str, "url": str, "api_key": str, "model": str, "interval": float}]}` |
 
@@ -1018,6 +1019,15 @@ Produces:    TX-17 (W3-9), TX-18, TX-19
 Produces:    `/apikey reset name:<key>` (owner only, key picker like remove): clears cooldown_until, strikes, disabled_reason
              and alerted, keeps calls/failures/last_error; wakes anything waiting for a key; "✅ API key `<name>` is ready
              again."; unknown name: the same reply remove gives; command snapshot row (decisions.md 2026-12-18 reset line)
+
+
+### Task 46: Word check, /stats counters, /askusage   [orchestrator, small]
+Decisions:   decisions.md 2026-12-21 W4-D1..W4-D4; measurements in tasks/proposals/detection/RESULTS.md (2026-12-21)
+Produces:    - text.py: the word check after lingua (_reads_as_target); DETECTION_WORD_MARGIN replaces
+               DETECTION_TARGET_CONFIDENCE (retired like LANGDETECT_CONFIDENCE_THRESHOLD); requirements.txt: wordfreq
+             - StatsStore: api_calls_today / api_calls_day, not_needed; /stats shows them
+             - AskConfigStore: total_counts, total_since; `/askusage` (owner only)
+Done-check:  `check` PASS; `check-seams` PASS; `check-scope --label task-46` areas explained
 
 ---
 
