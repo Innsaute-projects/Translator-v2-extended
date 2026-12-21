@@ -1,0 +1,5 @@
+--- baseline
++++ current
+@@ -1 +1 @@
+-[[None, 'fr', 'ja', 'es', None, None, None, None, None, None, 'id', 'de'], ['en', None, 'ja', 'es', None, None, None, None, None, None, 'id', 'de'], ['en', None, 'ja', 'es', None, None, None, None, None, None, 'id', 'de'], [None, 'fr', 'ja', 'es', None, None, None, None, None, None, 'id', 'de'], [None, 'fr', 'ja', 'es', None, None, None, None, None, 'fr', 'id', 'de'], ['en', 'fr', None, 'es', None, None, None, None, 'en', 'fr', 'id', 'de']]
++[[None, 'fr', 'ja', 'es', None, None, None, None, None, 'fr', 'id', 'de'], ['en', None, 'ja', 'es', None, None, None, None, None, None, 'id', 'de'], ['en', None, 'ja', 'es', None, None, None, None, None, None, 'id', 'de'], [None, 'fr', 'ja', 'es', None, None, None, None, None, 'fr', 'id', 'de'], [None, 'fr', 'ja', 'es', None, None, None, None, None, 'fr', 'id', 'de'], ['en', 'fr', None, 'es', None, None, None, None, 'en', 'fr', 'id', 'de']]

@@ -137,11 +137,17 @@ The bot can now work in many servers at once, each with independent settings. Be
 - `/stats` also shows today's API calls and "Nothing to translate": messages that were sent for translation but didn't need it.
 - New `/askusage` command for the bot owner: how often `/ask` was used, in total and per user, DMs included.
 
+## Phase 15: Better language detection (21 Dec 2026)
+
+- lingua's confidence and the word lists are now weighed together in one score. Before, the word check could overrule lingua, which hid real foreign messages. On held-out tweets, English sent for translation by mistake fell from 14 to 4 of 714, and missed foreign messages from 171 to 97 of 2,362.
+- Messages under `MIN_TEXT_LENGTH` are no longer all skipped: one is translated when none of its words are English (or the server's language) and another language uses all of them often ("merci", "danke").
+- `DETECTION_SENSITIVITY` (default 0, between -3 and 3; higher translates more) replaces `DETECTION_WORD_MARGIN`.
+
 ## Things to know
 
 **Settings**
 
-- `DETECTION_WORD_MARGIN` (default 0, between -3 and 3) replaces `DETECTION_TARGET_CONFIDENCE`, which had replaced `LANGDETECT_CONFIDENCE_THRESHOLD`. Stored per-server values of the old settings are dropped quietly.
+- `DETECTION_SENSITIVITY` (default 0, between -3 and 3) replaces `DETECTION_WORD_MARGIN`, which had replaced `DETECTION_TARGET_CONFIDENCE` and `LANGDETECT_CONFIDENCE_THRESHOLD`. Stored per-server values of the old settings are dropped quietly.
 - `TARGET_LANGUAGE` accepts every code it accepted before, plus 25 languages lingua knows (for example Latin, Esperanto, Malay, Irish, Yoruba).
 - `WATCHED_CHANNEL_IDS` was removed; its channels moved into `/autotranslate channel` per server.
 - `MAX_TRACKED_MESSAGES` (default 5000) is new. It sets the shared message memory for all servers.

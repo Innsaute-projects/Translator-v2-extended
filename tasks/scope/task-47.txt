@@ -1,0 +1,7 @@
+# base baseline, 171 areas probed
+CHANGED translatebot/commands/admin.py:register[pin-cm]  diff: tasks/scope/task-47/translatebot_commands_admin.py_register_pin-cm_.diff
+CHANGED translatebot/config.py:SETTINGS/DETECTION_SENSITIVITY  diff: tasks/scope/task-47/translatebot_config.py_SETTINGS_DETECTION_SENSITIVITY.diff
+CHANGED translatebot/config.py:SETTINGS/DETECTION_WORD_MARGIN  diff: tasks/scope/task-47/translatebot_config.py_SETTINGS_DETECTION_WORD_MARGIN.diff
+CHANGED translatebot/text.py:detect_foreign_language[pin]  diff: tasks/scope/task-47/translatebot_text.py_detect_foreign_language_pin_.diff
+CHANGED translatebot/text.py:detect_foreign_language[tx]  diff: tasks/scope/task-47/translatebot_text.py_detect_foreign_language_tx_.diff
+CHANGED 5 areas

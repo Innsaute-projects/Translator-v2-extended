@@ -13,8 +13,8 @@ def test_short_cjk_text_is_detected(message, expected):
     assert detect_foreign_language(message, cfg) == expected
 
 
-def test_short_latin_text_is_still_skipped():
-    assert detect_foreign_language("bonjour", cfg) is None  # 7 characters
+def test_short_latin_text_is_still_skipped_when_unclear():
+    assert detect_foreign_language("no va", cfg) is None  # Spanish, but both are common English words too
 
 
 def test_shorthand_with_a_cjk_character_is_still_skipped():

@@ -442,13 +442,12 @@ SETTINGS: Dict[str, Setting] = {setting.key: setting for setting in [
             description="Where translations go when OUTPUT_MODE is dedicated_channel."),
     Setting("MAX_CONTEXT_TOKENS", "5000", _number(int, positive=True), scope="global",
             description="Size limit for one model call (about 4 characters per token)."),
-    # Detection: when the detector says a message is foreign, its words must also be more common in that language than in
-    # TARGET_LANGUAGE (see text._reads_as_target). This is how much more common, in powers of ten, they must be in
-    # TARGET_LANGUAGE for the message to be left alone: 0 = at least as common, 1 = ten times as common.
-    Setting("DETECTION_WORD_MARGIN", "0", _number(float, -3.0, 3.0),
+    # Detection: added to the score that says how likely a message is foreign (log-odds, see text._foreign_score): +1 makes
+    # that about 3 times as likely, -1 a third.
+    Setting("DETECTION_SENSITIVITY", "0", _number(float, -3.0, 3.0),
             description="Sensitivity, -3 to 3 (0 = normal): higher translates more, lower fewer."),
     Setting("MIN_TEXT_LENGTH", "8", _number(int, 1),
-            description="Shorter messages aren't auto-translated (Chinese/Japanese/Korean exempt)."),
+            description="Shorter messages need clearly foreign words (Chinese/Japanese/Korean exempt)."),
     Setting("MAX_CONTEXT_MESSAGES", "5", _number(int, 0),
             description="Earlier messages sent along with each one to explain it (0 = none)."),
     Setting("TRANSLATION_NOTE_PERSONALITY", "", _personality, invalidates_cache=True,

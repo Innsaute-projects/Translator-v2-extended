@@ -123,7 +123,7 @@ async def test_the_glossary_and_personality_of_a_server_reach_only_its_own_calls
 
 @pytest.mark.parametrize("key, value, text", [
     ("MIN_TEXT_LENGTH", "500", GERMAN),
-    ("DETECTION_WORD_MARGIN", "-3", "das war gut"),  # its words are about 150 times as common in German
+    ("DETECTION_SENSITIVITY", "-3", "on a encore perdu"),  # two of its words are common in English
 ])
 async def test_detection_settings_are_per_server(flow_bot, fake_discord, fake_model, key, value, text):
     flow_bot.guild_config.set(222, key, value)

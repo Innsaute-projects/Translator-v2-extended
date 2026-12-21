@@ -1,5 +1,6 @@
 """Text helpers: URL and mention patterns, foreign-language detection, durations and truncation."""
 
+import math
 import re
 import unicodedata
 from functools import lru_cache
@@ -71,9 +72,12 @@ _DETECTOR: Dict[str, LanguageDetector] = {}
 
 
 def build_language_detector() -> None:
-    """Build the bot's one detector (every language lingua knows, high accuracy, models preloaded) unless it exists.
-    It blocks while the models load, so the bot calls it once off the event loop before login (TranslateBot.setup_hook)."""
+    """Build the bot's one detector (every language lingua knows, high accuracy, models preloaded) and load the word lists
+    of _COMPARED_LANGUAGES, unless the detector exists. It blocks while they load, so the bot calls it once off the event
+    loop before login (TranslateBot.setup_hook)."""
     if "detector" not in _DETECTOR:
+        for code in _COMPARED_LANGUAGES:
+            _word_list(code)
         _DETECTOR["detector"] = LanguageDetectorBuilder.from_all_languages().with_preloaded_language_models().build()
 
 
@@ -87,15 +91,23 @@ def _language_detector() -> Optional[LanguageDetector]:
 # Korean have none here: they don't separate words with spaces, and their script already tells them apart.
 _WORD_LIST_CODES = {"tl": "fil", "nn": "nb", "bs": "sh", "hr": "sh"}
 _NO_WORD_LIST = frozenset({"zh", "ja", "ko"})
-# How many word lists stay loaded (about 4 MB each); the least recently used one goes first.
-_MAX_WORD_LISTS = 10
-# With no list for the detected language, a text reads as the target language when at least this share of its words are
-# common words of the target.
-_MIN_KNOWN_SHARE = 0.5
+# The languages (lingua's ISO 639-1 codes) whose word lists a text's words are compared with; all stay loaded, about 4 MB
+# each. A target language outside these is loaded too, once a server uses it.
+_COMPARED_LANGUAGES = ("en", "es", "fr", "de", "it", "pt", "nl", "pl", "tl", "id", "tr", "sv", "vi", "ro", "da", "nb", "fi",
+                       "hu", "cs", "ms", "ca", "ru", "uk")
+# How many of them are compared for one text: those lingua finds likeliest.
+_COMPARED_PER_TEXT = 5
+# The weights of _foreign_score, fitted on labelled tweets (tasks/proposals/detection: fit.py, RESULTS.md).
+_SCORE_CONFIDENCE, _SCORE_TOP, _SCORE_TARGET_WORDS = -0.71, -0.99, -0.47
+_SCORE_OTHER_WORDS, _SCORE_UNKNOWN_WORDS, _SCORE_OFFSET = 2.17, -2.64, -1.64
+# Lingua's confidences are kept this far from 0 and 1, where the log-odds are infinite.
+_MIN_CONFIDENCE = 1e-5
+# A text under MIN_TEXT_LENGTH is foreign when one other language uses all of its words at least this often (Zipf scale).
+_SHORT_TEXT_FREQUENCY = 4.5
 _STRETCHED_RE = re.compile(r"(.)\1{2,}")
 
 
-@lru_cache(maxsize=_MAX_WORD_LISTS)
+@lru_cache(maxsize=None)
 def _word_list(code: str) -> Optional[Dict[str, float]]:
     """The common words of lingua's language `code` (ISO 639-1), each with how common it is on the Zipf scale (3 to 8,
     one more = ten times as common), or None when there is no list for it."""
@@ -121,58 +133,80 @@ def _word_frequency(word: str, words: Dict[str, float]) -> float:
     return found
 
 
-def _reads_as_target(text: str, detected: str, target: str, margin: float) -> bool:
-    """True when the words of `text`, which lingua took for the language `detected`, say it is in `target` after all
-    (both are lingua's ISO 639-1 codes). Lingua goes by letter patterns, so typos, slang and names mislead it.
+def _average_frequency(words: List[str], code: str) -> float:
+    """How common `words` are on average in the word list of language `code`, which must have one."""
+    return sum(_word_frequency(word, _word_list(code)) for word in words) / len(words)
 
-    The words' average frequency in the target must be at least `margin` (DETECTION_WORD_MARGIN, powers of ten) above that
-    in the detected language, or without a list for that one, _MIN_KNOWN_SHARE of them must be known in the target.
-    False (lingua's word stands) when the target has no list or knows none of the words."""
-    target_list, detected_list = _word_list(target), _word_list(detected)
-    words = _words(text)
-    in_target = [_word_frequency(word, target_list) for word in words] if target_list else []
-    if not any(in_target):
-        return False
-    if detected_list is None:
-        return sum(1 for frequency in in_target if frequency) >= _MIN_KNOWN_SHARE * len(words)
-    in_detected = [_word_frequency(word, detected_list) for word in words]
-    return (sum(in_target) - sum(in_detected)) / len(words) >= margin
+
+def _foreign_score(words: List[str], target: str, confidences: Dict[str, float]) -> float:
+    """How strongly a text's `words` and lingua's `confidences` (by ISO 639-1 code, likeliest first) say that it isn't in
+    `target`, as log-odds: above 0 is foreign. `target` must have a word list.
+
+    Lingua goes by letter patterns, so typos, slang and names mislead it; the words tell more, but a word list lacks many of
+    them. So neither decides alone: lingua's confidence in the target, whether that is its first choice, how common the
+    words are in the target and in the likeliest other languages, and how many the target's list lacks are weighed."""
+    same_list = {target, _WORD_LIST_CODES.get(target, target)}  # Nynorsk is not compared with Bokmal, its own list
+    others = [code for code in confidences if code in _COMPARED_LANGUAGES and code not in same_list][:_COMPARED_PER_TEXT]
+    in_target = _average_frequency(words, target)
+    in_other = max((_average_frequency(words, code) for code in others), default=0.0)
+    unknown = sum(1 for word in words if not _word_frequency(word, _word_list(target))) / len(words)
+    confidence = min(max(confidences.get(target, 0.0), _MIN_CONFIDENCE), 1 - _MIN_CONFIDENCE)
+    return (_SCORE_OFFSET + _SCORE_CONFIDENCE * math.log(confidence / (1 - confidence))
+            + _SCORE_TOP * (next(iter(confidences)) == target) + _SCORE_TARGET_WORDS * in_target
+            + _SCORE_OTHER_WORDS * (in_other - in_target) + _SCORE_UNKNOWN_WORDS * unknown)
+
+
+def _short_text_language(words: List[str], target: str) -> Optional[str]:
+    """The language (ISO 639-1) of a text too short for lingua, or None unless its words leave no doubt: the list of
+    `target` has none of them and another language uses each at least _SHORT_TEXT_FREQUENCY often ("merci", "danke"). The
+    language that uses them most wins."""
+    target_list = _word_list(target)
+    if not words or target_list is None or any(_word_frequency(word, target_list) for word in words):
+        return None
+    rarest = {code: min(_word_frequency(word, _word_list(code)) for word in words)
+              for code in _COMPARED_LANGUAGES if code != target}
+    likeliest = max(rarest, key=rarest.get)
+    return likeliest if rarest[likeliest] >= _SHORT_TEXT_FREQUENCY else None
 
 
 def detect_foreign_language(text: str, settings: GuildSettings) -> Optional[str]:
     """The detected language code if `text` isn't in the server's target language, else None.
 
-    `settings` (the server's snapshot) gives TARGET_LANGUAGE, MIN_TEXT_LENGTH and DETECTION_WORD_MARGIN.
-    Skipped (None): everything until build_language_detector() has run; text shorter than MIN_TEXT_LENGTH once links,
-    mentions, emoji and code are removed (unless it has 2 or more Chinese, Japanese or Korean characters, see
-    _CJK_RE), text without letters, and shorthand. Otherwise the text, with its shorthand words removed, is foreign
-    when lingua's likeliest language isn't the target, unless its words read as the target (_reads_as_target; not asked
-    when lingua rules the target out, e.g. by its script). The code is normalised like a model's labels ("zh" -> "zh-cn",
-    Bokmal -> "no"); "unknown" when lingua recognises no language at all. A target lingua can't detect ("kn", "ml",
-    "ne") is never confirmed, so for it every text that passes the filters is foreign."""
+    `settings` (the server's snapshot) gives TARGET_LANGUAGE, MIN_TEXT_LENGTH and DETECTION_SENSITIVITY.
+    Links, mentions, emoji, code and shorthand words are left out first. Skipped (None): everything until
+    build_language_detector() has run, text without letters, and shorthand. Text shorter than MIN_TEXT_LENGTH (unless it
+    has 2 or more Chinese, Japanese or Korean characters, see _CJK_RE) is foreign only when _short_text_language knows it.
+    Other text is foreign when its _foreign_score plus DETECTION_SENSITIVITY is above 0. Lingua alone decides, by its
+    likeliest language, when it rules the target out (e.g. by script), the target has no word list or the text no words.
+
+    The code is normalised like a model's labels ("zh" -> "zh-cn", Bokmal -> "no"); "unknown" when lingua recognises no
+    language at all. A target lingua can't detect ("kn", "ml", "ne") is never confirmed, so for it every text that isn't
+    short or skipped is foreign."""
     detector = _language_detector()
     if detector is None:  # not built yet: never load models here, on the event loop
         return None
     cleaned = _clean_for_detection(text)
-    if len(cleaned) < settings.MIN_TEXT_LENGTH and len(_CJK_RE.findall(cleaned)) < _CJK_MIN_CHARACTERS:
-        return None
     if not any(ch.isalpha() for ch in cleaned) or _is_shorthand(cleaned):
         return None
     sample = _without_shorthand(cleaned)
-    confidences = detector.compute_language_confidence_values(sample)
-    top = confidences[0].language if confidences and confidences[0].value > 0 else None
-    target = lingua_languages(settings.TARGET_LANGUAGE)
-    if top is None:
+    words = _words(sample)
+    targets = {language.iso_code_639_1.name.lower() for language in lingua_languages(settings.TARGET_LANGUAGE)}
+    if len(cleaned) < settings.MIN_TEXT_LENGTH and len(_CJK_RE.findall(cleaned)) < _CJK_MIN_CHARACTERS:
+        # Several targets are the two Norwegians, which share one word list.
+        language = _short_text_language(words, min(targets)) if targets else None
+        return normalize_language(language) if language else None
+    confidences = {value.language.iso_code_639_1.name.lower(): value.value
+                   for value in detector.compute_language_confidence_values(sample) if value.value > 0}
+    if not confidences:
         return "unknown"
-    if top in target:
-        return None
-    detected = top.iso_code_639_1.name.lower()
-    possible = [value.language.iso_code_639_1.name.lower() for value in confidences
-                if value.language in target and value.value > 0]
-    # Several possible targets are the two Norwegians, which share one word list.
-    if possible and _reads_as_target(sample, detected, possible[0], settings.DETECTION_WORD_MARGIN):
-        return None
-    return normalize_language(detected)
+    top = next(iter(confidences))
+    target = next((code for code in confidences if code in targets), None)
+    if target is None or _word_list(target) is None or not words:
+        foreign = top not in targets
+    else:
+        foreign = _foreign_score(words, target, confidences) + settings.DETECTION_SENSITIVITY > 0
+    likeliest = next((code for code in confidences if code not in targets), None)
+    return normalize_language(likeliest) if foreign and likeliest else None
 
 
 def _emoji_key(emoji: str) -> str:

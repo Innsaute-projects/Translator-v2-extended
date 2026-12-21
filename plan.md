@@ -1029,6 +1029,14 @@ Produces:    - text.py: the word check after lingua (_reads_as_target); DETECTIO
              - AskConfigStore: total_counts, total_since; `/askusage` (owner only)
 Done-check:  `check` PASS; `check-seams` PASS; `check-scope --label task-46` areas explained
 
+
+### Task 47: Detection score, short messages   [orchestrator, small]
+Decisions:   decisions.md 2026-12-21 W4-D5, W4-D6; measurements in tasks/proposals/detection/RESULTS.md (task 47), fit.py
+Produces:    - text.py: _foreign_score replaces the word check (_reads_as_target); _short_text_language for text under
+               MIN_TEXT_LENGTH; the word lists of _COMPARED_LANGUAGES load with the detector
+             - DETECTION_SENSITIVITY replaces DETECTION_WORD_MARGIN (retired like the settings before it)
+Done-check:  `check` PASS; `check-seams` PASS; `check-scope --label task-47` areas explained
+
 ---
 
 ## Fixtures and stubs

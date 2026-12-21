@@ -52,7 +52,7 @@ def test_shorthand_words_content():
     ("1234 5678 9012", None),              # no letters
     ("short", None),                       # under MIN_TEXT_LENGTH (8)
     ("https://example.com/long/enough/to/pass/the/length", None),
-    ("bonjour <@123> `code`", None),       # 'bonjour' is 7 characters once noise is removed
+    ("bonjour <@123> `code`", "fr"),       # 'bonjour' is 7 characters once noise is removed
 ])
 def test_detect_foreign_language(message, expected):
     assert detect_foreign_language(message, cfg) == expected
@@ -65,9 +65,9 @@ def test_detect_foreign_language_respects_settings(monkeypatch):
     monkeypatch.setattr(cfg, "TARGET_LANGUAGE", "fr-ca")  # compared by base language
     assert detect_foreign_language(french, cfg) is None
     monkeypatch.setattr(cfg, "TARGET_LANGUAGE", "en")
-    monkeypatch.setattr(cfg, "DETECTION_WORD_MARGIN", -3.0)
+    monkeypatch.setattr(cfg, "DETECTION_SENSITIVITY", -3.0)
     assert detect_foreign_language(french, cfg) == "fr"  # clearly French words: foreign at any margin
-    monkeypatch.setattr(cfg, "DETECTION_WORD_MARGIN", 0.0)
+    monkeypatch.setattr(cfg, "DETECTION_SENSITIVITY", 0.0)
     monkeypatch.setattr(cfg, "MIN_TEXT_LENGTH", 1000)
     assert detect_foreign_language(french, cfg) is None
     monkeypatch.setattr(cfg, "MIN_TEXT_LENGTH", 1)
