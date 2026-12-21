@@ -6,7 +6,7 @@ A Discord bot that automatically translates foreign-language messages into your 
 
 ## Features
 
-- **Auto-translation** of messages in chosen channels, with language detection (lingua, checked against word lists) so messages already in the target language are left alone. Edits and deletions are followed.
+- **Auto-translation** of messages in chosen channels, with language detection (lingua and word lists) so messages already in the target language are left alone. Edits and deletions are followed.
 - **On-demand translation** with `/translate message`, `/translate text` and `/translate range`; replies are ephemeral. Reactions can trigger translation too.
 - **Per-server settings** with `/config show|set|reset`, with batching, context length, output channel and more.
 - **Glossary** of terms that must never be translated (`/glossary add|remove|list`).

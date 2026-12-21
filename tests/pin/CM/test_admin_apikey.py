@@ -193,7 +193,7 @@ async def test_config_show_one_setting(flow_bot, fake_discord):
     reply = await _config(fake_discord, 205, "MIN_TEXT_LENGTH")
     assert (reply.kind, reply.ephemeral, reply.content) == (
         "response", True, "`MIN_TEXT_LENGTH`: `8` · default\n"
-        "-# Shorter messages aren't auto-translated (Chinese/Japanese/Korean exempt).")
+        "-# Shorter messages need clearly foreign words (Chinese/Japanese/Korean exempt).")
 
 
 async def test_invalid_values_are_refused_and_change_nothing(flow_bot, fake_discord):
@@ -201,7 +201,7 @@ async def test_invalid_values_are_refused_and_change_nothing(flow_bot, fake_disc
     low = await _config(fake_discord, 205, "MIN_TEXT_LENGTH", "0")
     assert (low.ephemeral, low.content) == (True, (
         "❌ Invalid value for `MIN_TEXT_LENGTH`: must be 1 or greater\n"
-        "-# Shorter messages aren't auto-translated (Chinese/Japanese/Korean exempt)."))
+        "-# Shorter messages need clearly foreign words (Chinese/Japanese/Korean exempt)."))
     language = await _config(fake_discord, 205, "TARGET_LANGUAGE", "klingon")
     assert language.content == (
         "❌ Invalid value for `TARGET_LANGUAGE`: must be a language code like 'en', 'fr', 'ja' or 'zh-cn'\n"

@@ -117,6 +117,7 @@ def _detection_with_settings(ns):
             cfg.TARGET_LANGUAGE, cfg.LANGDETECT_CONFIDENCE_THRESHOLD, cfg.MIN_TEXT_LENGTH = target, threshold, minimum
             cfg.DETECTION_TARGET_CONFIDENCE = 0.05 if threshold == 0.6 else threshold  # task 38: replaced the old key
             cfg.DETECTION_WORD_MARGIN = 0.0  # task 46: replaced DETECTION_TARGET_CONFIDENCE
+            cfg.DETECTION_SENSITIVITY = 0.0  # task 47: replaced DETECTION_WORD_MARGIN
             rows.append([sigcompat.detect_foreign_language(ns, t) for t in DETECT_INPUTS])
     finally:
         vars(cfg).clear()

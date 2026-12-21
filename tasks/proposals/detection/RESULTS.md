@@ -31,3 +31,30 @@ Portuguese and Spanish, and the chat lines of corpus.py plus 110 English ones wi
   verdict finds shaky lines, but short foreign lines are shaky too: no better than the word check, alone or combined.
 - lingua's own memory is about 6 MB; its models are file-backed cache (about 210 MB). With less than that available a
   detection takes 0.3-2.5 s instead of 1-2 ms (it rereads them from disk), and detection runs on the event loop.
+
+## One score instead of yes/no steps (2026-12-21, task 47)
+26 Haiku agents collected ideas; the promising ones were measured. fit.py reproduces the numbers. Lines: the same tweets cut
+to 1-7 words (weights fitted on the train half, test half held out), corpus.py plus 387 lines written by the agents, and 320
+hard ones by the orchestrator (short slang, names, short foreign words). Target English; Hindi tweets left out.
+
+| 8+ characters | test: English wrong | foreign missed | chat: wrong | missed | names and slang: wrong |
+| word check (task 46) | 14/714 | 171/2362 | 0/258 | 19/336 | 15/51 |
+| score, sensitivity 0 | 4/714 | 97/2362 | 0/258 | 5/336 | 13/51 |
+| score, sensitivity -1 | 4/714 | 132/2362 | 0/258 | 12/336 | 9/51 |
+| score, sensitivity +1 | 11/714 | 64/2362 | 0/258 | 3/336 | 17/51 |
+
+Under 8 characters (all skipped before): 88 of 149 short foreign lines caught, 3 of 110 short slang lines and names wrong,
+0 of 300 English tweet pieces wrong. "hola" is still skipped: it is in the English list.
+
+- Most misses came from the word check: with no word list for lingua's (wrong) guess, half the words being "known" in English
+  was enough to let a message pass.
+- The offset is the fitted one for 9 wrong train lines, lowered by 0.5 so that "thnaks bro", "omggg yesss" and "holy moly"
+  (tests of task 46) stay left alone.
+- The weights are fitted on six target languages at once; the five others improve too (missed about 40% fewer).
+- Word lists: comparing with any of the 41 lists means 214 MB for all of them or loading one (up to 70 ms) for 36% of messages
+  with 20 kept. So 23 common languages are fixed and loaded at startup.
+- Tried, not used: fastText lid.176.ftz as a second opinion (1 MB; at the same number wrong about a quarter fewer missed; a new
+  package), checking only what lingua calls English (little gain), votes per word (fewer wrong, more missed), a frequency gap
+  for short text (lets "W", "sus", "Salah" through), a trained character model that removes slang before lingua (no gain; a
+  perfect remover would only take lingua alone from 119 to 113 wrong of 714).
+- Still weak: names ("Haaland hattrick"), Hindi in Latin letters.
