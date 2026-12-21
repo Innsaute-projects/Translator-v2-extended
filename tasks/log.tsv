@@ -394,3 +394,6 @@
 2026-12-21 08:51:54	46	launched	orchestrator small: word check after lingua, DETECTION_WORD_MARGIN, /stats counters; branch task-46
 2026-12-21 08:57:11	46	built	word check after lingua (wordfreq), DETECTION_WORD_MARGIN, /stats today + nothing to translate, /askusage; check 1374 PASS + 1 xfail, seams PASS, scope 12 areas all explained; no verifier run; branch task-46, not merged
 2026-12-21 12:00:08	orch	note	task 46 merged into main (3cd510c, same tree as the tested branch): check 1374 PASS + 1 xfail, seams PASS; no verifier run; discord-bot rebuilt
+2026-12-21 12:30:09	47	launched	orchestrator small: detection score (lingua + word lists), short-message lookup, DETECTION_SENSITIVITY; branch task-47, worktree /tmp/claude-1000/s/729285690115/scratchpad/wt47
+2026-12-21 12:35:48	47	built	detection score, short-message lookup, DETECTION_SENSITIVITY; check 1398 PASS + 1 xfail, seams PASS, scope 5 areas all explained; no verifier run; branch task-47, not merged
+2026-12-21 12:37:45	orch	note	task 47 merged into main (28f1863, same tree as the tested branch): check 1398 PASS + 1 xfail, seams PASS; no verifier run; discord-bot rebuilt; branch task-47 deleted
