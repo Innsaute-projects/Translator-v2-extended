@@ -117,3 +117,4 @@
 2026-12-21  W4-D3: /stats also shows today's API calls ("N today", UTC day) and "Nothing to translate": auto-translations the model skipped (already in the target language, filler or gibberish) (user)
 2026-12-21  W4-D4: new owner-only command /askusage: answered /ask calls in total and today, for the whole bot (DMs included) and per user; not shown in /stats; the totals start with the last day's counts in ask_config.json (user; per-user lines by the orchestrator)
 2026-12-21  Task 46 built by the orchestrator without spawning a verifier (orchestrator; told to the user)
+2026-12-21  `baseline` tag moved 99dbe44 -> 3cd510c (task 46 included); the old tag is kept as `baseline-v10`; check-scope UNCHANGED (orchestrator, standing OK)
