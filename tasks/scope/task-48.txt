@@ -1,0 +1,3 @@
+# base origin/main, 171 areas probed
+CHANGED translatebot/commands:/postlock  diff: tasks/scope/task-48/translatebot_commands__postlock.diff
+CHANGED 1 areas

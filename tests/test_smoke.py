@@ -14,5 +14,5 @@ def test_bot_builds_with_fixture_data(make_bot):
     # task 15 (decisions.md 23, 24, 26): the regrouped menu
     assert sorted(c.name for c in bot.tree.get_commands()) == [
         "Translate", "apikey", "ask", "askaccess", "askallow", "askreset", "asksystem", "askusage", "autotranslate",
-        "config", "glossary", "password", "stats", "status", "translate",
+        "config", "glossary", "password", "postlock", "stats", "status", "translate",
     ]

@@ -22,6 +22,10 @@
   "GLOSSARY_MAX_TERM_CHARS",
   "ASK_DAILY_LIMIT_MAX",
   "MIGRATION_RETRY_DELAYS",
+  "HELD_MESSAGE_SECONDS",
+  "HELD_MESSAGES_PER_USER",
+  "POST_LOCK_PICKS",
+  "PANEL_TIMEOUT_SECONDS",
   "CHANNEL_SETTINGS",
   "display_value",
   "GuildSettings",
@@ -158,7 +162,9 @@
   "AutoTranslateStore",
   "MuteStore",
   "GlossaryStore",
-  "MissingGuildStore"
+  "MissingGuildStore",
+  "PostLock",
+  "PostLockStore"
  ],
  "translatebot.stores.usage": [
   "_empty_stats",
@@ -272,5 +278,19 @@
   "forget_channel",
   "forget_stale",
   "register"
+ ],
+ "translatebot.bot.post_lock": [
+  "SHOW_BUTTON_ID",
+  "HeldMessage",
+  "HeldMessages",
+  "AnsweringView",
+  "NoticeView",
+  "PostLocks",
+  "_notice_text"
+ ],
+ "translatebot.commands.postlock": [
+  "PostLockPanel",
+  "_own_post",
+  "_missing_permissions"
  ]
 }

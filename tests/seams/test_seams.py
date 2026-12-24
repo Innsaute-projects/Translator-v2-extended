@@ -15,7 +15,7 @@ from translatebot import config
 MAP = json.loads(Path(__file__).with_name("module_map.json").read_text(encoding="utf-8"))
 COMMAND_NAMES = {
     "Translate", "apikey", "ask", "askaccess", "askallow", "askreset", "asksystem", "askusage", "autotranslate",
-    "config", "glossary", "password", "stats", "status", "translate",
+    "config", "glossary", "password", "postlock", "stats", "status", "translate",
 }
 
 
@@ -70,5 +70,5 @@ def test_bot_store_attributes(make_bot):
     bot = make_bot()
     for name in ("keys", "api", "auth", "auto_translate", "glossary", "mute", "stats", "ask_config",
                  "command_sync", "cache", "revision", "ask_history", "password_cooldowns", "range_cooldowns",
-                 "range_queue_size", "guild_config", "range_queue_by_guild", "on_demand_cooldowns"):
+                 "range_queue_size", "guild_config", "post_locks", "range_queue_by_guild", "on_demand_cooldowns"):
         assert hasattr(bot, name), name

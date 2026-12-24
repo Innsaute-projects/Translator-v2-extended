@@ -35,6 +35,7 @@ def collect(make_bot) -> dict:
 
     stores = {}
     for cls in (guild.GuildAuthStore, guild.AutoTranslateStore, guild.MuteStore, guild.GlossaryStore,
+                guild.PostLockStore,
                 usage.StatsStore, usage.CommandSyncStore, usage.AskConfigStore, ApiKeyStore,
                 guild_config.GuildConfigStore):
         stores[cls.filename] = _plain(cls().dump())

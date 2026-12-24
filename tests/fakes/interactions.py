@@ -88,7 +88,18 @@ class FakeInteraction:
         self.response = FakeInteractionResponse(self)
         self.followup = FakeFollowup(self)
         self.sent: List[Sent] = []
-        self.raise_on: Dict[str, BaseException] = {}  # "response.send_message", "response.defer", "followup.send"
+        # "response.send_message", "response.defer", "followup.send", "edit_original_response"
+        self.raise_on: Dict[str, BaseException] = {}
+        me = self.guild.me if self.guild is not None else None
+        self.app_permissions = channel.permissions_for(me) if me is not None else DM_PERMISSIONS
+
+    async def edit_original_response(self, *, content: Any = None, **kwargs: Any) -> None:
+        """The bot edits its answer (for a button or menu: the message it is on). Recorded as kind "edit"."""
+        _raise_if_set(self, "edit_original_response")
+        if not self.response.is_done():
+            raise not_found("Unknown Webhook")
+        _check_payload(None if content is None else str(content), [])
+        self.sent.append(Sent("edit", self, None if content is None else str(content), [], True, None, kwargs))
 
     @property
     def created_at(self):

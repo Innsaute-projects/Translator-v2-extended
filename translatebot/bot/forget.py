@@ -22,12 +22,12 @@ FORGET_AFTER_SECONDS = 7 * 86400
 
 def _guild_stores(bot: TranslateBot) -> list:
     """The stores that keep data per server (each has `forget_guild` and `known_guilds`)."""
-    return [bot.auth, bot.auto_translate, bot.glossary, bot.mute, bot.stats, bot.guild_config]
+    return [bot.auth, bot.auto_translate, bot.glossary, bot.mute, bot.stats, bot.guild_config, bot.post_locks.store]
 
 
 def forget_guild(bot: TranslateBot, guild_id: int) -> None:
     """Delete everything stored for one server: activation, settings, auto-translate channels and exclusions,
-    glossary, mutes and stats."""
+    glossary, mutes, stats and post locks."""
     bot.missing_guilds.unmark(guild_id)
     forgotten = [type(store).__name__ for store in _guild_stores(bot) if store.forget_guild(guild_id)]
     if forgotten:
@@ -36,10 +36,11 @@ def forget_guild(bot: TranslateBot, guild_id: int) -> None:
 
 def forget_channel(bot: TranslateBot, guild_id: int, channel_id: int) -> None:
     """Delete what a server's settings say about a deleted channel or thread: its auto-translate override and
-    exclusion, and its own TRANSLATIONS_CHANNEL_ID / LOG_CHANNEL_ID value if it names this channel."""
+    exclusion, its own TRANSLATIONS_CHANNEL_ID / LOG_CHANNEL_ID value if it names this channel, and its post locks."""
     changed = bot.auto_translate.forget_channel(guild_id, channel_id)
+    unlocked = bot.post_locks.store.forget_channel(guild_id, channel_id)
     cleared = bot.guild_config.forget_channel(guild_id, channel_id)
-    if changed or cleared:
+    if changed or unlocked or cleared:
         logger.info("Deleted the settings of channel %s in guild %s%s.", channel_id, guild_id,
                     f" (cleared {', '.join(cleared)})" if cleared else "")
 

@@ -1,7 +1,8 @@
-"""Per-guild stores: auth, auto-translate, mute and glossary."""
+"""Per-guild stores: auth, auto-translate, mute, glossary and post locks."""
 
 import time
-from typing import Any, Dict, List, Optional, Set, Tuple
+from dataclasses import dataclass, field
+from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 from translatebot.config import GLOSSARY_MAX_TERM_CHARS, GLOSSARY_MAX_TERMS, logger
 from translatebot.stores.base import JsonStore, _checked, _snowflake
@@ -322,3 +323,144 @@ class GlossaryStore(JsonStore):
     def known_guilds(self) -> Set[int]:
         """Every server this store holds data for."""
         return set(self.guilds)
+
+
+@dataclass
+class PostLock:
+    """The /postlock state of one forum post. `users` and `roles` may talk while it is locked (besides the post's
+    creator and moderators); they are kept while it is unlocked. `notice` is the id of the bot's notice in the post."""
+    forum_id: int
+    locked: bool = False
+    users: Set[int] = field(default_factory=set)
+    roles: Set[int] = field(default_factory=set)
+    notice: Optional[int] = None
+
+
+class PostLockStore(JsonStore):
+    """Per guild: the forums whose posts may be locked (none by default) and the state of their posts."""
+    filename = "post_locks.json"
+
+    def load(self, raw: Any) -> None:
+        self._forums: Dict[int, Set[int]] = {}
+        self._posts: Dict[int, Dict[int, PostLock]] = {}
+        for gid, entry in raw.items():
+            guild_id = None
+            with self._skip_if_bad(f"guild {gid!r}"):
+                _checked(entry, dict)
+                guild_id = _snowflake(gid)
+            if guild_id is None:
+                continue
+            self._forums[guild_id] = self._id_set(entry, "forums")
+            posts = self._posts[guild_id] = {}
+            for pid, post in self._field(entry, "posts", {}, dict, what=f"guild {gid!r} posts").items():
+                with self._skip_if_bad(f"guild {gid!r} post {pid!r}"):
+                    posts[_snowflake(pid)] = PostLock(
+                        forum_id=_snowflake(_checked(post, dict)["forum"]),
+                        locked=self._field(post, "locked", False, bool, what=f"post {pid!r} locked"),
+                        users=self._id_set(post, "users"), roles=self._id_set(post, "roles"),
+                        notice=self._field(post, "notice", None, int, type(None), what=f"post {pid!r} notice"),
+                    )
+
+    def dump(self) -> Any:
+        return {
+            str(gid): {
+                "forums": sorted(forums),
+                "posts": {
+                    str(pid): {"forum": post.forum_id, "locked": post.locked, "users": sorted(post.users),
+                               "roles": sorted(post.roles), "notice": post.notice}
+                    for pid, post in self._posts.get(gid, {}).items()
+                },
+            }
+            for gid, forums in self._forums.items()
+        }
+
+    def forums(self, guild_id: int) -> List[int]:
+        """The forums whose posts may be locked, sorted."""
+        return sorted(self._forums.get(guild_id, ()))
+
+    def set_forums(self, guild_id: int, forum_ids: Iterable[int]) -> Dict[int, PostLock]:
+        """Replace the server's list of forums. The posts of a forum that is no longer on it lose their lock and
+        settings; returns those that were locked (post id -> its last state), so their notices can be removed."""
+        forums = self._forums[guild_id] = set(forum_ids)
+        posts = self._posts.get(guild_id, {})
+        dropped = {pid: post for pid, post in posts.items() if post.forum_id not in forums}
+        self._posts[guild_id] = {pid: post for pid, post in posts.items() if pid not in dropped}
+        self.save()
+        return {pid: post for pid, post in dropped.items() if post.locked}
+
+    def post(self, guild_id: int, post_id: int) -> Optional[PostLock]:
+        """What is stored about a post, locked or not; None if nothing is. Change it through this store only."""
+        return self._posts.get(guild_id, {}).get(post_id)
+
+    def lock_of(self, guild_id: int, post_id: int) -> Optional[PostLock]:
+        """The post's lock while it is locked, else None."""
+        post = self.post(guild_id, post_id)
+        return post if post is not None and post.locked else None
+
+    def _entry(self, guild_id: int, forum_id: int, post_id: int) -> PostLock:
+        """The post's state, created (unlocked, nobody picked) when it has none yet."""
+        if forum_id not in self._forums.get(guild_id, ()):
+            raise ValueError(f"forum {forum_id} does not allow post locks")
+        return self._posts.setdefault(guild_id, {}).setdefault(post_id, PostLock(forum_id))
+
+    def lock(self, guild_id: int, forum_id: int, post_id: int) -> bool:
+        """Lock a post of an allowed forum (ValueError for another one). False if it was locked already."""
+        post = self._entry(guild_id, forum_id, post_id)
+        if post.locked:
+            return False
+        post.locked = True
+        self.save()
+        return True
+
+    def unlock(self, guild_id: int, post_id: int) -> Optional[int]:
+        """Unlock a post, keeping who was picked. Returns the id of its notice, for the caller to delete (None if it
+        had none or was not locked)."""
+        post = self.lock_of(guild_id, post_id)
+        if post is None:
+            return None
+        notice, post.notice, post.locked = post.notice, None, False
+        if not (post.users or post.roles):
+            del self._posts[guild_id][post_id]
+        self.save()
+        return notice
+
+    def pick(self, guild_id: int, forum_id: int, post_id: int, users: Iterable[int], roles: Iterable[int]) -> None:
+        """Replace who may talk in the post while it is locked (ValueError if its forum does not allow locks)."""
+        post = self._entry(guild_id, forum_id, post_id)
+        post.users, post.roles = set(users), set(roles)
+        if not (post.locked or post.users or post.roles):
+            del self._posts[guild_id][post_id]
+        self.save()
+
+    def set_notice(self, guild_id: int, post_id: int, notice_id: Optional[int]) -> bool:
+        """Remember the post's notice (None: it is gone). False, changing nothing, if the post is not locked."""
+        post = self.lock_of(guild_id, post_id)
+        if post is None:
+            return False
+        post.notice = notice_id
+        self.save()
+        return True
+
+    def forget_channel(self, guild_id: int, channel_id: int) -> bool:
+        """Drop a deleted post's state, or a deleted forum with the state of its posts. False if there was none."""
+        forums, posts = self._forums.get(guild_id, set()), self._posts.get(guild_id, {})
+        gone = [pid for pid, post in posts.items() if channel_id in (pid, post.forum_id)]
+        if channel_id not in forums and not gone:
+            return False
+        forums.discard(channel_id)
+        for pid in gone:
+            del posts[pid]
+        self.save()
+        return True
+
+    def forget_guild(self, guild_id: int) -> bool:
+        """Drop everything kept for a server the bot has left. False if there was nothing."""
+        self._posts.pop(guild_id, None)
+        if self._forums.pop(guild_id, None) is None:
+            return False
+        self.save()
+        return True
+
+    def known_guilds(self) -> Set[int]:
+        """Every server this store holds data for."""
+        return set(self._forums)

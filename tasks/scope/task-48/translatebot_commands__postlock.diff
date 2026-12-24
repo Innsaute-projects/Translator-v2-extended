@@ -1,0 +1,5 @@
+--- origin/main
++++ current
+@@ -1 +1 @@
+-<absent>
++{'name': 'postlock', 'description': 'Lock your forum post, so only you and people you pick can write in it.', 'type': 1, 'options': [], 'nsfw': False, 'dm_permission': True, 'default_member_permissions': None, 'contexts': None, 'integration_types': None}

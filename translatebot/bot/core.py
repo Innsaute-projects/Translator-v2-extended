@@ -17,7 +17,7 @@ from translatebot.config import (
 )
 from translatebot.text import build_language_detector, detect_foreign_language, _emoji_key, _truncate
 from translatebot.cache import TranslationResult, TranslationCache, BoundedDict
-from translatebot.stores.guild import GuildAuthStore, AutoTranslateStore, MuteStore, GlossaryStore
+from translatebot.stores.guild import GuildAuthStore, AutoTranslateStore, MuteStore, GlossaryStore, PostLockStore
 from translatebot.stores.usage import StatsStore, CommandSyncStore, AskConfigStore
 from translatebot.stores.guild_config import GuildConfigStore
 from translatebot.context import (
@@ -28,6 +28,7 @@ from translatebot.api.keys import ApiKey, normalize_endpoint, ApiKeyStore
 from translatebot.api.client import TranslationAPIClient
 from translatebot.bot.batching import PendingMessage, TranslationBatch, QueuedItem
 from translatebot.bot.embeds import translation_embed, _followup
+from translatebot.bot.post_lock import PostLocks
 
 _THREAD_TYPES = (discord.ChannelType.public_thread, discord.ChannelType.private_thread, discord.ChannelType.news_thread)
 
@@ -82,6 +83,7 @@ class TranslateBot(commands.Bot):
         self.auto_translate = AutoTranslateStore()
         self.glossary = GlossaryStore()
         self.mute = MuteStore()
+        self.post_locks = PostLocks(PostLockStore(), self._alert_post_failure)
         self.stats = StatsStore()
         self.ask_config = AskConfigStore()
         self.command_sync = CommandSyncStore()
@@ -220,9 +222,11 @@ class TranslateBot(commands.Bot):
     # --- lifecycle ---
 
     async def setup_hook(self):
-        """Before login: build the language detector (in a thread: loading its models blocks), sync commands, start
-        the dispatcher and the stats saver, close cleanly on SIGTERM."""
+        """Before login: build the language detector (in a thread: loading its models blocks), sync commands, take over
+        the buttons of notices already posted in locked posts, start the dispatcher and the stats saver, close cleanly
+        on SIGTERM."""
         await asyncio.to_thread(build_language_detector)
+        self.add_view(self.post_locks.notice_view())
         await self._sync_commands()
         self._spawn(self._dispatch_loop())
         self._spawn(self._save_stats_loop())
@@ -453,7 +457,10 @@ class TranslateBot(commands.Bot):
         )
 
     async def on_message(self, message: discord.Message):
-        """Queue a message for auto-translation if it applies and is in a foreign language."""
+        """Delete a message that may not be written in a locked post (PostLocks.enforce). Queue any other one for
+        auto-translation if it applies and is in a foreign language."""
+        if await self.post_locks.enforce(message):
+            return
         language = self._foreign_language(message)
         if language:
             await self._enqueue(PendingMessage(message, language))
@@ -522,9 +529,11 @@ class TranslateBot(commands.Bot):
             logger.exception("Held edit of message %s failed: %s", message_id, exc)
 
     async def on_raw_message_delete(self, payload: discord.RawMessageDeleteEvent):
+        self.post_locks.messages_deleted(payload.guild_id, payload.channel_id, {payload.message_id})
         await self._forget_messages({payload.message_id})
 
     async def on_raw_bulk_message_delete(self, payload: discord.RawBulkMessageDeleteEvent):
+        self.post_locks.messages_deleted(payload.guild_id, payload.channel_id, set(payload.message_ids))
         await self._forget_messages(set(payload.message_ids))
 
     async def _forget_messages(self, message_ids: Set[int]) -> None:
@@ -1020,8 +1029,8 @@ class TranslateBot(commands.Bot):
         return None
 
     async def _alert_post_failure(self, channel_id: Any, text: str, guild_id: Optional[int] = None) -> None:
-        """Alert the log channel of `guild_id` (the server whose translations failed) about a channel translations
-        can't be posted to, at most once per `channel_id` (a channel, or a server's missing translations channel) per
+        """Alert the log channel of `guild_id` (the server it happened in) about a channel translations can't be posted
+        to, at most once per `channel_id` (a channel, a server's missing translations channel, or a locked post) per
         POST_FAILURE_ALERT_INTERVAL: a busy channel would otherwise raise one alert per message. An alert no log
         channel took is in the console log (notify_log_channel), so it uses up the window too."""
         now = time.monotonic()

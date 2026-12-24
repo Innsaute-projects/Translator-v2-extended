@@ -12,7 +12,7 @@ import discord
 from discord import app_commands
 
 from fakes.discord_fakes import (
-    BOT_USER_ID, EPOCH, MAX_OPTION_CHARS, FakeGuild, FakeMember, FakeMessage, FakeState, FakeTextChannel,
+    BOT_USER_ID, EPOCH, MAX_OPTION_CHARS, FakeForum, FakeGuild, FakeMember, FakeMessage, FakeState, FakeTextChannel,
     FakeThread, FakeUser, Sent, UnknownChannel, not_found,
 )
 from fakes.interactions import FakeInteraction
@@ -82,10 +82,28 @@ class FakeDiscord:
         self.channels[id] = channel
         return channel
 
-    def thread(self, parent: FakeTextChannel, id: int, name: Optional[str] = None, *, private: bool = False,
-               archived: bool = False, members: Iterable[int] = ()) -> FakeThread:
-        """A thread under `parent`. Archived threads are not cached: only fetch_channel() finds them."""
-        thread = FakeThread(self, parent, id, name or f"thread{id}", private=private, archived=archived)
+    def forum(self, guild: FakeGuild, id: int, name: Optional[str] = None) -> FakeForum:
+        """A forum channel; its posts are thread(forum, id, owner_id=...)."""
+        forum = FakeForum(self, guild, id, name or f"forum{id}")
+        guild._channels[id] = forum
+        self.channels[id] = forum
+        return forum
+
+    def role(self, guild: FakeGuild, id: int, name: Optional[str] = None, *, members: Iterable[int] = ()) -> discord.Role:
+        """A role of the guild, given to `members` (user ids)."""
+        role = discord.Role(guild=guild, state=self.state, data={
+            "id": id, "name": name or f"role{id}", "permissions": "0", "position": 1, "color": 0,
+            "colors": {"primary_color": 0}, "hoist": False, "managed": False, "mentionable": False, "flags": 0})
+        guild._roles[id] = role
+        for user_id in members:
+            guild.get_member(user_id)._roles.add(id)
+        return role
+
+    def thread(self, parent: Any, id: int, name: Optional[str] = None, *, private: bool = False,
+               archived: bool = False, members: Iterable[int] = (), owner_id: Optional[int] = None) -> FakeThread:
+        """A thread under `parent` (a forum's post, when that is a forum) made by `owner_id`. Archived threads are not
+        cached: only fetch_channel() finds them."""
+        thread = FakeThread(self, parent, id, name or f"thread{id}", private=private, archived=archived, owner_id=owner_id)
         thread.joined.update(members)
         (parent.guild.archived_threads if archived else parent.guild._threads)[id] = thread
         self.channels[id] = thread

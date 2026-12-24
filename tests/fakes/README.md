@@ -16,8 +16,8 @@ the ignored notme.json), 202 Ben (locked there), 203 Chen (muted forever in 111)
 3001 translate-on, 3002 translate-off, public thread 3100 in 3000. Guild 222 Beta (activated; auto off): 4000
 general, 4001 translate-on. Guild 333 Gamma (not activated; members 100, 205, 206): 5000 general.
 **Build** (`FakeDiscord()` is empty; `.standard()` fills it): `user(id, name)`, `guild(id, name, owner_id=)`,
-`member(guild, user_or_id, name, admin=, nick=, permissions=)`, `text_channel(guild, id, name)`,
-`thread(parent, id, name, private=, archived=, members=[ids])`, `message(channel, author, text, reply_to=)` (history
+`member(guild, user_or_id, name, admin=, nick=, permissions=)`, `text_channel(guild, id, name)`, `forum(guild, id, name)`,
+`role(guild, id, name, members=[ids])`, `thread(parent, id, name, private=, archived=, members=[ids], owner_id=)`, `message(channel, author, text, reply_to=)` (history
 only, no event), `interaction(user, channel=None, permissions=None)` (channel None = DM). Lookups: `guilds`,
 `channels`, `users` dicts, `member_of(guild_id, user_id)`, plus the real `guild.get_member/get_channel_or_thread`.
 `attach(bot, model=)` routes `bot.get_channel/fetch_channel/get_partial_messageable/get_guild/get_user/fetch_user`
@@ -30,7 +30,7 @@ options, choices (plain values become `Choice`), min/max, 6000-char strings; the
 the tree's error handler answers (as in production), `interaction.error` keeps it and it is re-raised unless
 `reraise=False`. `context_menu("Translate", interaction, message)`; `autocomplete("apikey remove", "name", i, "k")`.
 **What was sent**: `Sent(kind, target, content, embeds, ephemeral, message, extra)`; `.embed`, `.text` (all text).
-kind: message (channel.send / reply), dm, response, defer, followup, reaction, delete. `fake_discord.sent` (all,
+kind: message (channel.send / reply), dm, response, defer, followup, edit (edit_original_response), reaction, delete. `fake_discord.sent` (all,
 in order), `channel.sent`, `channel.messages` (history incl. the bot's posts), `user.dms`, `interaction.sent`,
 `.replies` (no defer), `.last`, `interaction.response.deferred_ephemeral`, `message.reactions_added`, `.deleted`.
 `ephemeral` is what users see: a first followup after `defer()` inherits the defer's flag (requested flag in `extra`).

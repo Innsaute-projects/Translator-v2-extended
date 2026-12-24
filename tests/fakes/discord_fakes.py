@@ -107,7 +107,7 @@ def _check_payload(content: Optional[str], embeds: List[discord.Embed], allow_em
 class Sent:
     """One thing the bot sent to Discord. `world.sent` holds them all, in order."""
 
-    kind: str  # "message" (channel.send / reply), "dm", "response", "defer", "followup", "reaction", "delete"
+    kind: str  # "message" (channel.send / reply), "dm", "response", "defer", "followup", "edit", "reaction", "delete"
     target: Any  # the channel, user, interaction or message it went to
     content: Optional[str] = None
     embeds: List[discord.Embed] = field(default_factory=list)
@@ -182,6 +182,7 @@ class FakeMember(discord.Member):
         self.joined_at, self.premium_since, self.timed_out_until = EPOCH, None, None
         self.activities, self.pending, self._flags = (), False, 0
         self._permissions = None
+        self._roles = discord.utils.SnowflakeList([])  # role ids; world.role(guild, id, members=) adds them
         self._avatar_decoration_data = None
         self.base_permissions = permissions or MEMBER_PERMISSIONS  # server-wide; channels may override
 
@@ -315,8 +316,23 @@ class FakeTextChannel(_FakeMessageable, discord.TextChannel):
         return f"<FakeTextChannel id={self.id} name={self.name!r} guild={self.guild.id}>"
 
 
+class FakeForum(discord.ForumChannel):
+    """A discord.ForumChannel: no messages of its own, only posts (FakeThreads under it)."""
+
+    def __init__(self, world: Any, guild: FakeGuild, id: int, name: str):
+        self.world = world
+        self._state, self.guild, self.id, self.name = world.state, guild, id, name
+        self._type, self._overwrites, self.category_id, self.position = discord.ChannelType.forum.value, [], None, 0
+        self.overrides: Dict[int, discord.Permissions] = {}  # member id -> that member's permissions here
+
+    permissions_for = _FakeMessageable.permissions_for
+
+    def __repr__(self) -> str:
+        return f"<FakeForum id={self.id} name={self.name!r} guild={self.guild.id}>"
+
+
 class FakeThread(_FakeMessageable, discord.Thread):
-    """A discord.Thread under a FakeTextChannel. `joined` holds the ids of members who joined it.
+    """A discord.Thread under a FakeTextChannel or FakeForum. `joined` holds the ids of members who joined it.
 
     Like the real class it has no get_member(); fetch_member() finds joined members only.
     """

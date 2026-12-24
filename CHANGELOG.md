@@ -143,6 +143,15 @@ The bot can now work in many servers at once, each with independent settings. Be
 - Messages under `MIN_TEXT_LENGTH` are no longer all skipped: one is translated when none of its words are English (or the server's language) and another language uses all of them often ("merci", "danke").
 - `DETECTION_SENSITIVITY` (default 0, between -3 and 3; higher translates more) replaces `DETECTION_WORD_MARGIN`.
 
+## Phase 16: Post locks (24 Dec 2026)
+
+- New `/postlock` command. Used inside a forum post, it opens a private panel where the person who made the post can lock it and pick people and roles who may still write. Everyone else's messages are deleted.
+- The server owner and administrators choose the forums where this is possible, in the same panel. None is allowed at first. They can also lock or unlock anyone's post there.
+- A locked post holds one notice with a button. Whoever had a message deleted can press it within 5 minutes to get their text back, visible only to them. If the notice got buried, it moves to the bottom the next time a message is deleted.
+- Why a button: Discord lets a bot send "only you can see this" messages only as the answer to a command or a button, never to someone who just typed a message.
+- The post's creator, bots and anyone with Manage Threads can always write. Files are not kept, only text. A deleted message is not translated.
+- The bot needs Manage Messages and Send Messages in Posts in those forums.
+
 ## Things to know
 
 **Settings**

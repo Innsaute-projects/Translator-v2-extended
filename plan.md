@@ -5,7 +5,8 @@ Goal: turn the single-file Discord translation bot (git tag `baseline`, 2,651-li
 it up for readability (deletions and behaviour changes only with the user's approval), hunt for bugs area by area to
 feed `/wave`, and design per-server (multi-guild) configuration for approval.
 
-## Contracts (version 2.1)
+## Contracts (version 2.2)
+Version 2.2 (2026-12-24, decisions.md W5 lines): new command `/postlock`, new store `post_locks.json` and module `bot/post_lock.py` (task 48).
 Version 2.1 (2026-12-21, decisions.md W4 lines): `stats.json` and `ask_config.json` gain optional counters; new command `/askusage` (task 46).
 Version 2.0 (2026-12-17, decisions.md "Contract v2 approved" line): the multi-server contract under Tasks, "Multi-server build", is part of this section.
 Version 1.1 (2026-12-15, decisions.md W4 lines): `auto_translate.json` gains `excluded`; `/autotranslate` gains `exclude` (task 24).
@@ -59,6 +60,7 @@ Command groups (task 3's internal files; each has `register(bot: TranslateBot) -
 | `commands/moderation.py` | `/autotranslate`, `/translatemute`, `/translatelock`, `/translateunmute`, `/notme`, `/notmelist` |
 | `commands/glossary.py` | `/glossaryadd`, `/glossaryremove`, `/glossarylist` |
 | `commands/stats.py` | `/stats` (moved out of glossary.py, CL-DC-11) |
+| `commands/postlock.py` | `/postlock` and its panel (task 48) |
 | `commands/translate.py` | the `Translate` context menu, `run_translate`, `/translate`, `/translateto`, `/translaterange`, `translate_range` |
 
 ### Import rules
@@ -66,7 +68,7 @@ Command groups (task 3's internal files; each has `register(bot: TranslateBot) -
   imported across modules where the original used them.
 - Layering (no cycles). A module imports only from modules earlier in this list:
   config → text → prompts → cache → stores.base → stores.guild, stores.usage → context → api.parsing →
-  api.keys → api.client → bot.batching → bot.embeds → bot.core → commands.helpers → commands.* → app.
+  api.keys → api.client → bot.batching → bot.embeds → bot.post_lock → bot.core → commands.helpers → commands.* → app.
 - One `cfg`, one `logger`, one `SETTINGS`: import the objects from `translatebot.config`. Never rebind a module
   global at runtime (the original never does; verified, there are no `global` statements).
 - `main.py` at the repo root is only `from translatebot.app import main`. `python main.py` starts the bot.
@@ -83,6 +85,7 @@ Command groups (task 3's internal files; each has `register(bot: TranslateBot) -
 | `command_sync.json` | `{"fingerprint": str}` |
 | `ask_config.json` | `{"system_prompt": str, "allowed_user_ids": [int], "access_enabled": bool, "usage_day": str, "usage_count": int}` (+ task 16's keys); from task 30: `usage_counts: {"<user>": int}` and `daily_limits: {"<user>": int}` replace `usage_count`; from v2.1 also `total_counts: {"<user>": int}` and `total_since: str (UTC date)` |
 | `guild_config.json` (v2, task 26) | `{"migrated_env": bool, "guilds": {"<guild>": {"<SETTING>": str raw value}}}` (tasks/proposals/multi-server.md 3.2) |
+| `post_locks.json` (v2.2, task 48) | `{"<guild>": {"forums": [int forum id], "posts": {"<post>": {"forum": int, "locked": bool, "users": [int], "roles": [int], "notice": int message id \| null}}}}` |
 | `api_keys.json` | `{"keys": [{"name": str, "url": str, "api_key": str, "model": str, "interval": float}]}` |
 
 IDs are Discord snowflakes. JSON keys are strings and in-memory keys are ints. `.env` holds the settings in
@@ -1036,6 +1039,16 @@ Produces:    - text.py: _foreign_score replaces the word check (_reads_as_target
                MIN_TEXT_LENGTH; the word lists of _COMPARED_LANGUAGES load with the detector
              - DETECTION_SENSITIVITY replaces DETECTION_WORD_MARGIN (retired like the settings before it)
 Done-check:  `check` PASS; `check-seams` PASS; `check-scope --label task-47` areas explained
+
+
+### Task 48: /postlock   [assistant, small]
+Decisions:   decisions.md 2026-12-24 W5-D1..W5-D4
+Produces:    - stores/guild.py: PostLock, PostLockStore (post_locks.json)
+             - bot/post_lock.py: PostLocks (`enforce` runs first in on_message, so a deleted message is never queued for
+               translation), HeldMessages, the notice and its button (registered in setup_hook, so it survives restarts)
+             - commands/postlock.py: `/postlock`, the panel; bot/forget.py also forgets post locks
+             - tests/postlock: on the fakes, and through the real discord.py with only the network cut off
+Done-check:  `check` PASS; `check-seams` PASS; `check-scope --label task-48` areas explained
 
 ---
 

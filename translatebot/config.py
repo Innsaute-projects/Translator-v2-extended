@@ -110,6 +110,11 @@ GLOSSARY_MAX_TERMS = 100  # per server
 GLOSSARY_MAX_TERM_CHARS = 50  # characters per term
 ASK_DAILY_LIMIT_MAX = 1000  # the largest per-user daily limit /askallow accepts
 MIGRATION_RETRY_DELAYS = (5.0, 10.0, 15.0)  # seconds; the one-time .env migration retries unresolved channels
+# Post locks (/postlock)
+HELD_MESSAGE_SECONDS = 300.0  # how long the text of a message deleted in a locked post can be asked back
+HELD_MESSAGES_PER_USER = 5  # the newest ones, per person and post
+POST_LOCK_PICKS = 25  # people and roles per post, and forums per server (Discord's limit for one menu)
+PANEL_TIMEOUT_SECONDS = 600.0  # a /postlock panel stops working after this long unused (Discord allows 15 min)
 
 # Fixed limits (not configurable)
 CHARS_PER_TOKEN = 4
