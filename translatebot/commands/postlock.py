@@ -1,6 +1,7 @@
 """The /postlock command: a private panel to lock a forum post, pick who may still talk in it and, for server admins,
 choose the forums where posts can be locked."""
 
+import asyncio
 from typing import List, Optional, Tuple
 
 import discord
@@ -28,10 +29,15 @@ def register(bot: TranslateBot) -> None:
             panel.text, view=panel, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
 
 
+def _in_forum_post(interaction: discord.Interaction) -> bool:
+    """True inside a post of a forum (or media) channel, not in a thread of another channel."""
+    return isinstance(interaction.channel, discord.Thread) and isinstance(interaction.channel.parent, discord.ForumChannel)
+
+
 def _own_post(bot: TranslateBot, interaction: discord.Interaction) -> Tuple[Optional[discord.Thread], str]:
     """(the forum post the interaction is in, "") when its user may lock and unlock it, else (None, why not)."""
     post = interaction.channel
-    if not isinstance(post, discord.Thread) or not isinstance(post.parent, discord.ForumChannel):
+    if not _in_forum_post(interaction):
         return None, "❌ Use this inside a forum post."
     if post.parent_id not in bot.post_locks.store.forums(_guild_id(interaction)):
         return None, (f"❌ Posts in <#{post.parent_id}> can't be locked. The server owner or an administrator can allow it "
@@ -42,30 +48,38 @@ def _own_post(bot: TranslateBot, interaction: discord.Interaction) -> Tuple[Opti
 
 
 def _missing_permissions(permissions: discord.Permissions) -> List[str]:
-    """What the bot still needs to keep a post locked: deleting messages, and posting the notice."""
-    needed = {"Manage Messages": permissions.manage_messages,
+    """What the bot still needs to keep a post locked: seeing and deleting messages, and posting the notice."""
+    needed = {"View Channel": permissions.view_channel, "Manage Messages": permissions.manage_messages,
               "Send Messages in Posts": permissions.send_messages_in_threads}
     return [name for name, granted in needed.items() if not granted]
+
+
+class _PanelMessage:
+    """The message a panel is shown in. Each press replaces its panel by a new one, one press at a time, so two quick
+    presses both count and the message ends up showing the latest state. The replaced panel works until Discord has the
+    new one."""
+
+    def __init__(self):
+        self.panel: Optional["PostLockPanel"] = None  # the one it shows
+        self.changing = asyncio.Lock()
 
 
 class PostLockPanel(AnsweringView):
     """The private panel of /postlock. In a post its user may lock: the lock button and the menu of who else may
     talk. For the server's owner and administrators, anywhere: the menu of the forums that allow locks.
 
-    Each press checks the rights again (they, or the forum list, may have changed since the panel opened) and shows
-    the panel anew from what is stored.
+    A panel never changes: it shows what was stored when it was made, as `interaction`'s user may see it. Each press
+    checks the rights again (they, or the forum list, may have changed since) and shows a new panel in its place.
     """
 
-    def __init__(self, bot: TranslateBot, interaction: discord.Interaction):
+    def __init__(self, bot: TranslateBot, interaction: discord.Interaction, message: Optional[_PanelMessage] = None):
         super().__init__(timeout=PANEL_TIMEOUT_SECONDS)
         self._bot = bot
         self._store = bot.post_locks.store
-        self._build(interaction)
-
-    def _build(self, interaction: discord.Interaction) -> None:
-        """Set `text` and the controls to the current state, as `interaction`'s user may see it."""
         self._shown_by = interaction  # its token can still edit the panel when it times out
-        self.clear_items()
+        self._message = message or _PanelMessage()
+        if message is None:
+            self._message.panel = self
         guild, guild_id = interaction.guild, _guild_id(interaction)
         post, refusal = _own_post(self._bot, interaction)
         parts = []
@@ -73,12 +87,16 @@ class PostLockPanel(AnsweringView):
             state = self._store.post(guild_id, post.id)
             self._locked = state is not None and state.locked
             parts.append(self._post_text(post))
+            if self._locked and state.notice is None:
+                parts.append("-# The notice with the button isn't in the post any more. Unlock and lock again to bring it back.")
             self._add_post_controls(guild, state)
         if is_admin(interaction):
             forums = [forum_id for forum_id in self._store.forums(guild_id) if guild.get_channel(forum_id) is not None]
             parts.append("**Forums where people can lock their own posts:** "
                          + (", ".join(f"<#{forum_id}>" for forum_id in forums) or "none yet. Pick some below."))
-            if post is None and forums:
+            if post is None and _in_forum_post(interaction):
+                parts.insert(0, refusal)
+            elif post is None and forums:
                 parts.append("-# To lock a post, use `/postlock` inside it.")
             self._add_forum_menu(forums)
         elif post is None:
@@ -121,12 +139,13 @@ class PostLockPanel(AnsweringView):
         self.add_item(self._forums)
 
     async def _show(self, interaction: discord.Interaction, note: str = "") -> None:
-        """Show the panel as it is now, after a press (which is already acknowledged)."""
-        self._build(interaction)
-        if not self.children:
-            self.stop()  # nothing left to press, so nothing to close when it would have timed out
-        await interaction.edit_original_response(content=self.text + note, view=self if self.children else None,
-                                                 allowed_mentions=discord.AllowedMentions.none())
+        """Show the state as it is now, after a press (which is already acknowledged)."""
+        async with self._message.changing:
+            panel = PostLockPanel(self._bot, interaction, self._message)
+            await interaction.edit_original_response(content=panel.text + note, view=panel if panel.children else None,
+                                                     allowed_mentions=discord.AllowedMentions.none())
+            self._message.panel.stop()
+            self._message.panel = panel
 
     async def _set_locked(self, interaction: discord.Interaction) -> None:
         """The button does what it said when it was shown, even if someone else changed the lock meanwhile."""
@@ -148,25 +167,28 @@ class PostLockPanel(AnsweringView):
         posted = await self._bot.post_locks.lock(post)
         await self._show(interaction, _save_note(self._store))
         if not posted:
-            await _followup(interaction, content="⚠️ The post is locked, but I couldn't post the notice in it.")
+            await _followup(interaction, content="⚠️ The post is locked, but I couldn't post the notice in it. Unlock and "
+                                                 "lock it again to retry.")
 
     async def _pick_people(self, interaction: discord.Interaction) -> None:
+        picks = self._people.values
         await interaction.response.defer()
         post, _ = _own_post(self._bot, interaction)
         if post is None:
             await self._show(interaction)
             return
-        roles = [picked.id for picked in self._people.values if isinstance(picked, discord.Role)]
-        users = [picked.id for picked in self._people.values if not isinstance(picked, discord.Role)]
+        roles = [picked.id for picked in picks if isinstance(picked, discord.Role)]
+        users = [picked.id for picked in picks if not isinstance(picked, discord.Role)]
         self._store.pick(_guild_id(interaction), post.parent_id, post.id, users, roles)
         await self._show(interaction, _save_note(self._store))
 
     async def _pick_forums(self, interaction: discord.Interaction) -> None:
+        picks = self._forums.values
         await interaction.response.defer()
         if not is_admin(interaction):
             await self._show(interaction)
             return
-        unlocked = self._store.set_forums(_guild_id(interaction), [forum.id for forum in self._forums.values])
+        unlocked = self._store.set_forums(_guild_id(interaction), [forum.id for forum in picks])
         note = f"\n-# Unlocked {len(unlocked)} post(s) in forums you took off the list." if unlocked else ""
         await self._show(interaction, note + _save_note(self._store))
         for post_id, lock in unlocked.items():

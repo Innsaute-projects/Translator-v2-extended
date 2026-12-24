@@ -281,6 +281,7 @@
  ],
  "translatebot.bot.post_lock": [
   "SHOW_BUTTON_ID",
+  "EXPIRY_MARGIN",
   "HeldMessage",
   "HeldMessages",
   "AnsweringView",
@@ -290,6 +291,8 @@
  ],
  "translatebot.commands.postlock": [
   "PostLockPanel",
+  "_PanelMessage",
+  "_in_forum_post",
   "_own_post",
   "_missing_permissions"
  ]

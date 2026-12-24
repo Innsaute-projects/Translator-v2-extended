@@ -1042,7 +1042,7 @@ Done-check:  `check` PASS; `check-seams` PASS; `check-scope --label task-47` are
 
 
 ### Task 48: /postlock   [assistant, small]
-Decisions:   decisions.md 2026-12-24 W5-D1..W5-D4
+Decisions:   decisions.md 2026-12-24 W5-D1..W5-D6
 Produces:    - stores/guild.py: PostLock, PostLockStore (post_locks.json)
              - bot/post_lock.py: PostLocks (`enforce` runs first in on_message, so a deleted message is never queued for
                translation), HeldMessages, the notice and its button (registered in setup_hook, so it survives restarts)

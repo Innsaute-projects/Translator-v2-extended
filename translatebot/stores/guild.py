@@ -432,10 +432,11 @@ class PostLockStore(JsonStore):
             del self._posts[guild_id][post_id]
         self.save()
 
-    def set_notice(self, guild_id: int, post_id: int, notice_id: Optional[int]) -> bool:
-        """Remember the post's notice (None: it is gone). False, changing nothing, if the post is not locked."""
+    def set_notice(self, guild_id: int, post_id: int, notice_id: Optional[int], replaces: Optional[int]) -> bool:
+        """Remember `notice_id` as the post's notice (None: it has none) in place of `replaces`. False, changing
+        nothing, if the post is not locked or its notice isn't `replaces` (any more)."""
         post = self.lock_of(guild_id, post_id)
-        if post is None:
+        if post is None or post.notice != replaces:
             return False
         post.notice = notice_id
         self.save()

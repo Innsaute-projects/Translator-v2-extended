@@ -21,6 +21,13 @@ def member(id):
     return {"user": user(id), "roles": [], "joined_at": "2026-01-01T00:00:00+00:00", "deaf": False, "mute": False, "flags": 0}
 
 
+def thread(archived=False):
+    return {"id": str(POST), "type": 11, "name": "Radiance", "guild_id": str(GUILD), "parent_id": str(FORUM),
+            "owner_id": str(OP), "message_count": 1, "member_count": 1, "flags": 0, "applied_tags": [],
+            "thread_metadata": {"archived": archived, "auto_archive_duration": 1440, "locked": False,
+                                "archive_timestamp": "2026-12-24T00:00:00+00:00"}}
+
+
 PANEL = 5  # the id of the panel's message: Discord keeps it when the panel is edited
 
 
@@ -32,6 +39,8 @@ class Wire:
         self.requests = []
         self.ids = itertools.count(1_000_000)
         self.messages = {}
+        self.answer_delay = self.edit_delay = 0.0  # seconds Discord takes to take a press, and to edit the panel
+        self.next_edits = []  # the delays of the next edits, before edit_delay applies again
 
     def message(self, id, author, content, components=()):
         data = {
@@ -52,9 +61,17 @@ class Wire:
             data = self.message(next(self.ids), BOT, body["content"], body.get("components", ()))
             self.state.parse_message_create(dict(data, member={k: v for k, v in member(BOT).items() if k != "user"}))
             return data
+        if route.method == "GET" and route.path == "/channels/{channel_id}":
+            return thread()
+        if route.method == "GET" and route.path == "/channels/{channel_id}/messages/{message_id}":
+            return self.messages[int(route.url.rsplit("/", 1)[-1])]
         return None
 
     async def webhook(self, route, session=None, *, payload=None, multipart=None, **kwargs):
+        if route.path.endswith("/callback"):
+            await asyncio.sleep(self.answer_delay)
+        else:
+            await asyncio.sleep(self.next_edits.pop(0) if self.next_edits else self.edit_delay)
         self.requests.append((route.method, route.path, payload))
         if route.path.endswith("/callback"):
             return {"interaction": {"id": "1", "type": 3, "response_message_id": str(PANEL),
@@ -64,8 +81,7 @@ class Wire:
         return self.message(id, BOT, (payload or {}).get("content") or "", (payload or {}).get("components") or ())
 
     async def settled(self):
-        for _ in range(20):
-            await asyncio.sleep(0.005)
+        await asyncio.sleep(0.1 + 3 * (self.answer_delay + self.edit_delay))
 
     async def say(self, author, content):
         id = next(self.ids)
@@ -118,10 +134,7 @@ async def wire(make_bot, monkeypatch):
         "features": [], "member_count": 4, "members": [member(i) for i in (BOT, OP, STRANGER, ADMIN)], "presences": [],
         "channels": [{"id": str(FORUM), "type": 15, "name": "extensions-sharing", "position": 0, "permission_overwrites": [],
                       "available_tags": [], "parent_id": None, "flags": 0}],
-        "threads": [{"id": str(POST), "type": 11, "name": "Radiance", "guild_id": str(GUILD), "parent_id": str(FORUM),
-                     "owner_id": str(OP), "message_count": 1, "member_count": 1, "flags": 0, "applied_tags": [],
-                     "thread_metadata": {"archived": False, "auto_archive_duration": 1440, "locked": False,
-                                         "archive_timestamp": "2026-12-24T00:00:00+00:00"}}],
+        "threads": [thread()],
         "voice_states": [], "stage_instances": [], "guild_scheduled_events": [], "soundboard_sounds": [],
         "verification_level": 0, "default_message_notifications": 0, "explicit_content_filter": 0, "mfa_level": 0,
         "nsfw_level": 0, "premium_tier": 0, "preferred_locale": "en-US", "system_channel_flags": 0,
@@ -203,3 +216,72 @@ async def test_the_forum_menu_takes_forums(wire):
     }, message=panel)
     assert wire.bot.post_locks.store.forums(GUILD) == [FORUM]
     assert component(sent[-1][2], 2)["label"] == "Lock this post"  # the post can be locked now
+
+
+async def test_an_archived_post_that_left_the_cache_stays_locked(wire):
+    """discord.py drops archived threads from its cache; the message that reopens one may arrive before the thread does."""
+    wire.bot.post_locks.store.lock(GUILD, FORUM, POST)
+    wire.state.parse_thread_update(thread(archived=True))
+    assert wire.bot.get_channel(POST) is None
+    gone = await wire.say(STRANGER, "necro-posting")
+    kept = await wire.say(OP, "still my post")
+    assert gone in wire.deleted_ids and kept not in wire.deleted_ids
+
+
+def press(wire, author, body, type, **data):
+    """Press or fill in the control of that type on a shown panel, without waiting for the outcome."""
+    control = component(body, type)
+    return asyncio.create_task(wire.interact(
+        author, 3, {"component_type": type, "custom_id": control["custom_id"], **data}, message=wire.message(PANEL, BOT, "", body["components"])))
+
+
+def chosen_person(id):
+    bare = {k: v for k, v in member(id).items() if k != "user"}
+    return {"values": [str(id)], "resolved": {"users": {str(id): user(id)}, "members": {str(id): dict(bare, permissions="0")}}}
+
+
+@pytest.mark.parametrize("gap", [0.0, 0.03, 0.07, 0.12])
+async def test_two_quick_presses_both_count(wire, gap):
+    [(_, _, body)] = await wire.command(OP)
+    wire.answer_delay, wire.edit_delay = 0.05, 0.15  # the first press has shown its panel after 0.2 s
+    first = press(wire, OP, body["data"], 2)
+    await asyncio.sleep(gap)
+    second = press(wire, OP, body["data"], 7, **chosen_person(STRANGER))
+    await asyncio.gather(first, second)
+    state = wire.bot.post_locks.store.post(GUILD, POST)
+    assert state is not None and state.locked and state.users == {STRANGER}
+    # what the panel shows in the end is the whole state, and its controls work
+    last = [b for m, p, b in wire.requests if m == "PATCH"][-1]
+    assert component(last, 2)["label"] == "Unlock this post" and component(last, 7)["default_values"]
+    await press(wire, OP, last, 2)
+    assert not wire.bot.post_locks.store.post(GUILD, POST).locked
+
+
+async def test_a_slow_edit_never_overwrites_a_newer_panel(wire):
+    [(_, _, body)] = await wire.command(OP)
+    wire.next_edits, wire.edit_delay = [0.08, 0.01], 0.01
+    await asyncio.gather(press(wire, OP, body["data"], 2), press(wire, OP, body["data"], 7, **chosen_person(STRANGER)))
+    last = [b for m, p, b in wire.requests if m == "PATCH"][-1]
+    assert component(last, 2)["label"] == "Unlock this post" and component(last, 7)["default_values"]
+
+
+async def test_a_quick_press_never_empties_the_forum_list(wire):
+    [(_, _, body)] = await wire.command(ADMIN)
+    wire.answer_delay, wire.edit_delay = 0.05, 0.08
+    first = press(wire, ADMIN, body["data"], 2)
+    await asyncio.sleep(0.03)
+    second = press(wire, ADMIN, body["data"], 8, values=[str(FORUM)], resolved={"channels": {
+        str(FORUM): {"id": str(FORUM), "name": "extensions-sharing", "type": 15, "permissions": "0"}}})
+    await asyncio.gather(first, second)
+    assert wire.bot.post_locks.store.forums(GUILD) == [FORUM] and wire.bot.post_locks.store.lock_of(GUILD, POST)
+
+
+async def test_only_the_panel_shown_last_expires(wire, set_constant):
+    set_constant("PANEL_TIMEOUT_SECONDS", 0.6)
+    [(_, _, body)] = await wire.command(OP)
+    await asyncio.gather(press(wire, OP, body["data"], 2), press(wire, OP, body["data"], 7, **chosen_person(STRANGER)))
+    assert set(wire.state._view_store._views) == {None, PANEL}
+    await asyncio.sleep(0.9)
+    expired = [b for m, p, b in wire.requests if m == "PATCH" and "expired" in (b.get("content") or "")]
+    assert len(expired) == 1 and expired[0]["components"] == []
+    assert set(wire.state._view_store._views) == {None}

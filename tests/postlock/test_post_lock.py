@@ -2,6 +2,7 @@
 
 The forum 6000 of guild 111 holds the post 6001, made by Frieda (206). Mod (205) owns the server.
 """
+import asyncio
 import json
 
 import discord
@@ -236,17 +237,25 @@ async def test_rights_are_checked_again_on_every_press(bot, world):
 
 async def test_locking_without_the_permissions_is_refused(bot, world):
     _, view = await open_panel(world, 206)
-    pressed = await press(world, 206, item(view, discord.ui.Button), permissions=discord.Permissions(send_messages_in_threads=True))
+    pressed = await press(world, 206, item(view, discord.ui.Button), permissions=discord.Permissions(
+        view_channel=True, send_messages_in_threads=True))
     assert "I need **Manage Messages** here" in pressed.last.content
     assert bot.post_locks.store.lock_of(111, POST) is None
 
 
-async def test_a_failed_notice_is_reported_and_tried_again(bot, world):
+async def relock(world):
+    """Off and on again."""
+    for _ in range(2):
+        _, view = await open_panel(world, 206)
+        await press(world, 206, item(view, discord.ui.Button))
+
+
+async def test_a_failed_notice_is_reported_and_locking_again_retries(bot, world):
     world.channels[POST].raise_on["send"] = http_error(500)
     pressed = await lock(world)
-    assert pressed.last.content == "⚠️ The post is locked, but I couldn't post the notice in it."
+    assert pressed.last.content.startswith("⚠️ The post is locked, but I couldn't post the notice in it.")
     del world.channels[POST].raise_on["send"]
-    await say(world, 201, "hello?")
+    await relock(world)
     assert len(notices(world)) == 1
 
 
@@ -287,8 +296,7 @@ async def test_messages_are_held_for_five_minutes(bot, world, monkeypatch):
     now[0] += 2
     assert [m.text for m in held.get(POST, 201)] == ["second"]
     now[0] += 300
-    held.add(POST, 203, "someone else", False)  # adding lets go of everyone's expired ones
-    assert list(held._held) == [(POST, 203)]
+    assert held.get(POST, 201) == []
 
 
 async def test_only_the_newest_messages_are_held(bot, world):
@@ -352,13 +360,72 @@ async def test_the_bots_own_notice_event_does_not_bury_it(bot, world):
     assert notices(world) != [notice]
 
 
-async def test_a_deleted_notice_comes_back(bot, world):
+@pytest.mark.parametrize("how", ["one", "bulk", "while the bot was off"])
+async def test_a_deleted_notice_stays_away_until_the_post_is_locked_again(bot, world, how):
     await lock(world)
     [notice] = notices(world)
-    await world.delete(notice)
-    assert bot.post_locks.store.lock_of(111, POST).notice is None
-    await say(world, 201, "hello")
+    await say(world, 206, "buries the notice")
+    if how == "one":
+        await world.delete(notice)
+    elif how == "bulk":
+        await world.delete(notice, world.message(world.channels[POST], person(world, 206), "x"))
+    else:
+        world.remove_message(notice)  # no event reaches the bot
+    if how != "while the bot was off":
+        assert bot.post_locks.store.lock_of(111, POST).notice is None  # known at once, so the panel says so
+    for text in ("hello", "hello again"):
+        assert (await say(world, 201, text)).deleted  # still locked
+        await say(world, 206, "an update")
+    assert notices(world) == [] and bot.post_locks.store.lock_of(111, POST).notice is None
+    opened, _ = await open_panel(world, 206)
+    assert "Unlock and lock again to bring it back" in opened.last.content
+    await relock(world)
     assert len(notices(world)) == 1
+    opened, _ = await open_panel(world, 206)
+    assert "bring it back" not in opened.last.content
+
+
+async def test_a_notice_deleted_while_it_is_being_moved_stays_away(bot, world):
+    await lock(world)
+    [notice] = notices(world)
+    await say(world, 206, "buries the notice")
+    post = world.channels[POST]
+    send = post.send
+
+    async def send_after_the_mod(*args, **kwargs):
+        await world.delete(notice)
+        return await send(*args, **kwargs)
+    post.send = send_after_the_mod
+    await say(world, 201, "hello")
+    assert notices(world) == [] and bot.post_locks.store.lock_of(111, POST).notice is None
+
+
+async def test_a_notice_that_cannot_be_moved_stays_where_it_is(bot, world):
+    await lock(world)
+    [notice] = notices(world)
+    await say(world, 206, "buries the notice")
+    for method in ("send", "fetch_message"):
+        world.channels[POST].raise_on[method] = http_error(500)
+    await say(world, 201, "hello")
+    assert notices(world) == [notice]
+    del world.channels[POST].raise_on["send"]  # not being able to look is no reason to give it up
+    await say(world, 201, "hello")
+    [moved] = notices(world)
+    assert moved is not notice
+
+
+async def test_several_blocked_messages_at_once_move_the_notice_once(bot, world):
+    await lock(world)
+    await say(world, 206, "buries the notice")
+    post = world.channels[POST]
+    before, send = len(post.sent), post.send
+
+    async def slow_send(*args, **kwargs):
+        await asyncio.sleep(0.02)
+        return await send(*args, **kwargs)
+    post.send = slow_send
+    await asyncio.gather(*(say(world, user_id, "hello") for user_id in (201, 202, 203, 204)))
+    assert len(post.sent) == before + 1 and len(notices(world)) == 1
 
 
 async def test_after_a_restart_the_lock_and_the_button_still_work(bot, world, make_bot):
@@ -475,3 +542,114 @@ async def test_a_post_with_nothing_set_leaves_no_entry(bot):
     assert store.post(111, POST) is None
     store.pick(111, FORUM, POST, [], [])
     assert store.post(111, POST) is None
+
+
+# --- found by the verifier of task 48 ---
+
+@pytest.fixture
+def alerts(bot, monkeypatch):
+    sent = []
+
+    async def notify(text, guild_id=None):
+        sent.append((text, guild_id))
+        return True
+    monkeypatch.setattr(bot, "notify_log_channel", notify)
+    return sent
+
+
+async def test_a_notice_that_may_not_be_posted_alerts_the_mods_once(bot, world, alerts):
+    await lock(world)
+    await say(world, 206, "buries the notice")
+    world.channels[POST].raise_on["send"] = forbidden()
+    for _ in range(3):
+        assert (await say(world, 201, "hello?")).deleted
+    [(text, guild_id)] = alerts
+    assert "Send Messages in Posts" in text and f"<#{POST}>" in text and guild_id == 111
+
+
+@pytest.mark.parametrize("how", ["unlocked", "forum taken off the list"])
+async def test_unlocking_while_a_message_is_being_deleted_posts_no_notice(bot, world, how):
+    await lock(world)
+    await say(world, 206, "buries the notice")
+    message = world.message(world.channels[POST], person(world, 201), "hello")
+    delete, started, go_on = message.delete, asyncio.Event(), asyncio.Event()
+
+    async def slow_delete(**kwargs):
+        started.set()
+        await go_on.wait()
+        await delete()
+    message.delete = slow_delete
+    enforcing = asyncio.create_task(bot.post_locks.enforce(message))
+    await started.wait()
+    posted = len(world.channels[POST].sent)
+    if how == "unlocked":
+        await bot.post_locks.unlock(world.channels[POST])
+    else:
+        bot.post_locks.store.set_forums(111, [])
+    go_on.set()
+    assert await enforcing and len(world.channels[POST].sent) == posted
+
+
+async def test_unlocking_while_the_notice_is_being_posted_leaves_none(bot, world):
+    post = world.channels[POST]
+    send, started, go_on = post.send, asyncio.Event(), asyncio.Event()
+
+    async def slow_send(*args, **kwargs):
+        started.set()
+        await go_on.wait()
+        return await send(*args, **kwargs)
+    post.send = slow_send
+    locking = asyncio.create_task(bot.post_locks.lock(post))
+    await started.wait()
+    await asyncio.wait_for(say(world, 201, "blocked meanwhile"), 2)  # must not post a second notice
+    await bot.post_locks.unlock(post)
+    go_on.set()
+    await locking
+    assert len(post.sent) == 1 and notices(world) == []
+
+
+async def test_held_text_is_dropped_on_time_without_anyone_asking(bot, set_constant):
+    set_constant("HELD_MESSAGE_SECONDS", 0.05)
+    held = post_lock.HeldMessages()
+    held.add(POST, 201, "secret", False)
+    assert held._held
+    await asyncio.sleep(0.05 + post_lock.EXPIRY_MARGIN + 0.1)
+    assert held._held == {}
+
+
+async def test_an_admin_in_a_forum_that_is_not_allowed_is_told_so(bot, world):
+    world.thread(world.channels[OTHER_FORUM], 6011, owner_id=206)
+    opened, view = await open_panel(world, 205, channel_id=6011)
+    assert f"Posts in <#{OTHER_FORUM}> can't be locked" in opened.last.content and "inside it" not in opened.last.content
+    elsewhere, _ = await open_panel(world, 205, channel_id=3000)
+    assert "use `/postlock` inside it" in elsewhere.last.content
+
+
+async def test_a_forum_the_bot_cannot_see_is_refused(bot, world):
+    _, view = await open_panel(world, 206)
+    pressed = await press(world, 206, item(view, discord.ui.Button), permissions=discord.Permissions(
+        manage_messages=True, send_messages_in_threads=True))
+    assert "I need **View Channel** here" in pressed.last.content
+    assert bot.post_locks.store.lock_of(111, POST) is None
+
+
+async def test_a_post_that_cannot_be_resolved_is_left_alone(bot, world):
+    """No creator and no moderators known: nothing is deleted."""
+    await lock(world)
+    post = world.channels[POST]
+    unknown = world.message(post, person(world, 201), "hello")
+    unknown.channel = discord.PartialMessageable(state=world.state, id=POST, guild_id=111)
+    del world.guilds[111]._threads[POST]
+    world.guilds[111].raise_on["fetch_channel"] = http_error(500)
+    assert not await bot.post_locks.enforce(unknown) and not unknown.deleted
+    del world.guilds[111]._channels[FORUM]
+    orphan = world.message(post, person(world, 201), "hello")
+    assert not await bot.post_locks.enforce(orphan) and not orphan.deleted
+
+
+async def test_the_menus_leave_out_deleted_roles_and_forums(bot, world):
+    bot.post_locks.store.set_forums(111, [FORUM, 6099])
+    bot.post_locks.store.pick(111, FORUM, POST, [201], [7099])
+    opened, view = await open_panel(world, 205)
+    assert [v.id for v in item(view, discord.ui.MentionableSelect).default_values] == [201]
+    assert [v.id for v in item(view, discord.ui.ChannelSelect).default_values] == [FORUM] and "6099" not in opened.last.content

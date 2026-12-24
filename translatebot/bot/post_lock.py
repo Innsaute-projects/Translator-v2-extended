@@ -2,9 +2,11 @@
 
 Discord sends an ephemeral message only as the answer to a command or a button, so a deleted message can't be
 answered privately by itself. Each locked post therefore holds one notice with a button: whoever presses it privately
-gets back the text of their own messages deleted there in the last HELD_MESSAGE_SECONDS.
+gets back the text of their own messages deleted there in the last HELD_MESSAGE_SECONDS. A notice that someone
+deleted stays away until the post is locked again.
 """
 
+import asyncio
 import time
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Set, Tuple
@@ -20,6 +22,7 @@ from translatebot.stores.guild import PostLock, PostLockStore
 SHOW_BUTTON_ID = "postlock:show"
 _MESSAGE_LIMIT = 2000  # characters in one bot message; a member with Nitro can write twice that
 _HELD_MINUTES = int(HELD_MESSAGE_SECONDS // 60)
+EXPIRY_MARGIN = 0.5  # seconds after a held text expires that it is dropped (a timer may fire a moment early)
 
 
 @dataclass(frozen=True)
@@ -38,11 +41,11 @@ class HeldMessages:
         self._held: Dict[Tuple[int, int], List[HeldMessage]] = {}
 
     def add(self, post_id: int, user_id: int, text: str, had_files: bool) -> None:
-        """Hold one deleted message (and let go of every expired one)."""
-        self._drop_expired()
+        """Hold one deleted message, and drop it from memory when its time is up."""
         held = self._held.setdefault((post_id, user_id), [])
         held.append(HeldMessage(text, had_files, time.monotonic()))
         del held[:-HELD_MESSAGES_PER_USER]
+        asyncio.get_running_loop().call_later(HELD_MESSAGE_SECONDS + EXPIRY_MARGIN, self._drop_expired)
 
     def get(self, post_id: int, user_id: int) -> List[HeldMessage]:
         """The author's messages still held for this post, oldest first."""
@@ -121,7 +124,7 @@ class PostLocks:
         # post id -> id of the last message that stayed in it, to tell whether the notice is still the last one.
         # Unknown after a restart: then the notice counts as buried and moves down once.
         self._last_talk = BoundedDict(MAX_TRACKED_MESSAGES)
-        self._posting: Set[int] = set()  # posts whose notice is being posted right now
+        self._moving: Set[int] = set()  # posts whose notice is being moved right now
 
     def notice_view(self) -> NoticeView:
         """The button for a notice, or to register at startup for the notices already posted."""
@@ -141,13 +144,17 @@ class PostLocks:
         """Delete a message its author may not write in a locked post, and hold its text for them. True if it is gone.
         False leaves it alone: the post isn't locked, the author may talk (bots, webhooks and Discord's own system
         messages always may), or Discord refused the deletion (alerted when a permission is missing)."""
-        guild, post = message.guild, message.channel
-        lock = self.store.lock_of(guild.id, post.id) if guild is not None else None
-        # A post or forum discord.py doesn't know can't tell who its creator or moderators are: delete nothing.
-        if lock is None or not isinstance(post, discord.Thread) or post.parent is None or self._is_notice(message):
+        guild = message.guild
+        lock = self.store.lock_of(guild.id, message.channel.id) if guild is not None else None
+        if lock is None or self._is_notice(message):
             return False
-        if (message.author.bot or message.webhook_id or message.is_system()
-                or self.may_talk(message.author, post, lock)):
+        if message.author.bot or message.webhook_id or message.is_system():
+            self._last_talk.remember(message.channel.id, message.id)
+            return False
+        post = await self._post_of(message)
+        if post is None:
+            return False
+        if self.may_talk(message.author, post, lock):
             self._last_talk.remember(post.id, message.id)
             return False
         try:
@@ -162,9 +169,27 @@ class PostLocks:
             self._last_talk.remember(post.id, message.id)
             return False
         self.held.add(post.id, message.author.id, message.content, bool(message.attachments or message.stickers))
-        if self._buried(post.id, lock):
-            await self._post_notice(post)
+        lock = self.store.lock_of(guild.id, post.id)  # again: the post may have been unlocked during the deletion
+        if lock is not None and lock.notice is not None and self._buried(post.id, lock.notice):
+            await self._move_notice(post, lock.notice)
         return True
+
+    @staticmethod
+    async def _post_of(message: discord.Message) -> Optional[discord.Thread]:
+        """The locked post a message was written in. discord.py forgets a post while it is archived, so the message
+        that reopens one can arrive before the post is known again: it is fetched then. None (logged) if Discord doesn't
+        give it or its forum is unknown: nobody can tell who its creator and moderators are, so nothing is deleted."""
+        post = message.channel
+        if not isinstance(post, discord.Thread):
+            try:
+                post = await message.guild.fetch_channel(post.id)
+            except (discord.HTTPException, discord.InvalidData) as exc:
+                logger.warning("Could not look up the locked post %s: %s", post.id, exc)
+                return None
+        if not isinstance(post, discord.Thread) or post.parent is None:
+            logger.warning("The forum of the locked post %s is unknown; its messages are left alone.", post.id)
+            return None
+        return post
 
     @staticmethod
     def _is_notice(message: discord.Message) -> bool:
@@ -173,17 +198,17 @@ class PostLocks:
             getattr(item, "custom_id", None) == SHOW_BUTTON_ID
             for row in message.components for item in getattr(row, "children", ()))
 
-    def _buried(self, post_id: int, lock: PostLock) -> bool:
-        """True when the notice is missing, or something was written below it (or that isn't known)."""
+    def _buried(self, post_id: int, notice_id: int) -> bool:
+        """True when something was written below the notice, or that isn't known."""
         last = self._last_talk.get(post_id)
-        return lock.notice is None or last is None or last > lock.notice
+        return last is None or last > notice_id
 
     async def lock(self, post: discord.Thread) -> bool:
         """Lock a post of an allowed forum and post its notice. False if the notice could not be posted (the post is
-        locked all the same, and the next deleted message tries again)."""
+        locked all the same; unlocking and locking it again retries)."""
         if not self.store.lock(post.guild.id, post.parent_id, post.id):
             return True
-        return await self._post_notice(post)
+        return await self._post_notice(post, replaces=None)
 
     async def unlock(self, post: discord.Thread) -> None:
         """Unlock a post and delete its notice."""
@@ -192,28 +217,52 @@ class PostLocks:
         if notice is not None:
             await self.delete_notice(post, notice)
 
-    async def _post_notice(self, post: discord.Thread) -> bool:
-        """Post the notice as the post's newest message and delete the previous one. False if Discord refused it."""
-        if post.id in self._posting:
-            return True
-        self._posting.add(post.id)
+    async def _move_notice(self, post: discord.Thread, notice_id: int) -> None:
+        """Replace the notice by a new one at the end of the post, unless someone deleted it (even while the bot was
+        off): then it stays away. A new one that can't be posted leaves the old one where it is."""
+        if post.id in self._moving:
+            return
+        self._moving.add(post.id)
+        try:
+            if await self._is_there(post, notice_id):
+                await self._post_notice(post, replaces=notice_id)
+            else:
+                self.store.set_notice(post.guild.id, post.id, None, replaces=notice_id)
+        finally:
+            self._moving.discard(post.id)
+
+    @staticmethod
+    async def _is_there(post: discord.Thread, message_id: int) -> bool:
+        """False only when Discord says the message is gone."""
+        try:
+            await post.fetch_message(message_id)
+        except discord.NotFound:
+            return False
+        except discord.HTTPException as exc:
+            logger.warning("Could not look up the notice %s in post %s: %s", message_id, post.id, exc)
+        return True
+
+    async def _post_notice(self, post: discord.Thread, replaces: Optional[int]) -> bool:
+        """Post a notice and delete the one it `replaces` (None: the post has none). If the post was unlocked or its
+        notice changed or deleted meanwhile, the new one goes instead. False if Discord refused the new one."""
         view = self.notice_view()
         try:
             notice = await post.send(_notice_text(post.owner_id), view=view, allowed_mentions=discord.AllowedMentions.none())
         except discord.HTTPException as exc:
             logger.warning("Could not post the notice in the locked post %s: %s", post.id, exc)
+            if isinstance(exc, discord.Forbidden):
+                await self._alert(("post lock notice", post.id), f"⚠️ <#{post.id}> is locked, but I can't post the notice "
+                                  "that gives people their deleted text back: I need the Send Messages in Posts permission.",
+                                  post.guild.id)
             return False
         finally:
-            self._posting.discard(post.id)
             view.stop()  # the view registered at startup answers every notice; discord.py would keep this one for ever
-        lock = self.store.lock_of(post.guild.id, post.id)
-        previous = lock.notice if lock is not None else None
-        if not self.store.set_notice(post.guild.id, post.id, notice.id):
-            previous = notice.id  # unlocked while the notice was on its way
-        else:
-            self._last_talk.remember(post.id, self._last_talk.get(post.id) or 0)
-        if previous is not None:
-            await self.delete_notice(post, previous)
+        if not self.store.set_notice(post.guild.id, post.id, notice.id, replaces=replaces):
+            await self.delete_notice(post, notice.id)
+            return True
+        self._last_talk.remember(post.id, self._last_talk.get(post.id) or 0)
+        if replaces is not None:
+            await self.delete_notice(post, replaces)
         return True
 
     @staticmethod
@@ -227,7 +276,7 @@ class PostLocks:
             logger.warning("Could not delete the notice %s in post %s: %s", notice_id, post.id, exc)
 
     def messages_deleted(self, guild_id: Optional[int], channel_id: int, message_ids: Set[int]) -> None:
-        """Forget a notice someone deleted; the next deleted message posts a new one."""
+        """Forget a notice someone deleted, so that it isn't posted again until the post is locked anew."""
         lock = self.store.lock_of(guild_id, channel_id) if guild_id is not None else None
         if lock is not None and lock.notice in message_ids:
-            self.store.set_notice(guild_id, channel_id, None)
+            self.store.set_notice(guild_id, channel_id, None, replaces=lock.notice)
