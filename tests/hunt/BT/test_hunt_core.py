@@ -90,7 +90,7 @@ async def test_api_calls_not_counted_without_a_request(world):
 
 # --- BH-BT-8: one global revision: a change in one server re-opens reactions in every server ---
 
-async def test_glossary_change_in_one_server_does_not_reopen_reactions_in_another(world):
+async def test_glossary_change_in_one_server_keeps_another_servers_cached_translation(world):
     bot, fake_discord, fake_model = world
     fake_model.handler = echo_translator("EN: ")
     channel = fake_discord.channels[3002]  # guild 111
@@ -102,7 +102,7 @@ async def test_glossary_change_in_one_server_does_not_reopen_reactions_in_anothe
                                term="Kirito")
     await fake_discord.react(message, fake_discord.member_of(111, 201))
     assert len(fake_model.requests) == 1
-    assert len(channel.sent) == 1
+    assert len(channel.sent) == 2
 
 
 # --- BH-BT-10: a failure in _flush tells requesters already handed to the queue that theirs failed ---
@@ -142,14 +142,14 @@ async def test_reaction_whose_post_failed_can_be_retried(world):
 
 # --- BH-BT-12: reacting to an auto-translated message posts the same translation again ---
 
-async def test_reaction_on_an_auto_translated_message_does_not_repost(world):
+async def test_reaction_on_an_auto_translated_message_reposts_without_a_new_call(world):
     bot, fake_discord, fake_model = world
     fake_model.translations(ENGLISH, source="de")
     channel = fake_discord.channels[3001]
     message = await fake_discord.say(channel, fake_discord.member_of(111, 206), GERMAN)
     await fake_discord.until(lambda: channel.sent)
     await fake_discord.react(message, fake_discord.member_of(111, 205))
-    assert len(channel.sent) == 1
+    assert len(channel.sent) == 2 and len(fake_model.requests) == 1
 
 
 # --- BH-BT-13: reactions translate messages of IGNORED_USER_IDS ---
@@ -251,4 +251,4 @@ async def test_reaction_with_failed_translation_can_be_retried(world, caplog):
     message = fake_discord.message(channel, fake_discord.member_of(111, 206), GERMAN)
     with caplog.at_level(logging.WARNING, logger="translate_bot"):
         await fake_discord.react(message, fake_discord.member_of(111, 205))
-    assert message.id not in bot._reaction_translated and message.id not in bot._reaction_inflight
+    assert message.id not in bot._reaction_noticed and message.id not in bot._reaction_inflight

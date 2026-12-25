@@ -23,7 +23,7 @@ async def test_reactions_and_the_menu_share_one_cooldown_per_user_across_servers
     menu = fake_discord.interaction(fake_discord.member_of(222, 201), beta)
     await fake_discord.context_menu("Translate", menu, second)
     assert len(fake_model.requests) == 1 and len(off.sent) == 1 and beta.sent == []
-    assert second.id not in flow_bot._reaction_translated
+    assert second.id not in flow_bot._reaction_noticed
     assert [(s.kind, s.content, s.ephemeral) for s in menu.sent] == [
         ("response", "⏱️ Please wait 5s before using this command again.", True)]
     await fake_discord.react(second, fake_discord.member_of(222, 202))  # another user is not held up

@@ -114,11 +114,12 @@ class TranslateBot(commands.Bot):
         self._closing = False
         self._queue_ready = asyncio.Event()
         self._background: Set[asyncio.Task] = set()
-        # Message ids the bot remembers (bounded): translated ones (-> the text translated, so edits re-translate),
-        # public translations (-> (config revision, text), so a reaction doesn't repeat one, W3-10) and deleted
-        # ones (so late results are dropped). Posted translations are never deleted by the bot (decisions.md W3-1).
+        # Message ids the bot remembers (bounded): publicly translated ones (-> the text translated, so edits
+        # re-translate), reactions answered with "nothing to translate" (-> (config revision, text), so the answer
+        # isn't repeated) and deleted ones (so late results are dropped). Posted translations are never deleted by the
+        # bot (decisions.md W3-1).
         self._translated = BoundedDict(MAX_TRACKED_MESSAGES)
-        self._reaction_translated = BoundedDict(MAX_TRACKED_MESSAGES)
+        self._reaction_noticed = BoundedDict(MAX_TRACKED_MESSAGES)
         self._reaction_inflight: Set[int] = set()
         # message id -> time.monotonic() of the last public failure answer to a reaction on it (see _answer_reaction)
         self._reaction_failures = BoundedDict(MAX_TRACKED_MESSAGES)
@@ -566,8 +567,8 @@ class TranslateBot(commands.Bot):
         return dropped
 
     async def on_raw_reaction_add(self, payload: discord.RawReactionActionEvent):
-        """FORCE_TRANSLATE_EMOJI translates the message publicly, once per text and config revision: nothing happens
-        for a message whose current text was already posted under the same settings (decisions.md W3-10)."""
+        """FORCE_TRANSLATE_EMOJI posts the message's translation publicly, every time, also when one is already up
+        (decisions.md W5-D11)."""
         settings = self.settings_for(payload.guild_id)
         if not self._is_force_translate_reaction(payload, settings):
             return
@@ -606,10 +607,10 @@ class TranslateBot(commands.Bot):
 
     async def _translate_reacted_message(self, channel: Any, message_id: int, member: discord.Member,
                                          settings: GuildSettings) -> None:
-        """Translate and post one reacted message, or reply to it saying why there is no translation. Remembered with
-        its text for this revision once the translation or "nothing to translate" is up (a failed translation or post
-        can be retried). Nothing happens for a message of a bot or of IGNORED_USER_IDS, for one whose current text is
-        remembered under this revision, or inside the member's on-demand cooldown (a cached translation is exempt)."""
+        """Translate and post one reacted message, or reply to it saying why there is no translation. A "nothing to
+        translate" answer is given once per text and config revision. Nothing happens for a message of a bot or of
+        IGNORED_USER_IDS, for one already given that answer, or inside the member's on-demand cooldown (a cached
+        translation is exempt)."""
         try:
             message = await channel.fetch_message(message_id)
         except discord.Forbidden:
@@ -622,14 +623,14 @@ class TranslateBot(commands.Bot):
             return
         if message.author.bot or message.author.id in IGNORED_USER_IDS:
             return
-        if self._reaction_translated.get(message_id) == (settings.revision, message.content):
+        if self._reaction_noticed.get(message_id) == (settings.revision, message.content):
             return
         text = message.content
         pending = PendingMessage(message, forced=True, public=True, requested_by=member.display_name, settings=settings)
         if not text.strip():
             if await self._answer_reaction(pending, "Nothing to translate: I found no text in that message "
                                                     "(forwards, images and embeds aren't read)."):
-                self._reaction_translated.remember(message_id, (settings.revision, text))
+                self._reaction_noticed.remember(message_id, (settings.revision, text))
             return
         # The cooldown is charged only when a model call follows; a cached translation is posted without it.
         cached = self.cache.get(message, settings.TARGET_LANGUAGE, settings.revision) is not None
@@ -1037,18 +1038,17 @@ class TranslateBot(commands.Bot):
             if not pending.forced:  # detection sent it, for nothing
                 self.stats.record_not_needed(pending.message.guild.id)
             if await self._tell_requesters([pending], _nothing_to_translate(settings.TARGET_LANGUAGE)):
-                self._reaction_translated.remember(message_id, (settings.revision, text))
+                self._reaction_noticed.remember(message_id, (settings.revision, text))
             return
 
         embed = self._embed_for(pending, result, text, settings)
         posted = pending.posts_publicly and channel is not None and await self._send_public(channel, embed) is not None
-        if posted:  # a reaction under the same settings has nothing to add (decisions.md W3-10)
-            self._reaction_translated.remember(message_id, (settings.revision, text))
+        if posted:  # edits are followed only for a translation everyone saw (decisions.md W5-D11)
+            self._translated.remember(message_id, text)
         delivered = posted
         for interaction in pending.interactions:
             delivered = await _followup(interaction, embed=embed) or delivered
         if delivered:
-            self._translated.remember(message_id, text)
             self.stats.record_translation(pending.message.guild.id, result.source_language)
 
     async def _requeue_edited(self, pending: PendingMessage) -> None:

@@ -1,6 +1,5 @@
-"""BH-BT-12 / decisions.md W3-10: a reaction does nothing only when the message's current text was already posted
-publicly under the same settings. After an edit that was not re-translated (held by the author's cooldown, or no
-longer foreign) a reaction translates the new text."""
+"""BH-BT-12: after an edit that was not re-translated (held by the author's cooldown, or no longer foreign) a
+reaction translates the new text, not the one posted before."""
 from fakes.model import echo_translator
 from translatebot.config import ON_DEMAND_COOLDOWN
 

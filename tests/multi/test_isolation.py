@@ -374,7 +374,7 @@ async def test_the_translate_reaction_can_be_off_in_one_server_only(flow_bot, fa
     assert texts(off) == ["EN: " + GERMAN] and general.sent == []
 
 
-async def test_a_change_in_one_server_does_not_repeat_the_other_servers_reaction_translation(flow_bot, fake_discord, fake_model):
+async def test_a_change_in_one_server_does_not_retranslate_the_other_servers_reaction(flow_bot, fake_discord, fake_model):
     fake_model.handler = echo()
     off, general = fake_discord.channels[3002], fake_discord.channels[4000]
     m_a = fake_discord.message(off, fake_discord.member_of(111, 206), GERMAN)
@@ -386,7 +386,7 @@ async def test_a_change_in_one_server_does_not_repeat_the_other_servers_reaction
     await slash(fake_discord, "glossary add", 222, 4000, 205, term="Hakai")  # bumps Beta's revision only
     await fake_discord.react(m_a, fake_discord.member_of(111, 100))
     await fake_discord.settle()
-    assert len(fake_model.requests) == 2 and len(off.sent) == 1  # Alpha's is still current
+    assert len(fake_model.requests) == 2 and len(off.sent) == 2  # Alpha's is still current: posted from the cache
     await fake_discord.react(m_b, fake_discord.member_of(222, 203))
     await fake_discord.settle()
     assert len(fake_model.requests) == 3 and '"Hakai"' in fake_model.requests[2].system and len(general.sent) == 2

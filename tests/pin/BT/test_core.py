@@ -233,23 +233,24 @@ async def test_bulk_delete_leaves_every_post_up(world):
 
 # --- reactions ---
 
-async def test_reaction_is_deduplicated_per_revision(world):
+async def test_every_reaction_posts_and_only_a_new_revision_calls_again(world):
+    """decisions.md W5-D11."""
     bot, fake_discord, fake_model = world
     fake_model.reply_json({"translation": ENGLISH, "source_language": "de"})
     channel = fake_discord.channels[3002]
     message = fake_discord.message(channel, fake_discord.member_of(111, 206), GERMAN)
     await fake_discord.react(message, fake_discord.member_of(111, 205))
     await fake_discord.react(message, fake_discord.member_of(111, 201))
-    assert len(fake_model.requests) == 1 and len(channel.sent) == 1
-    assert bot._reaction_translated[message.id] == (bot.revision_for(111), GERMAN)
+    assert len(fake_model.requests) == 1 and [post.embed.description for post in channel.sent] == [ENGLISH] * 2
+    assert channel.sent[-1].embed.footer.text == "Requested by Ana via 🌐 reaction"
     bot.bump_revision()
     fake_model.reply_json({"translation": "Again", "source_language": "de"})
     await fake_discord.react(message, fake_discord.member_of(111, 201))
     assert len(fake_model.requests) == 2 and channel.sent[-1].embed.footer.text == "Requested by Ana via 🌐 reaction"
 
 
-async def test_reaction_after_auto_translation_does_nothing(world):
-    """decisions.md W3-10: the translation is already posted under the same settings."""
+async def test_reaction_after_auto_translation_posts_it_again_from_the_cache(world):
+    """decisions.md W5-D11."""
     bot, fake_discord, fake_model = world
     fake_model.translations(ENGLISH, source="de")
     channel = fake_discord.channels[3001]
@@ -257,7 +258,9 @@ async def test_reaction_after_auto_translation_does_nothing(world):
     await fake_discord.until(lambda: channel.sent)
     hits = bot.stats.get(111)["cache_hits"]
     await fake_discord.react(message, fake_discord.member_of(111, 205))
-    assert len(fake_model.requests) == 1 and len(channel.sent) == 1 and bot.stats.get(111)["cache_hits"] == hits
+    assert len(fake_model.requests) == 1 and bot.stats.get(111)["cache_hits"] == hits + 1
+    assert [post.embed.description for post in channel.sent] == [ENGLISH] * 2
+    assert channel.sent[-1].embed.footer.text == "Requested by Mod via 🌐 reaction"
 
 
 async def test_reaction_uses_cache_after_a_private_translation(world):
@@ -272,6 +275,20 @@ async def test_reaction_uses_cache_after_a_private_translation(world):
     await fake_discord.react(message, fake_discord.member_of(111, 205))
     assert len(fake_model.requests) == 1 and bot.stats.get(111)["cache_hits"] == hits + 1
     assert channel.sent[-1].embed.author.name == "🔦 Frieda  (de → en)"
+
+
+async def test_a_private_translation_does_not_make_later_edits_public(world):
+    """decisions.md W5-D11: in an auto-translated channel, a message nobody saw translated stays that way."""
+    bot, fake_discord, fake_model = world
+    fake_model.translations(ENGLISH, source="de")
+    channel = fake_discord.channels[3001]
+    message = fake_discord.message(channel, fake_discord.member_of(111, 206), GERMAN)  # never auto-translated
+    interaction = fake_discord.interaction(fake_discord.member_of(111, 201), channel)
+    await fake_discord.context_menu("Translate", interaction, message)
+    await fake_discord.until(lambda: interaction.replies)
+    await fake_discord.edit(message, GERMAN_2)
+    await fake_discord.settle()
+    assert len(fake_model.requests) == 1 and channel.sent == []
 
 
 @pytest.mark.parametrize("case", ["wrong-emoji", "bot-reactor", "unactivated", "bot-author", "no-emoji-setting",
@@ -306,7 +323,7 @@ async def test_reaction_failure_is_answered_and_can_be_retried(world, caplog):
     with caplog.at_level(logging.WARNING, logger="translate_bot"):
         await fake_discord.react(message, fake_discord.member_of(111, 205))
     assert f"Reaction translation failed for message {message.id}" in caplog.messages
-    assert message.id not in bot._reaction_translated
+    assert message.id not in bot._reaction_noticed
     [warning] = channel.sent
     assert warning.content == "❌ Couldn't translate that right now. Please try again in a moment."
     assert warning.message.reference.message_id == message.id
@@ -316,10 +333,10 @@ async def test_reaction_failure_is_answered_and_can_be_retried(world, caplog):
     fake_model.reply("SKIP")
     await fake_discord.react(message, fake_discord.member_of(111, 205))
     assert channel.sent[-1].content == "Nothing to translate: it's already in `en`, or has no words to translate."
-    assert len(channel.sent) == 2 and bot._reaction_translated[message.id] == (bot.revision_for(111), GERMAN)
+    assert len(channel.sent) == 2 and bot._reaction_noticed[message.id] == (bot.revision_for(111), GERMAN)
     bot.on_demand_cooldowns.clear()
     await fake_discord.react(message, fake_discord.member_of(111, 201))
-    assert len(channel.sent) == 2  # said once; a repeat adds nothing (W3-10)
+    assert len(channel.sent) == 2  # "nothing to translate" is said once; a repeat adds nothing
 
 
 async def test_reaction_on_a_message_without_text_says_so(world):
@@ -475,7 +492,7 @@ async def test_dedicated_channel_missing_posts_in_the_source_channel_and_alerts(
     assert [s.embed.description for s in log.sent] == [
         "⚠️ The translations channel is missing or unreachable: translations post in their own channels until it's fixed."]
     assert "Dedicated translations channel 123 of guild 222 not found" in caplog.messages
-    assert message.id in bot._translated and bot._reaction_translated[message.id][0] == bot.revision_for(222)
+    assert message.id in bot._translated
 
 
 async def test_no_api_key_drops_the_queue(world, caplog):

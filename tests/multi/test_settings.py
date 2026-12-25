@@ -240,7 +240,7 @@ async def test_a_change_during_a_reaction_does_not_split_it(make_bot, fake_disco
     channel.fetch_message = fetch_then_change
     await fake_discord.react(message, fake_discord.member_of(111, 205))
     assert len(systems) == 1 and "message into English (en) at" in systems[0] and "pirate" not in systems[0]
-    assert bot._reaction_translated[message.id][0] == started != bot.revision_for(111)
+    assert started != bot.revision_for(111)
     assert bot.cache.get(message, "en", started) is not None
     assert channel.sent[-1].embed.author.name.endswith("(de → en)")
 

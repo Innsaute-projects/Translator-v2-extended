@@ -193,3 +193,9 @@ The bot can now work in many servers at once, each with independent settings. Be
 **Tags**
 
 - The `baseline` git tag moved at each wave. The old positions are kept as `baseline-v2` through `baseline-v9`, and the original single file is `baseline-original`.
+
+## Simpler posting rule (25 Dec 2026)
+
+- **A reaction is public, a command is private.** Reacting with the force-translate emoji now posts the translation every time, also when one is already up (reused from the cache when possible). This replaces the silent "Repeat reactions" rule above.
+- The 5 second cooldown is unchanged: a cached translation is not held back by it.
+- A private translation (right-click Translate) no longer makes the bot post publicly when the author later edits the message.

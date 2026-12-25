@@ -86,7 +86,7 @@ def _reaction(ns):
             await world.react(message, world.member_of(111, 201), "\U0001F525")  # same revision: ignored
             return message
         message = asyncio.run(go())
-        return {"model": sent, "posts": _posts(channel), "remembered": message.id in bot._reaction_translated}
+        return {"model": sent, "posts": _posts(channel), "remembered": message.id in bot._reaction_noticed}
     return _with_cfg(ns, run)
 
 
