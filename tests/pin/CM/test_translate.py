@@ -298,7 +298,7 @@ async def test_translate_text_already_in_target_is_skipped(flow_bot, fake_discor
     assert counters(flow_bot) == (before[0], before[1] + 1, before[2])
 
 
-async def test_translate_skip_by_same_source_language(flow_bot, fake_discord, fake_model):
+async def test_translate_skip_by_identical_text(flow_bot, fake_discord, fake_model):
     fake_model.reply_json({"translation": "Good morning everyone", "source_language": "en"})
     _, _, interaction = setup(fake_discord)
     await run_translate(fake_discord, interaction, text="Good morning everyone")

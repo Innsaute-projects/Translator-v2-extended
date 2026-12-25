@@ -4,18 +4,21 @@ The forum 6000 of guild 111 holds the post 6001, made by Frieda (206). Mod (205)
 """
 import asyncio
 import json
+import time
 
 import discord
 import pytest
 
 from fakes.discord_fakes import forbidden, http_error, not_found
+from fakes.model import echo_translator
 from translatebot.bot import forget, post_lock
 from translatebot.bot.post_lock import SHOW_BUTTON_ID
-from translatebot.config import HELD_MESSAGE_SECONDS, HELD_MESSAGES_PER_USER, POST_LOCK_PICKS
+from translatebot.config import HELD_MESSAGE_SECONDS, HELD_MESSAGES_PER_USER, ON_DEMAND_COOLDOWN, POST_LOCK_PICKS
 from translatebot.stores.guild import PostLockStore
 
 FORUM, OTHER_FORUM, POST = 6000, 6010, 6001
 GERMAN = "Guten Morgen, wie geht es euch allen heute?"
+GERMAN_2 = "Ich habe keine Ahnung, was hier los ist, ehrlich gesagt, aber es klingt gut."
 
 
 @pytest.fixture
@@ -169,6 +172,55 @@ async def test_moderator_permissions_do_not_let_anyone_talk(bot, world):
     grant(world, 201, manage_threads=True, manage_messages=True, manage_roles=True, kick_members=True,
           moderate_members=True, view_audit_log=True)
     assert (await say(world, 201, "still here?")).deleted
+
+
+async def translated_before_the_lock(bot, world, fake_model, user_id):
+    """A German message by `user_id`, auto-translated in the post, which is then locked."""
+    bot.auto_translate.set_channel(111, FORUM, True)
+    fake_model.handler = echo_translator("EN: ")
+    message = await say(world, user_id, GERMAN)
+    await world.until(lambda: any(sent.embed for sent in world.channels[POST].sent))
+    await lock(world)
+    return message
+
+
+def translations(world):
+    return [sent.embed.description for sent in world.channels[POST].sent if sent.embed]
+
+
+@pytest.mark.parametrize("held", [False, True])
+async def test_an_edit_of_a_message_from_before_the_lock_stays_and_is_not_posted_again(bot, world, fake_model, held):
+    message = await translated_before_the_lock(bot, world, fake_model, 201)
+    if held:  # edited before the lock, and still held by the author's cooldown when the post is locked
+        await press(world, 206, item((await open_panel(world, 206))[1], discord.ui.Button))  # unlock
+        bot.on_demand_cooldowns[201] = time.monotonic() - ON_DEMAND_COOLDOWN + 0.3
+        await world.edit(message, GERMAN_2)
+        assert message.id in bot._held_edits
+        await lock(world)
+    else:
+        await world.edit(message, GERMAN_2)
+    await asyncio.sleep(0.5)
+    await world.settle()
+    assert not message.deleted and translations(world) == ["EN: " + GERMAN] and bot._held_edits == {}
+
+
+async def test_an_edit_during_the_translation_is_not_posted_once_the_post_is_locked(bot, world, fake_model):
+    bot.auto_translate.set_channel(111, FORUM, True)
+    fake_model.translations("EN", source="de", delay=0.3)
+    message = await say(world, 201, GERMAN)
+    await world.until(lambda: fake_model.requests)
+    await lock(world)
+    message.content = GERMAN_2
+    await world.settle()
+    assert translations(world) == [] and len(fake_model.requests) == 1
+
+
+@pytest.mark.parametrize("user_id", [205, 206])
+async def test_edits_of_people_who_may_write_are_still_posted(bot, world, fake_model, user_id):
+    message = await translated_before_the_lock(bot, world, fake_model, user_id)
+    await world.edit(message, GERMAN_2)
+    await world.settle()
+    assert translations(world) == ["EN: " + GERMAN, "EN: " + GERMAN_2]
 
 
 async def test_picked_people_and_roles_can_talk(bot, world):

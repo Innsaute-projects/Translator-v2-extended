@@ -158,6 +158,11 @@ The bot can now work in many servers at once, each with independent settings. Be
 - Mixed-language messages are no longer thrown away because the model labelled them as English. This applies to every translation someone asks for: the reaction, the Translate menu and `/translate`.
 - The model is told not to skip anything someone asked for unless it is already entirely in the target language.
 - `/translate range` lists every message of the range, and says so where one has no translation.
+- Locked posts: messages from before the lock stay, but editing one no longer makes the bot post a new translation in the post (unless its author may write there).
+- A reaction is also answered when its message was edited meanwhile or the translation crashed. A "couldn't translate" answer disappears after a minute, and there is only one per message at a time.
+- With a dedicated translations channel, "nothing to translate" and failure answers go there too, with a link to the message.
+- Reacting to an image no longer uses up the 5 second cooldown.
+- `/translate range`: a cut-off code block no longer swallows the lines after it, and a range of only ignored users says so.
 
 ## Things to know
 

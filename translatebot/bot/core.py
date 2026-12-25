@@ -14,7 +14,7 @@ from discord.ext import commands
 
 from translatebot.config import (
     logger, IGNORED_USER_IDS, MAX_TRACKED_MESSAGES, STATS_SAVE_INTERVAL, DEFAULT_MODEL, POST_FAILURE_ALERT_INTERVAL,
-    ON_DEMAND_COOLDOWN, WATCHED_CHANNEL_IDS, MIGRATION_RETRY_DELAYS, GuildSettings,
+    ON_DEMAND_COOLDOWN, REACTION_FAILURE_SECONDS, WATCHED_CHANNEL_IDS, MIGRATION_RETRY_DELAYS, GuildSettings,
 )
 from translatebot.text import build_language_detector, detect_foreign_language, _emoji_key, _nothing_to_translate, _truncate
 from translatebot.cache import TranslationResult, TranslationCache, BoundedDict
@@ -120,6 +120,8 @@ class TranslateBot(commands.Bot):
         self._translated = BoundedDict(MAX_TRACKED_MESSAGES)
         self._reaction_translated = BoundedDict(MAX_TRACKED_MESSAGES)
         self._reaction_inflight: Set[int] = set()
+        # message id -> time.monotonic() of the last public failure answer to a reaction on it (see _answer_reaction)
+        self._reaction_failures = BoundedDict(MAX_TRACKED_MESSAGES)
         self._deleted = BoundedDict(MAX_TRACKED_MESSAGES)
         # channel id (or ("translations channel", guild id)) -> time.monotonic() of its last post-failure alert
         # (see _alert_post_failure)
@@ -490,7 +492,7 @@ class TranslateBot(commands.Bot):
         if after.id in self._held_edits:
             self._held_edits[after.id] = after
             return
-        language = self._foreign_language(after)
+        language = await self._edit_language(after)
         if not language:
             return
         wait = self.claim_on_demand(after.author.id, ON_DEMAND_COOLDOWN)
@@ -507,6 +509,12 @@ class TranslateBot(commands.Bot):
             return None
         return detect_foreign_language(message.content, self.settings_for(message.guild.id))
 
+    async def _edit_language(self, message: discord.Message) -> Optional[str]:
+        """_foreign_language for an edited message; None too when its author may not write in the locked post it is in,
+        so that an edit can't put new text at the end of that post."""
+        language = self._foreign_language(message)
+        return None if language is None or await self.post_locks.bars(message) else language
+
     async def _release_held_edit(self, message_id: int, user_id: int, wait: float) -> None:
         """Translate a held edit's latest text once its author's cooldown ends (dropped if the message was deleted or
         no longer needs translating)."""
@@ -516,7 +524,10 @@ class TranslateBot(commands.Bot):
                 message = self._held_edits.get(message_id)
                 if message is None:
                     return
-                language = self._foreign_language(message)
+                language = await self._edit_language(message)
+                if self._held_edits.get(message_id) is not message:  # edited again or deleted during the check
+                    wait = 0
+                    continue
                 if not language:
                     del self._held_edits[message_id]
                     return
@@ -613,41 +624,61 @@ class TranslateBot(commands.Bot):
             return
         if self._reaction_translated.get(message_id) == (settings.revision, message.content):
             return
+        text = message.content
+        pending = PendingMessage(message, forced=True, public=True, requested_by=member.display_name, settings=settings)
+        if not text.strip():
+            if await self._answer_reaction(pending, "Nothing to translate: I found no text in that message "
+                                                    "(forwards, images and embeds aren't read)."):
+                self._reaction_translated.remember(message_id, (settings.revision, text))
+            return
         # The cooldown is charged only when a model call follows; a cached translation is posted without it.
         cached = self.cache.get(message, settings.TARGET_LANGUAGE, settings.revision) is not None
         if not cached and self.claim_on_demand(member.id, ON_DEMAND_COOLDOWN) > 0:
             return
 
-        text = message.content
-        if not text.strip():
-            if await self._reply_to_reacted(message, "Nothing to translate: I found no text in that message "
-                                                     "(forwards, images and embeds aren't read)."):
-                self._reaction_translated.remember(message_id, (settings.revision, text))
-            return
-        result = await self.translate_message(message, settings.TARGET_LANGUAGE, settings)
-        if result.failed:
-            logger.warning("Reaction translation failed for message %s", message_id)
-        # _deliver posts it or answers why not. Remembered by _deliver once the post is up: a post that failed can be retried with a new reaction.
-        pending = PendingMessage(message, forced=True, public=True, requested_by=member.display_name)
-        await self._post_translations([(pending, TranslationItem(text))], [result], settings)
+        owed = [pending]
+        try:
+            result = await self.translate_message(message, settings.TARGET_LANGUAGE, settings)
+            if result.failed:
+                logger.warning("Reaction translation failed for message %s", message_id)
+            # _deliver posts it or answers why not, and remembers it once that is up.
+            await self._post_translations([(pending, TranslationItem(text))], [result], settings, owed)
+        except Exception as exc:
+            logger.exception("Reaction on message %s failed: %s", message_id, exc)
+            await self._fail_all(owed, f"⚠️ A translation asked for by reaction failed: {type(exc).__name__}: {exc}",
+                                 message.guild.id)
 
-    async def _reply_to_reacted(self, message: discord.Message, content: str) -> bool:
-        """Answer a reaction that gets no translation, as a reply to the reacted message that pings nobody. False if
-        nothing was posted: the bot is closing, the message is gone, or Discord refused (alerted when forbidden)."""
+    async def _answer_reaction(self, pending: PendingMessage, content: str, failure: bool = False) -> bool:
+        """Say why a reaction gets no translation, pinging nobody, where its translation would have gone: as a reply to
+        the message, or in the dedicated channel with a link to it. A `failure` can be retried, so its answer is
+        deleted after REACTION_FAILURE_SECONDS and a message has one at a time. False if nothing was posted: the bot is
+        closing, the message is gone, a failure answer is still up, or Discord refused (alerted when forbidden)."""
+        message = pending.message
         if self._closing or message.id in self._deleted:
             return False
+        if failure:
+            now, last = time.monotonic(), self._reaction_failures.get(message.id)
+            if last is not None and now - last < REACTION_FAILURE_SECONDS:
+                return False
+            self._reaction_failures.remember(message.id, now)  # claimed before the await
+        options = {"allowed_mentions": discord.AllowedMentions.none(),
+                   "delete_after": REACTION_FAILURE_SECONDS if failure else None}
+        channel = await self._public_channel(pending)
         try:
-            await message.reply(content, mention_author=False, allowed_mentions=discord.AllowedMentions.none())
+            if channel is message.channel:
+                await message.reply(content, mention_author=False, **options)
+            else:
+                await channel.send(f"{message.jump_url} {content}", **options)
+            return True
         except discord.Forbidden:
-            channel_id = message.channel.id
-            logger.error("Missing permission to send messages in %s", channel_id)
-            await self._alert_post_failure(channel_id, f"⚠️ Missing permission to send messages in <#{channel_id}>.",
+            logger.error("Missing permission to send messages in %s", channel.id)
+            await self._alert_post_failure(channel.id, f"⚠️ Missing permission to send messages in <#{channel.id}>.",
                                            message.guild.id)
-            return False
         except discord.HTTPException as exc:
             logger.error("Failed to answer a reaction on message %s: %s", message.id, exc)
-            return False
-        return True
+        if failure:
+            self._reaction_failures.pop(message.id, None)
+        return False
 
     async def translate_message(self, message: discord.Message, target_language: str,
                                 settings: GuildSettings) -> TranslationResult:
@@ -859,7 +890,8 @@ class TranslateBot(commands.Bot):
             settings = self._queued_settings(pendings[0])
             logger.info("Sending %d message(s) to %s", len(entries), key.name)
             results = await self.api.translate_batch(
-                [replace(item, requested=pending.asked) for pending, item in entries], settings.TARGET_LANGUAGE, self.glossary.terms(guild_id), key=key,
+                [replace(item, requested=pending.asked) for pending, item in entries],
+                settings.TARGET_LANGUAGE, self.glossary.terms(guild_id), key=key,
                 personality=settings.TRANSLATION_NOTE_PERSONALITY, max_context=settings.MAX_CONTEXT_MESSAGES,
                 on_sent=lambda: self.stats.record_api_call(guild_id),
             )
@@ -884,14 +916,19 @@ class TranslateBot(commands.Bot):
     async def _fail_all(self, pendings: List[PendingMessage], log_text: str, guild_id: Optional[int] = None) -> None:
         """Alert the log channel (of `guild_id`, the server the work belongs to) and tell the requesters it failed."""
         await self.notify_log_channel(log_text, guild_id)
-        await self._tell_requesters(pendings, "❌ Something went wrong while translating that. Please try again in a moment.")
+        await self._tell_requesters(
+            pendings, "❌ Something went wrong while translating that. Please try again in a moment.", failure=True)
 
-    @staticmethod
-    async def _tell_requesters(pendings: Sequence[PendingMessage], content: str) -> None:
-        """Send `content` privately to everyone who asked for these translations (auto-translations have nobody)."""
+    async def _tell_requesters(self, pendings: Sequence[PendingMessage], content: str, failure: bool = False) -> bool:
+        """Tell everyone who asked for these translations `content` (auto-translations have nobody): privately, or in
+        public for a reaction (_answer_reaction, also for `failure`). True if a reaction was answered."""
+        answered = False
         for pending in pendings:
             for interaction in pending.interactions:
                 await _followup(interaction, content=content)
+            if pending.requested_by:
+                answered = await self._answer_reaction(pending, content, failure) or answered
+        return answered
 
     # --- posting ---
 
@@ -949,6 +986,15 @@ class TranslateBot(commands.Bot):
             return None
         return dedicated
 
+    async def _public_channel(self, pending: PendingMessage) -> Any:
+        """Where a public answer to this one request goes: the same channel as its translation (_output_channel)."""
+        settings = self._queued_settings(pending)
+        excluded = self._excluded_from_dedicated(pending)
+        dedicated = None
+        if settings.OUTPUT_MODE == "dedicated_channel" and not excluded:
+            dedicated = await self._dedicated_channel(pending.message.guild.id, settings.TRANSLATIONS_CHANNEL_ID)
+        return self._output_channel(pending, dedicated, settings, excluded)
+
     @staticmethod
     def _output_channel(pending: PendingMessage, dedicated: Optional[Any], settings: GuildSettings,
                         excluded: bool = False) -> Any:
@@ -984,17 +1030,13 @@ class TranslateBot(commands.Bot):
             return
         if result.failed:
             logger.warning("Translation failed for message %s; not posting it.", pending.message.id)
-            failure = "❌ Couldn't translate that right now. Please try again in a moment."
-            await self._tell_requesters([pending], failure)
-            if pending.requested_by:
-                await self._reply_to_reacted(pending.message, failure)
+            await self._tell_requesters(
+                [pending], "❌ Couldn't translate that right now. Please try again in a moment.", failure=True)
             return
         if result.skipped:
             if not pending.forced:  # detection sent it, for nothing
                 self.stats.record_not_needed(pending.message.guild.id)
-            nothing = _nothing_to_translate(settings.TARGET_LANGUAGE)
-            await self._tell_requesters([pending], nothing)
-            if pending.requested_by and await self._reply_to_reacted(pending.message, nothing):
+            if await self._tell_requesters([pending], _nothing_to_translate(settings.TARGET_LANGUAGE)):
                 self._reaction_translated.remember(message_id, (settings.revision, text))
             return
 
@@ -1012,14 +1054,14 @@ class TranslateBot(commands.Bot):
     async def _requeue_edited(self, pending: PendingMessage) -> None:
         """Queue a request again for its message's edited text, with the checks an edit event makes: an
         auto-translation whose message no longer needs translating (now in the target language, author muted, ...) is
-        dropped; whoever asked for it still gets theirs, privately."""
+        dropped; whoever asked for it still gets theirs, in public only for a reaction."""
         pending.updated = True
         if not pending.forced:
-            language = self._foreign_language(pending.message)
+            language = await self._edit_language(pending.message)
             if language:
                 pending.detected_language = language
-            elif pending.interactions:
-                pending.forced, pending.public = True, False
+            elif pending.asked:
+                pending.forced, pending.public = True, bool(pending.requested_by)
             else:
                 return
         await self._enqueue(pending)

@@ -280,6 +280,17 @@ def _normalize_language_arg(raw: Optional[str]) -> Tuple[str, Optional[str]]:
     return cleaned, None
 
 
+# One closed piece of inline code or a code block: a run of backticks up to the next run of the same length.
+_CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)", re.DOTALL)
+
+
+def _cut_markdown(text: str, max_chars: int) -> str:
+    """_truncate for text shown above other text: if that leaves a code block or inline code open, which would swallow
+    what follows, its backticks are escaped (so the result can be longer than `max_chars`)."""
+    cut = _truncate(text, max_chars)
+    return cut.replace("`", "\\`") if "`" in _CODE_SPAN.sub("", cut) else cut
+
+
 def _chunk_lines(lines: Sequence[str], limit: int = 4000) -> List[str]:
     """Join `lines` with newlines into chunks of at most `limit` characters (a line counts its newline).
 

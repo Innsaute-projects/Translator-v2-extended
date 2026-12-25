@@ -148,7 +148,7 @@ class PostLocks:
         lock = self.store.lock_of(guild.id, message.channel.id) if guild is not None else None
         if lock is None or self._is_notice(message):
             return False
-        if message.author.bot or message.webhook_id or message.is_system():
+        if self._always_stays(message):
             self._last_talk.remember(message.channel.id, message.id)
             return False
         post = await self._post_of(message)
@@ -173,6 +173,21 @@ class PostLocks:
         if lock is not None and lock.notice is not None and self._buried(post.id, lock.notice):
             await self._move_notice(post, lock.notice)
         return True
+
+    async def bars(self, message: discord.Message) -> bool:
+        """True if `message` is in a locked post and its author may not write there now. Such a message can only be from
+        before the lock: it stays, edited or not, but an edit of it is not posted again as a new translation."""
+        guild = message.guild
+        lock = self.store.lock_of(guild.id, message.channel.id) if guild is not None else None
+        if lock is None or self._always_stays(message):
+            return False
+        post = await self._post_of(message)
+        return post is not None and not self.may_talk(message.author, post, lock)
+
+    @staticmethod
+    def _always_stays(message: discord.Message) -> bool:
+        """Bots, webhooks and Discord's own system messages may always write in a locked post."""
+        return bool(message.author.bot or message.webhook_id or message.is_system())
 
     @staticmethod
     async def _post_of(message: discord.Message) -> Optional[discord.Thread]:

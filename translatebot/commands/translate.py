@@ -28,7 +28,7 @@ from translatebot.config import (
     cfg,
 )
 from translatebot.context import ContextMessage, channel_label, gather_context, reply_quote
-from translatebot.text import _chunk_lines, _normalize_language_arg, _nothing_to_translate, _parse_message_link, _truncate
+from translatebot.text import _chunk_lines, _cut_markdown, _normalize_language_arg, _nothing_to_translate, _parse_message_link
 
 
 def register(bot: TranslateBot) -> None:
@@ -240,6 +240,9 @@ async def _translate_range(bot: TranslateBot, interaction: discord.Interaction, 
         return False
     # Never translated; they stay in the transcript as context marked "ignored" (decisions.md P7).
     messages = [m for m in fetched if m.author.id not in IGNORED_USER_IDS]
+    if not messages:
+        await _followup(interaction, content="❌ I don't translate the users who wrote the messages in that range.")
+        return False
 
     guild_id = _guild_id(interaction)
     settings = bot.settings_for(guild_id)
@@ -383,12 +386,12 @@ def _range_text(msg: discord.Message, result: Optional[TranslationResult], faile
     if msg.author.id in IGNORED_USER_IDS:
         return "*(I don't translate this user)*"
     if result:
-        note = f" *({_truncate(result.note, 100)})*" if result.note else ""
-        return f"{_truncate(result.translation, 200)}{note}"
+        note = f" *({_cut_markdown(result.note, 100)})*" if result.note else ""
+        return f"{_cut_markdown(result.translation, 200)}{note}"
     original = " ".join(msg.content.split())
     if not original:
         return "*(no text)*"
-    return f"{_truncate(original, 200)} *({'translation failed' if failed else 'nothing to translate'})*"
+    return f"{_cut_markdown(original, 200)} *({'translation failed' if failed else 'nothing to translate'})*"
 
 
 async def _send_range(interaction: discord.Interaction, lines: List[str], target: str, failed: int) -> None:

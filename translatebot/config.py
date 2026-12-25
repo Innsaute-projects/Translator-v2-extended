@@ -142,6 +142,8 @@ MIN_ASK_HISTORY_CHARS = 500
 DEFAULT_MODEL = "glm-5.2:free"
 # A channel translations can't be posted to alerts the log channel at most once per this many seconds.
 POST_FAILURE_ALERT_INTERVAL = 600.0
+# The public "couldn't translate" answer to a reaction is deleted after this many seconds; a message has one at a time.
+REACTION_FAILURE_SECONDS = 60.0
 # /autotranslate mute: the longest timed mute in seconds (365 days); leaving the duration empty mutes indefinitely.
 MAX_MUTE_SECONDS = 365 * 24 * 3600
 
