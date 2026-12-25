@@ -60,8 +60,8 @@ async def test_range_skips_ignored_users_in_their_own_server_only(flow_bot, fake
     channel, options = range_options(fake_discord, 111, 3000, [201, 205])
     interaction = fake_discord.interaction(fake_discord.member_of(111, 206), channel)
     await fake_discord.command("translate range", interaction, **options)
-    assert interaction.last.embed.description == f"**Mod:** EN: {GERMAN} 205"
+    assert interaction.last.embed.description == f"**Ana:** *(I don't translate this user)*\n**Mod:** EN: {GERMAN} 205"
     # decisions.md P7: never translated, but kept in the transcript as context marked "ignored"
     assert fake_model.requests[0].transcripts == [[
         {"author": fake_discord.member_of(111, 201).name, "text": f"{GERMAN} 201", "ignored": True},
-        {"id": 0, "author": "Mod", "text": f"{GERMAN} 205"}]]
+        {"id": 0, "author": "Mod", "text": f"{GERMAN} 205", "requested": True}]]

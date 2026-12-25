@@ -21,7 +21,8 @@ class TranslationItem:
     none), `context` the messages just before it in its channel, oldest first and with no gap between them or before
     the message itself. `message_id` and `channel_id` place it in its channel's transcript (0 when it has no message);
     `channel` and `server` are the names sent with it. `earlier_ids` are the ids of up to context.earlier_limit
-    messages just before its context, taken with it to count a gap before it (None when not known)."""
+    messages just before its context, taken with it to count a gap before it (None when not known). `requested` marks
+    a batch item someone asked for: the model may not skip it unless it is already in the target language."""
     text: str
     author: str = ""
     reply_to: str = ""
@@ -31,6 +32,7 @@ class TranslationItem:
     channel: str = ""
     server: str = ""
     earlier_ids: Optional[Tuple[int, ...]] = None
+    requested: bool = False
 
     def entry(self, number: int) -> Dict[str, Any]:
         """Its transcript entry with "id" `number`."""
@@ -40,6 +42,8 @@ class TranslationItem:
         entry["text"] = self.text
         if self.reply_to:
             entry["reply_to"] = self.reply_to
+        if self.requested:
+            entry["requested"] = True
         return entry
 
     @cached_property
@@ -307,6 +311,6 @@ def _parse_batch(content: str, items: Sequence[TranslationItem], target_language
             logger.warning("Model returned no entry for item %d; treating it as failed.", index)
             results.append(TranslationResult("", failed=True))
         else:
-            results.append(_result_from_entry(entry, item.text, target_language))
+            results.append(_result_from_entry(entry, item.text, target_language, forced=item.requested))
     return results
 

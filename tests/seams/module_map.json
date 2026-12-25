@@ -93,6 +93,7 @@
   "_parse_duration",
   "_parse_message_link",
   "_truncate",
+  "_nothing_to_translate",
   "_normalize_language_arg",
   "_chunk_lines",
   "_SECONDS_PER_UNIT",

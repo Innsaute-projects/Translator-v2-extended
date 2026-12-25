@@ -62,5 +62,5 @@ async def test_a_requested_translation_that_is_skipped_is_not(flow_bot, fake_dis
     asked = fake_discord.interaction(fake_discord.member_of(111, 201), channel)
     await fake_discord.context_menu("Translate", asked, message)
     await fake_discord.until(lambda: asked.replies)
-    assert asked.last.content == "That message is already in en."
+    assert asked.last.content == "Nothing to translate: it's already in `en`, or has no words to translate."
     assert (await _shown(fake_discord))["Nothing to translate"] == "0"

@@ -142,7 +142,7 @@ async def test_translate_range_nothing_to_translate_names_the_chosen_language(fl
     ia = _ia(fake_discord, 206)
     await fake_discord.command("translate range", ia, from_message=str(messages[0].id), to_message=str(messages[0].id),
                                language="fr")
-    assert ia.last.content == "Nothing in that range needs translating into `fr`."
+    assert ia.last.content == "Nothing to translate: it's already in `fr`, or has no words to translate."
 
 
 async def test_translate_range_bad_language_is_refused_before_the_cooldown(flow_bot, fake_discord, fake_model):

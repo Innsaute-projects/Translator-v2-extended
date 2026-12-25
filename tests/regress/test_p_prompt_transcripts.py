@@ -256,8 +256,8 @@ async def test_a_range_keeps_ignored_messages_as_context(flow_bot, fake_discord,
     await fake_discord.command("translate range", interaction, from_message=str(first.id), to_message=str(last.id))
     assert fake_model.requests[0].transcripts == [[
         {"author": "Mod", "text": "before", "ignored": True}, {"author": "Mod", "text": GERMAN_3, "ignored": True},
-        {"id": 0, "author": "Frieda", "text": GERMAN}]]
-    assert interaction.last.embed.description == "**Frieda:** EN: " + GERMAN
+        {"id": 0, "author": "Frieda", "text": GERMAN, "requested": True}]]
+    assert interaction.last.embed.description == "**Mod:** *(I don't translate this user)*\n**Frieda:** EN: " + GERMAN
 
 
 def test_gap_lines():
@@ -387,4 +387,4 @@ async def test_a_range_is_one_transcript_with_the_messages_before_it(flow_bot, f
     bot_name = context.author_name(me)
     assert request.payload == {"server": "Alpha", "channels": [{"name": "general", "transcript": [
         ctx("b2"), ctx("b3"), {"author": "Frieda", "text": GERMAN}, {"author": bot_name, "text": "…"},
-        {"id": 0, "author": "Frieda", "text": GERMAN_2}]}]}
+        {"id": 0, "author": "Frieda", "text": GERMAN_2, "requested": True}]}]}

@@ -6,6 +6,7 @@ import json
 import os
 import signal
 import time
+from dataclasses import replace
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 import discord
@@ -15,7 +16,7 @@ from translatebot.config import (
     logger, IGNORED_USER_IDS, MAX_TRACKED_MESSAGES, STATS_SAVE_INTERVAL, DEFAULT_MODEL, POST_FAILURE_ALERT_INTERVAL,
     ON_DEMAND_COOLDOWN, WATCHED_CHANNEL_IDS, MIGRATION_RETRY_DELAYS, GuildSettings,
 )
-from translatebot.text import build_language_detector, detect_foreign_language, _emoji_key, _truncate
+from translatebot.text import build_language_detector, detect_foreign_language, _emoji_key, _nothing_to_translate, _truncate
 from translatebot.cache import TranslationResult, TranslationCache, BoundedDict
 from translatebot.stores.guild import GuildAuthStore, AutoTranslateStore, MuteStore, GlossaryStore, PostLockStore
 from translatebot.stores.usage import StatsStore, CommandSyncStore, AskConfigStore
@@ -626,14 +627,7 @@ class TranslateBot(commands.Bot):
         result = await self.translate_message(message, settings.TARGET_LANGUAGE, settings)
         if result.failed:
             logger.warning("Reaction translation failed for message %s", message_id)
-            await self._reply_to_reacted(message, "❌ Couldn't translate that right now. Please try again in a moment.")
-            return
-        if result.skipped:
-            if await self._reply_to_reacted(message, f"Nothing to translate: it's already in `{settings.TARGET_LANGUAGE}`, "
-                                                     "or has no words to translate."):
-                self._reaction_translated.remember(message_id, (settings.revision, text))
-            return
-        # Remembered by _deliver once the post is up: a post that failed can be retried with a new reaction.
+        # _deliver posts it or answers why not. Remembered by _deliver once the post is up: a post that failed can be retried with a new reaction.
         pending = PendingMessage(message, forced=True, public=True, requested_by=member.display_name)
         await self._post_translations([(pending, TranslationItem(text))], [result], settings)
 
@@ -865,7 +859,7 @@ class TranslateBot(commands.Bot):
             settings = self._queued_settings(pendings[0])
             logger.info("Sending %d message(s) to %s", len(entries), key.name)
             results = await self.api.translate_batch(
-                [item for _, item in entries], settings.TARGET_LANGUAGE, self.glossary.terms(guild_id), key=key,
+                [replace(item, requested=pending.asked) for pending, item in entries], settings.TARGET_LANGUAGE, self.glossary.terms(guild_id), key=key,
                 personality=settings.TRANSLATION_NOTE_PERSONALITY, max_context=settings.MAX_CONTEXT_MESSAGES,
                 on_sent=lambda: self.stats.record_api_call(guild_id),
             )
@@ -982,6 +976,7 @@ class TranslateBot(commands.Bot):
             newer.interactions.extend(pending.interactions)
             newer.forced = newer.forced and pending.forced
             newer.public = newer.public or pending.public
+            newer.requested_by = newer.requested_by or pending.requested_by
             newer.updated = newer.updated or pending.updated
             return
         if pending.message.content != text and not pending.updated:
@@ -989,13 +984,18 @@ class TranslateBot(commands.Bot):
             return
         if result.failed:
             logger.warning("Translation failed for message %s; not posting it.", pending.message.id)
-            await self._tell_requesters([pending], "❌ Couldn't translate that right now. Please try again in a moment.")
+            failure = "❌ Couldn't translate that right now. Please try again in a moment."
+            await self._tell_requesters([pending], failure)
+            if pending.requested_by:
+                await self._reply_to_reacted(pending.message, failure)
             return
         if result.skipped:
             if not pending.forced:  # detection sent it, for nothing
                 self.stats.record_not_needed(pending.message.guild.id)
-            for interaction in pending.interactions:
-                await _followup(interaction, content=f"That message is already in {settings.TARGET_LANGUAGE}.")
+            nothing = _nothing_to_translate(settings.TARGET_LANGUAGE)
+            await self._tell_requesters([pending], nothing)
+            if pending.requested_by and await self._reply_to_reacted(pending.message, nothing):
+                self._reaction_translated.remember(message_id, (settings.revision, text))
             return
 
         embed = self._embed_for(pending, result, text, settings)

@@ -2,7 +2,8 @@
 
 import math
 import time
-from typing import Dict, List, Optional, Tuple
+from dataclasses import replace
+from typing import Dict, List, Optional, Set, Tuple
 
 import discord
 from discord import app_commands
@@ -27,7 +28,7 @@ from translatebot.config import (
     cfg,
 )
 from translatebot.context import ContextMessage, channel_label, gather_context, reply_quote
-from translatebot.text import _chunk_lines, _normalize_language_arg, _parse_message_link, _truncate
+from translatebot.text import _chunk_lines, _normalize_language_arg, _nothing_to_translate, _parse_message_link, _truncate
 
 
 def register(bot: TranslateBot) -> None:
@@ -206,7 +207,7 @@ async def _run_translate(bot: TranslateBot, interaction: discord.Interaction, li
     if result.failed:
         await _followup(interaction, content="❌ Translation failed, try again in a moment.")
     elif result.skipped and not query:
-        await _followup(interaction, content=f"That's already in `{target}`.")
+        await _followup(interaction, content=_nothing_to_translate(target))
     else:
         await _followup(interaction, embed=translation_embed(result, text, target, source))
         bot.stats.record_translation(guild_id, result.source_language)
@@ -251,14 +252,13 @@ async def _translate_range(bot: TranslateBot, interaction: discord.Interaction, 
 
     translated, failed = await _translate_range_messages(bot, fetched, messages, target, glossary_terms, guild_id,
                                                          settings)
-    lines = _range_lines(messages, translated)
-    if not lines and failed:
+    if not translated and failed:
         await _followup(interaction, content="❌ Translation failed, try again in a moment.")
         return False
-    if not lines:
-        await _followup(interaction, content=f"Nothing in that range needs translating into `{target}`.")
+    if not translated:
+        await _followup(interaction, content=_nothing_to_translate(target))
         return True
-    await _send_range(interaction, lines, target, failed)
+    await _send_range(interaction, _range_lines(fetched, translated, failed), target, len(failed))
     for msg in messages:  # each translation shown counts in /stats, as for /translate message
         if msg.id in translated:
             bot.stats.record_translation(guild_id, translated[msg.id].source_language)
@@ -322,8 +322,8 @@ async def _range_fits_budget(interaction: discord.Interaction, messages: List[di
 
 async def _translate_range_messages(bot: TranslateBot, fetched: List[discord.Message], messages: List[discord.Message],
                                     target: str, glossary_terms: List[str], guild_id: int,
-                                    settings: GuildSettings) -> Tuple[Dict[int, TranslationResult], int]:
-    """Translations by message id (cache first, then one batch call for the rest) and the number that failed, with
+                                    settings: GuildSettings) -> Tuple[Dict[int, TranslationResult], Set[int]]:
+    """Translations by message id (cache first, then one batch call for the rest) and the ids that failed, with
     the command's snapshot of the server's `settings` (personality, context size, cache revision). The call sends
     one transcript: the MAX_CONTEXT_MESSAGES before the range, then the whole range (`fetched`, ignored users'
     messages included as context), the uncached ones of `messages` marked."""
@@ -340,7 +340,7 @@ async def _translate_range_messages(bot: TranslateBot, fetched: List[discord.Mes
         else:
             uncached.append(msg)
 
-    failed = 0
+    failed: Set[int] = set()
     if uncached:
         results = await bot.api.translate_batch(
             await _range_items(uncached, fetched, settings.MAX_CONTEXT_MESSAGES), target, glossary_terms,
@@ -348,7 +348,8 @@ async def _translate_range_messages(bot: TranslateBot, fetched: List[discord.Mes
             on_sent=lambda: bot.stats.record_api_call(guild_id),
         )
         for msg, result in zip(uncached, results):
-            failed += result.failed
+            if result.failed:
+                failed.add(msg.id)
             if not (result.failed or result.skipped):
                 bot.cache.put(msg.id, msg.content, target, result, revision)
                 translated[msg.id] = result
@@ -365,19 +366,29 @@ async def _range_items(uncached: List[discord.Message], fetched: List[discord.Me
     items = []
     for msg in uncached:
         before = position[msg.id]
-        items.append(message_item(msg, context[:before], await reply_quote(msg, shown)))
+        item = message_item(msg, context[:before], await reply_quote(msg, shown))
+        items.append(replace(item, requested=True))
     return items
 
 
-def _range_lines(messages: List[discord.Message], translated: Dict[int, TranslationResult]) -> List[str]:
-    """One "**author:** translation *(note)*" line per translated message, in message order."""
-    lines = []
-    for msg in messages:
-        result = translated.get(msg.id)
-        if result:
-            note = f" *({_truncate(result.note, 100)})*" if result.note else ""
-            lines.append(f"**{msg.author.display_name}:** {_truncate(result.translation, 200)}{note}")
-    return lines
+def _range_lines(messages: List[discord.Message], translated: Dict[int, TranslationResult],
+                 failed: Set[int]) -> List[str]:
+    """One line per message of the range, in order: its translation, or its own text and why there is none."""
+    return [f"**{msg.author.display_name}:** {_range_text(msg, translated.get(msg.id), msg.id in failed)}"
+            for msg in messages]
+
+
+def _range_text(msg: discord.Message, result: Optional[TranslationResult], failed: bool) -> str:
+    """What follows the author's name in a range line."""
+    if msg.author.id in IGNORED_USER_IDS:
+        return "*(I don't translate this user)*"
+    if result:
+        note = f" *({_truncate(result.note, 100)})*" if result.note else ""
+        return f"{_truncate(result.translation, 200)}{note}"
+    original = " ".join(msg.content.split())
+    if not original:
+        return "*(no text)*"
+    return f"{_truncate(original, 200)} *({'translation failed' if failed else 'nothing to translate'})*"
 
 
 async def _send_range(interaction: discord.Interaction, lines: List[str], target: str, failed: int) -> None:

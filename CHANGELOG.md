@@ -155,7 +155,9 @@ The bot can now work in many servers at once, each with independent settings. Be
 ## Phase 17: Reactions always answer (25 Dec 2026)
 
 - A translate reaction that gets no translation now says why, as a reply that pings nobody: nothing to translate, no text in the message, or the translation failed.
-- Mixed-language messages are no longer thrown away because the model labelled them as English. This also applies to `/translate`.
+- Mixed-language messages are no longer thrown away because the model labelled them as English. This applies to every translation someone asks for: the reaction, the Translate menu and `/translate`.
+- The model is told not to skip anything someone asked for unless it is already entirely in the target language.
+- `/translate range` lists every message of the range, and says so where one has no translation.
 
 ## Things to know
 

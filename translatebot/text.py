@@ -258,6 +258,11 @@ def _parse_message_link(link: str) -> Optional[Tuple[Optional[int], int]]:
     return int(channel_id), int(message_id)
 
 
+def _nothing_to_translate(target: str) -> str:
+    """The answer to someone who asked for a translation into `target` when there is none to give."""
+    return f"Nothing to translate: it's already in `{target}`, or has no words to translate."
+
+
 def _truncate(text: str, max_chars: int) -> str:
     """`text` cut to at most `max_chars` characters, ending in '...' when there is room for it."""
     if len(text) <= max_chars:

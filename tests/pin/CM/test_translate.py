@@ -108,7 +108,7 @@ async def test_menu_cache_miss_is_queued_and_answered_ephemerally(flow_bot, fake
     assert reply.embed.description == "Good morning, how are you all today?"
     assert reply.embed.author.name == "🔦 Frieda  (de → en)"
     assert fake_model.requests[0].payload == {"server": ch.guild.name, "channels": [  # task 37 (P5)
-        {"name": ch.name, "transcript": [{"id": 0, "author": "Frieda", "text": GERMAN}]}]}
+        {"name": ch.name, "transcript": [{"id": 0, "author": "Frieda", "text": GERMAN, "requested": True}]}]}
     assert ch.sent == []
     assert counters(flow_bot) == (before[0] + 1, before[1] + 1, before[2])
     cached = flow_bot.cache.get(message, cfg.TARGET_LANGUAGE, flow_bot.revision_for(111))
@@ -293,7 +293,7 @@ async def test_translate_text_already_in_target_is_skipped(flow_bot, fake_discor
     _, _, interaction = setup(fake_discord)
     before = counters(flow_bot)
     await run_translate(fake_discord, interaction, text="Good morning everyone")
-    assert interaction.last.content == "That's already in `en`."
+    assert interaction.last.content == "Nothing to translate: it's already in `en`, or has no words to translate."
     assert (interaction.last.kind, interaction.last.ephemeral, interaction.last.embeds) == ("followup", True, [])
     assert counters(flow_bot) == (before[0], before[1] + 1, before[2])
 
@@ -302,7 +302,7 @@ async def test_translate_skip_by_same_source_language(flow_bot, fake_discord, fa
     fake_model.reply_json({"translation": "Good morning everyone", "source_language": "en"})
     _, _, interaction = setup(fake_discord)
     await run_translate(fake_discord, interaction, text="Good morning everyone")
-    assert interaction.last.content == "That's already in `en`."
+    assert interaction.last.content == "Nothing to translate: it's already in `en`, or has no words to translate."
 
 
 async def test_translate_with_query_is_not_skipped(flow_bot, fake_discord, fake_model):
@@ -512,11 +512,12 @@ async def test_range_mixed_cached_uncached_and_blank(flow_bot, fake_discord, fak
     # Task 37 (P5): one transcript of the range; the cached and blank messages are context.
     assert fake_model.requests[0].payload == {"server": ch.guild.name, "channels": [{"name": ch.name, "transcript": [
         {"author": "Mod", "text": "Eins"}, {"author": "Frieda", "text": "…"},
-        {"id": 0, "author": "Mod", "text": "Zwei"}, {"id": 1, "author": "Frieda", "text": "Drei"}]}]}
+        {"id": 0, "author": "Mod", "text": "Zwei", "requested": True},
+        {"id": 1, "author": "Frieda", "text": "Drei", "requested": True}]}]}
     assert interaction.last.embed.to_dict() == {
         "type": "rich", "flags": 0, "color": BLURPLE,
-        "description": "**Mod:** One\n**Mod:** Two\n**Frieda:** Three",
-        "author": {"name": "Range: 3 messages → en"},
+        "description": "**Mod:** One\n**Frieda:** *(no text)*\n**Mod:** Two\n**Frieda:** Three",
+        "author": {"name": "Range: 4 messages → en"},
     }
     assert counters(flow_bot) == (before[0] + 3, before[1] + 1, before[2] + 1)  # BH-CM-10: each line shown counts
     assert flow_bot.cache.get(messages[2], "en", flow_bot.revision_for(111)).translation == "Two"
@@ -556,7 +557,7 @@ async def test_range_nothing_needs_translating_keeps_the_cooldown(flow_bot, fake
     messages = make_range(fake_discord, ["Good morning", "Thanks"])
     await run_range(fake_discord, interaction, messages)
     assert [(s.kind, s.content, s.ephemeral) for s in interaction.sent] == [
-        ("defer", None, True), ("followup", "Nothing in that range needs translating into `en`.", True)]
+        ("defer", None, True), ("followup", "Nothing to translate: it's already in `en`, or has no words to translate.", True)]
     assert flow_bot.range_cooldowns[206] != float("-inf") and flow_bot.range_queue_size == 0
     assert flow_bot.cache.get(messages[0], "en", flow_bot.revision_for(111)) is None
 
@@ -565,7 +566,7 @@ async def test_range_only_blank_messages_needs_nothing(flow_bot, fake_discord, f
     _, _, interaction = setup(fake_discord)
     messages = make_range(fake_discord, ["  ", "\n"])
     await run_range(fake_discord, interaction, messages)
-    assert interaction.last.content == "Nothing in that range needs translating into `en`."
+    assert interaction.last.content == "Nothing to translate: it's already in `en`, or has no words to translate."
     assert fake_model.requests == []
 
 
@@ -594,8 +595,9 @@ async def test_range_missing_entry_counts_as_skipped_and_other_failure_shows_in_
     await run_range(fake_discord, interaction, messages)
     embed = interaction.last.embed
     assert embed.to_dict() == {
-        "type": "rich", "flags": 0, "color": BLURPLE, "description": "**Mod:** One",
-        "author": {"name": "Range: 1 messages → en"},
+        "type": "rich", "flags": 0, "color": BLURPLE,
+        "description": "**Mod:** One\n**Frieda:** Zwei *(translation failed)*\n**Mod:** Drei *(translation failed)*",
+        "author": {"name": "Range: 3 messages → en"},
         "footer": {"text": "2 message(s) couldn't be translated. Try again in a moment."},
     }
     assert flow_bot.range_cooldowns[206] != float("-inf")  # partial success keeps the cooldown
@@ -618,12 +620,12 @@ async def test_range_long_output_is_split_with_author_first_and_footer_last(flow
     assert len(embeds) == 2
     first, last = embeds
     # each line is "**Frieda:** " (12) + 200 (truncated to 197 + "...") = 212 chars + newline; 18 lines fit in 4000 (18 * 213 = 3834)
-    assert first.description.count("\n") == 17 and last.description.count("\n") == 9
+    assert first.description.count("\n") == 17 and last.description.count("\n") == 11  # the 2 failed have lines too
     assert len(first.description) <= 4000 and len(last.description) <= 4000
-    assert first.author.name == "Range: 28 messages → en"  # counts all lines, over both embeds
+    assert first.author.name == "Range: 30 messages → en"  # counts all lines, over both embeds
     assert last.author is None or last.author.name is None
     assert first.footer is None or first.footer.text is None
     assert last.footer.text == "2 message(s) couldn't be translated. Try again in a moment."
     assert first.description.startswith("**Frieda:** 00 " + "x" * 194 + "...")
-    assert last.description.endswith("**Frieda:** 27 " + "x" * 194 + "...")
+    assert last.description.endswith("**Frieda:** Nachricht 29 *(translation failed)*")
     assert flow_bot.range_queue_size == 0

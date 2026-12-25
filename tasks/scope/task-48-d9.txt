@@ -1,0 +1,11 @@
+# base HEAD, 171 areas probed
+CHANGED translatebot/api/client.py:TranslationAPIClient.translate_batch[pin-bt]  diff: tasks/scope/task-48-d9/translatebot_api_client.py_TranslationAPIClient.translate_batch_pin-bt_.diff
+CHANGED translatebot/api/parsing.py:batch_budget  diff: tasks/scope/task-48-d9/translatebot_api_parsing.py_batch_budget.diff
+CHANGED translatebot/api/parsing.py:budgets[pin]  diff: tasks/scope/task-48-d9/translatebot_api_parsing.py_budgets_pin_.diff
+CHANGED translatebot/api/parsing.py:parsing[tx]/batch_budget[glossary]  diff: tasks/scope/task-48-d9/translatebot_api_parsing.py_parsing_tx__batch_budget_glossary_.diff
+CHANGED translatebot/bot/core.py:TranslateBot._post_translations[pin-bt]/followups  diff: tasks/scope/task-48-d9/translatebot_bot_core.py_TranslateBot._post_translations_pin-bt__followups.diff
+CHANGED translatebot/bot/core.py:TranslateBot.on_message[multi]  diff: tasks/scope/task-48-d9/translatebot_bot_core.py_TranslateBot.on_message_multi_.diff
+CHANGED translatebot/commands/translate.py:register[multi]/model  diff: tasks/scope/task-48-d9/translatebot_commands_translate.py_register_multi__model.diff
+CHANGED translatebot/prompts.py:render_prompt  diff: tasks/scope/task-48-d9/translatebot_prompts.py_render_prompt.diff
+CHANGED translatebot/prompts.py:render_prompt[pin]  diff: tasks/scope/task-48-d9/translatebot_prompts.py_render_prompt_pin_.diff
+CHANGED 9 areas

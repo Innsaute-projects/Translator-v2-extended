@@ -41,7 +41,7 @@ BATCH_PROMPT = "\n".join([
     "Rules:",
     '1. Translate the "text" of each message with an "id" into {target_language}. ' + _RULE_CONTEXT,
     "2. " + _RULE_FAITHFUL,
-    '3. Set "translation" to exactly "SKIP", with no note or explanation, when the text is already in {target_language}, is keyboard-mashing or gibberish, or is only filler or slang that needs no translation (e.g. "lol", "bruh", "ong").',
+    '3. Set "translation" to exactly "SKIP", with no note or explanation, when the text is already in {target_language}, is keyboard-mashing or gibberish, or is only filler or slang that needs no translation (e.g. "lol", "bruh", "ong"). A message marked "requested": true was asked for by a user: SKIP it only when it is already entirely in {target_language}, otherwise always translate it, however short or informal.',
     "4. " + _RULE_NOTE + " Never add a note to a SKIP item.",
     "5. " + _RULE_UNTRUSTED,
     '6. Output ONLY valid JSON, with no commentary, markdown, or code fences. Return exactly one entry per message with an "id", skipped ones included, in the same order and with the same "id". "source_language" is ' + _LANGUAGE_CODE + ". Example:",

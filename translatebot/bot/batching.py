@@ -31,6 +31,12 @@ class PendingMessage:
     settings: Optional[GuildSettings] = None
 
     @property
+    def asked(self) -> bool:
+        """True when a person asked for this translation (context menu or reaction), even if merged with an
+        auto-translation."""
+        return self.forced or bool(self.interactions) or bool(self.requested_by)
+
+    @property
     def posts_publicly(self) -> bool:
         """Auto-translations always post in the channel; forced ones only when asked to."""
         return not self.forced or self.public
@@ -40,6 +46,7 @@ class PendingMessage:
         self.interactions.extend(other.interactions)
         self.forced = self.forced and other.forced
         self.public = self.public or other.public
+        self.requested_by = self.requested_by or other.requested_by
         if other.updated:
             self.message, self.detected_language, self.updated = other.message, other.detected_language, True
 

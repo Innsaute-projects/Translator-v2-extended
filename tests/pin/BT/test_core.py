@@ -390,12 +390,12 @@ async def test_menu_request_failed_and_skipped_answers(world):
     for key in bot.keys.keys:
         key.cooldown_until = 0.0  # both keys cool down 30 s after the 500s
     bot.on_demand_cooldowns.clear()  # past the member's on-demand cooldown (D4)
-    fake_model.translations("x", source="en")
+    fake_model.translations("SKIP", source="en")
     english = fake_discord.message(channel, fake_discord.member_of(111, 206), ENGLISH)
     skipped = fake_discord.interaction(fake_discord.member_of(111, 201), channel)
     await fake_discord.context_menu("Translate", skipped, english)
     await fake_discord.until(lambda: skipped.replies)
-    assert skipped.last.content == "That message is already in en."
+    assert skipped.last.content == "Nothing to translate: it's already in `en`, or has no words to translate."
     assert channel.sent == []
 
 
