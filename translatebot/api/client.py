@@ -289,7 +289,7 @@ class TranslationAPIClient:
         if not isinstance(data, dict):
             logger.error("Could not parse single-translation JSON from model output: %s", content[:300])
             return TranslationResult("", failed=True)
-        return _result_from_entry(data, text, target_language)
+        return _result_from_entry(data, text, target_language, forced=True)
 
     async def chat(self, prompt: str, system_prompt: str, history: List[Dict[str, str]]) -> ChatReply:
         """Plain-text chat completion for /ask, keeping as much recent history as fits. A failed request or an empty

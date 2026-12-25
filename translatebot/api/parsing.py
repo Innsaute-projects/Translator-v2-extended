@@ -237,10 +237,11 @@ def _extract_entries(content: str) -> Optional[List[dict]]:
     return [entry for entry in data if isinstance(entry, dict)]
 
 
-def _result_from_entry(entry: dict, original: str, target_language: str) -> TranslationResult:
+def _result_from_entry(entry: dict, original: str, target_language: str, forced: bool = False) -> TranslationResult:
     """One parsed entry as a result, its source language normalised to one code. It counts as skipped (the original
     text, no note) when the model said SKIP, repeated the original, or reported the target language as the source;
-    an empty translation is a failure."""
+    an empty translation is a failure. In a `forced` translation (someone asked for it) the reported source language
+    never discards a translation that differs from the original: mixed messages are often labelled as the target."""
     translation = str(entry.get("translation") or "").strip()
     result = TranslationResult(
         translation=translation,
@@ -251,7 +252,7 @@ def _result_from_entry(entry: dict, original: str, target_language: str) -> Tran
     already_target = (
         _is_skip(translation)
         or translation == original.strip()
-        or same_language(result.source_language, target_language)
+        or (same_language(result.source_language, target_language) and not (forced and translation))
     )
     if already_target:
         result.translation, result.note, result.skipped = original, "", True

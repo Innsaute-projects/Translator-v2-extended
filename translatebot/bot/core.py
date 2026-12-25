@@ -594,15 +594,21 @@ class TranslateBot(commands.Bot):
 
     async def _translate_reacted_message(self, channel: Any, message_id: int, member: discord.Member,
                                          settings: GuildSettings) -> None:
-        """Translate and post one reacted message. Remembered with its text for this revision once posted, or when it
-        needs no translation (a failed translation or post can be retried). Nothing happens for a message of a bot or
-        of IGNORED_USER_IDS, for one whose current text is remembered under this revision, or, when it needs a model
-        call, inside the member's on-demand cooldown."""
+        """Translate and post one reacted message, or reply to it saying why there is no translation. Remembered with
+        its text for this revision once the translation or "nothing to translate" is up (a failed translation or post
+        can be retried). Nothing happens for a message of a bot or of IGNORED_USER_IDS, for one whose current text is
+        remembered under this revision, or inside the member's on-demand cooldown (a cached translation is exempt)."""
         try:
             message = await channel.fetch_message(message_id)
-        except discord.HTTPException:
+        except discord.Forbidden:
+            await self._alert_post_failure(("reaction read", channel.id), f"⚠️ I can't read the reacted message in "
+                                           f"<#{channel.id}>: I need the Read Message History permission.",
+                                           getattr(getattr(channel, "guild", None), "id", None))
             return
-        if message.author.bot or message.author.id in IGNORED_USER_IDS or not message.content.strip():
+        except discord.HTTPException as exc:
+            logger.warning("Could not fetch the reacted message %s: %s", message_id, exc)
+            return
+        if message.author.bot or message.author.id in IGNORED_USER_IDS:
             return
         if self._reaction_translated.get(message_id) == (settings.revision, message.content):
             return
@@ -612,16 +618,42 @@ class TranslateBot(commands.Bot):
             return
 
         text = message.content
+        if not text.strip():
+            if await self._reply_to_reacted(message, "Nothing to translate: I found no text in that message "
+                                                     "(forwards, images and embeds aren't read)."):
+                self._reaction_translated.remember(message_id, (settings.revision, text))
+            return
         result = await self.translate_message(message, settings.TARGET_LANGUAGE, settings)
         if result.failed:
             logger.warning("Reaction translation failed for message %s", message_id)
+            await self._reply_to_reacted(message, "❌ Couldn't translate that right now. Please try again in a moment.")
             return
         if result.skipped:
-            self._reaction_translated.remember(message_id, (settings.revision, text))
+            if await self._reply_to_reacted(message, f"Nothing to translate: it's already in `{settings.TARGET_LANGUAGE}`, "
+                                                     "or has no words to translate."):
+                self._reaction_translated.remember(message_id, (settings.revision, text))
             return
         # Remembered by _deliver once the post is up: a post that failed can be retried with a new reaction.
         pending = PendingMessage(message, forced=True, public=True, requested_by=member.display_name)
         await self._post_translations([(pending, TranslationItem(text))], [result], settings)
+
+    async def _reply_to_reacted(self, message: discord.Message, content: str) -> bool:
+        """Answer a reaction that gets no translation, as a reply to the reacted message that pings nobody. False if
+        nothing was posted: the bot is closing, the message is gone, or Discord refused (alerted when forbidden)."""
+        if self._closing or message.id in self._deleted:
+            return False
+        try:
+            await message.reply(content, mention_author=False, allowed_mentions=discord.AllowedMentions.none())
+        except discord.Forbidden:
+            channel_id = message.channel.id
+            logger.error("Missing permission to send messages in %s", channel_id)
+            await self._alert_post_failure(channel_id, f"⚠️ Missing permission to send messages in <#{channel_id}>.",
+                                           message.guild.id)
+            return False
+        except discord.HTTPException as exc:
+            logger.error("Failed to answer a reaction on message %s: %s", message.id, exc)
+            return False
+        return True
 
     async def translate_message(self, message: discord.Message, target_language: str,
                                 settings: GuildSettings) -> TranslationResult:

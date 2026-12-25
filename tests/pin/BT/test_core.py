@@ -274,7 +274,7 @@ async def test_reaction_uses_cache_after_a_private_translation(world):
     assert channel.sent[-1].embed.author.name == "🔦 Frieda  (de → en)"
 
 
-@pytest.mark.parametrize("case", ["wrong-emoji", "bot-reactor", "unactivated", "bot-author", "blank", "no-emoji-setting",
+@pytest.mark.parametrize("case", ["wrong-emoji", "bot-reactor", "unactivated", "bot-author", "no-emoji-setting",
                                   "unknown-channel", "message-gone"])
 async def test_reaction_ignored(world, case):
     bot, fake_discord, fake_model = world
@@ -283,7 +283,7 @@ async def test_reaction_ignored(world, case):
     author = fake_discord.member_of(guild_id, 206)
     if case == "bot-author":
         author = fake_discord.member(fake_discord.guilds[111], fake_discord.user(777, "Robo", bot=True))
-    message = fake_discord.message(channel, author, "  " if case == "blank" else GERMAN)
+    message = fake_discord.message(channel, author, GERMAN)
     reactor = fake_discord.member_of(guild_id, 205)
     if case == "bot-reactor":
         reactor = fake_discord.member(fake_discord.guilds[111], fake_discord.user(778, "Robo2", bot=True))
@@ -298,7 +298,7 @@ async def test_reaction_ignored(world, case):
     assert message.id not in bot._reaction_inflight
 
 
-async def test_reaction_failure_is_not_remembered_and_skip_is(world, caplog):
+async def test_reaction_failure_is_answered_and_can_be_retried(world, caplog):
     bot, fake_discord, fake_model = world
     fake_model.reply(status=500, times=2)
     channel = fake_discord.channels[3002]
@@ -307,12 +307,41 @@ async def test_reaction_failure_is_not_remembered_and_skip_is(world, caplog):
         await fake_discord.react(message, fake_discord.member_of(111, 205))
     assert f"Reaction translation failed for message {message.id}" in caplog.messages
     assert message.id not in bot._reaction_translated
+    [warning] = channel.sent
+    assert warning.content == "❌ Couldn't translate that right now. Please try again in a moment."
+    assert warning.message.reference.message_id == message.id
     for key in bot.keys.keys:
         key.cooldown_until = 0.0
     bot.on_demand_cooldowns.clear()  # past the member's on-demand cooldown (D4)
     fake_model.reply("SKIP")
     await fake_discord.react(message, fake_discord.member_of(111, 205))
-    assert channel.sent == [] and bot._reaction_translated[message.id] == (bot.revision_for(111), GERMAN)
+    assert channel.sent[-1].content == "Nothing to translate: it's already in `en`, or has no words to translate."
+    assert len(channel.sent) == 2 and bot._reaction_translated[message.id] == (bot.revision_for(111), GERMAN)
+    bot.on_demand_cooldowns.clear()
+    await fake_discord.react(message, fake_discord.member_of(111, 201))
+    assert len(channel.sent) == 2  # said once; a repeat adds nothing (W3-10)
+
+
+async def test_reaction_on_a_message_without_text_says_so(world):
+    """A forward, an image or an embed has no text of its own (W5-D8)."""
+    bot, fake_discord, fake_model = world
+    channel = fake_discord.channels[3002]
+    message = fake_discord.message(channel, fake_discord.member_of(111, 206), "  ")
+    await fake_discord.react(message, fake_discord.member_of(111, 205))
+    [reply] = channel.sent
+    assert reply.content.startswith("Nothing to translate: I found no text")
+    assert reply.message.reference.message_id == message.id and fake_model.requests == []
+
+
+async def test_reaction_posts_a_translation_labelled_as_the_target(world):
+    """A mixed message the model calls English still has its translation posted (W5-D8)."""
+    bot, fake_discord, fake_model = world
+    fake_model.reply_json({"translation": "bro this is not working, please check", "source_language": "en"})
+    channel = fake_discord.channels[3002]
+    message = fake_discord.message(channel, fake_discord.member_of(111, 206), "bro ye kaam nahi kar raha, pls check")
+    await fake_discord.react(message, fake_discord.member_of(111, 205))
+    [post] = channel.sent
+    assert post.embed.description == "bro this is not working, please check"
 
 
 # --- translate_message ---

@@ -152,6 +152,11 @@ The bot can now work in many servers at once, each with independent settings. Be
 - The post's creator, the server owner, administrators and bots can always write. Moderator permissions such as Manage Threads don't count. Files are not kept, only text. A deleted message is not translated.
 - The bot needs View Channel, Manage Messages and Send Messages in Posts in those forums. If it later loses one it needs, the log channel is told.
 
+## Phase 17: Reactions always answer (25 Dec 2026)
+
+- A translate reaction that gets no translation now says why, as a reply that pings nobody: nothing to translate, no text in the message, or the translation failed.
+- Mixed-language messages are no longer thrown away because the model labelled them as English. This also applies to `/translate`.
+
 ## Things to know
 
 **Settings**
