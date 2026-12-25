@@ -148,14 +148,27 @@ async def test_locking_posts_one_notice_with_the_button(bot, world):
     assert bot.post_locks.store.lock_of(111, POST).notice == notice.id
 
 
-async def test_others_are_deleted_and_the_creator_mods_and_bots_are_not(bot, world):
+def grant(world, user_id, **permissions):
+    member = person(world, user_id)
+    member.base_permissions = discord.Permissions(member.base_permissions.value | discord.Permissions(**permissions).value)
+
+
+async def test_others_are_deleted_and_the_creator_admins_and_bots_are_not(bot, world):
     await lock(world)
-    manager = person(world, 202)
-    manager.base_permissions = discord.Permissions(manager.base_permissions.value | discord.Permissions(manage_threads=True).value)
+    grant(world, 202, administrator=True)
     world.member(world.guilds[111], 950, "OtherBot", bot=True)
+    # the creator, an administrator, the server owner, a bot
     kept = [await say(world, user_id, "hello there") for user_id in (206, 202, 205, 950)]
     gone = [await say(world, user_id, "bro it doesn't work") for user_id in (201, 203)]
     assert [m.deleted for m in kept] == [False] * 4 and [m.deleted for m in gone] == [True, True]
+
+
+async def test_moderator_permissions_do_not_let_anyone_talk(bot, world):
+    """A moderator role without Administrator (an alt with such a role got through, 2026-12-25)."""
+    await lock(world)
+    grant(world, 201, manage_threads=True, manage_messages=True, manage_roles=True, kick_members=True,
+          moderate_members=True, view_audit_log=True)
+    assert (await say(world, 201, "still here?")).deleted
 
 
 async def test_picked_people_and_roles_can_talk(bot, world):

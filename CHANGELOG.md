@@ -149,7 +149,7 @@ The bot can now work in many servers at once, each with independent settings. Be
 - The server owner and administrators choose the forums where this is possible, in the same panel. None is allowed at first. They can also lock or unlock anyone's post there.
 - A locked post holds one notice with a button. Whoever had a message deleted can press it within 5 minutes to get their text back, visible only to them. If the notice got buried, it moves to the bottom the next time a message is deleted. If someone deletes the notice, it stays gone; turning the lock off and on brings it back.
 - Why a button: Discord lets a bot send "only you can see this" messages only as the answer to a command or a button, never to someone who just typed a message.
-- The post's creator, bots and anyone with Manage Threads can always write. Files are not kept, only text. A deleted message is not translated.
+- The post's creator, the server owner, administrators and bots can always write. Moderator permissions such as Manage Threads don't count. Files are not kept, only text. A deleted message is not translated.
 - The bot needs View Channel, Manage Messages and Send Messages in Posts in those forums. If it later loses one it needs, the log channel is told.
 
 ## Things to know

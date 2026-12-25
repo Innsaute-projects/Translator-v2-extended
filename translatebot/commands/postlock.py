@@ -104,7 +104,7 @@ class PostLockPanel(AnsweringView):
         self.text = "\n\n".join(parts)
 
     def _post_text(self, post: discord.Thread) -> str:
-        others = "anyone with Manage Threads"
+        others = "server admins"
         if self._locked:
             return (f"🔒 **This post is locked.** Only <@{post.owner_id}>, the people and roles picked below and {others} "
                     "can write here. Other messages are deleted.")

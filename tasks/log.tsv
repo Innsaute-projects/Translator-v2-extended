@@ -401,3 +401,4 @@
 2026-12-24 08:10:58	48	built	/postlock; check 1438 PASS + 1 xfail, seams PASS, scope 1 area (the new command); no verifier run; branch task-48, not merged
 2026-12-24 08:52:37	48	verify	CONCERNS 7 (2 medium, 5 low; none high), 7 test gaps (line written by the assistant from the verifier's report)
 2026-12-24 08:53:22	48	built	verify round 1: 7 concerns fixed, a deleted notice stays away (W5-D5); check 1460 PASS + 1 xfail, seams PASS; branch task-48, not merged
+2026-12-25 02:38:12	48	built	/postlock W5-D7: Manage Threads no longer exempt, only owner/admins (plus creator and picks); check 1461 PASS + 1 xfail, seams PASS

@@ -108,7 +108,7 @@ class NoticeView(AnsweringView):
 
 def _notice_text(owner_id: Optional[int]) -> str:
     """The notice in a locked post."""
-    return (f"🔒 **This post is locked.** Only <@{owner_id}> and the people they picked can write here; "
+    return (f"🔒 **This post is locked.** Only <@{owner_id}>, the people they picked and server admins can write here; "
             "other messages are deleted.\n"
             f"-# Did yours just vanish? Press the button within {_HELD_MINUTES} minutes to get its text back.")
 
@@ -132,13 +132,13 @@ class PostLocks:
 
     @staticmethod
     def may_talk(member: Any, post: discord.Thread, lock: PostLock) -> bool:
-        """The post's creator, the people and roles they picked, and whoever could write in a thread Discord itself
-        locked (Manage Threads)."""
+        """The post's creator, the people and roles they picked, and the server's owner and administrators. Moderation
+        permissions such as Manage Threads don't count (guild_permissions of the owner include Administrator)."""
         if member.id == post.owner_id or member.id in lock.users:
             return True
         if not isinstance(member, discord.Member):
             return False
-        return any(role.id in lock.roles for role in member.roles) or post.permissions_for(member).manage_threads
+        return member.guild_permissions.administrator or any(role.id in lock.roles for role in member.roles)
 
     async def enforce(self, message: discord.Message) -> bool:
         """Delete a message its author may not write in a locked post, and hold its text for them. True if it is gone.
