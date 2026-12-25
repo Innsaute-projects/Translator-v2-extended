@@ -116,3 +116,10 @@ Decisions: decisions.md lines dated 2026-12-18 (W2-1 to W2-10). Base: see the lo
 ### 3C commands (task 43): CM-12, CM-13, CM-15, NEW-1 (W3-6)
 ### 3M small, orchestrator (task 44): TX-17 (W3-9), TX-18, TX-19
 ### Not fixed: TX-15 (W3-3, not a bug); BT-14, BT-15 (moot by W3-1); BT-5 (W2-5)
+
+## Open, noted for later (user, 2026-12-25)
+- Reaction silent when posting fails: if the translation embed can't be sent (for example no Embed Links, a Discord
+  5xx, or an unwritable translations channel), the person who reacted is told nothing; only the log channel is
+  alerted. Where: `bot/core.py` `_deliver` (`posted = … _send_public(…)`); only skipped and failed results answer
+  through `_reply_to_reacted`. Possible fix: a short plain-text reply to the reacted message when `requested_by` is
+  set and the post failed. Rare; the user will look later. Found by review of e8e0f97..5d434ed (not rerun since).
