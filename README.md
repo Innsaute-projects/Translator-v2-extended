@@ -2,7 +2,7 @@
 
 A Discord bot that automatically translates foreign-language messages into your server's language, using any OpenAI-compatible chat-completions API. It works in many servers at once, each with its own settings.
 
-> Private repository. Personal-use project.
+> Free and open source, under the [GNU AGPL-3.0](LICENSE).
 
 ## Features
 
@@ -64,3 +64,7 @@ Tests are fully offline and never touch the live `.env` or `data/`.
 ## Deploying
 
 `scripts/make-deploy.sh` builds `discord-bot/` containing only what a host needs (no tests, records, secrets or live data). Set the environment variables on the host.
+
+## License
+
+[GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0). You may use, change and share the bot. If you share it, or let others use a changed version of it, for example as a bot in their server, you must offer them its source code under the same license.

@@ -10,7 +10,7 @@ if [ -e "$out" ] && [ ! -f "$out/.generated" ]; then
 fi
 rm -rf "$out"
 mkdir -p "$out"
-cp main.py requirements.txt .env.example "$out/"
+cp main.py requirements.txt .env.example LICENSE "$out/"
 # the package, without caches
 tar --exclude='__pycache__' --exclude='*.pyc' -cf - translatebot | tar -xf - -C "$out"
 touch "$out/.generated"
