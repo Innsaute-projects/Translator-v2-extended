@@ -4,6 +4,9 @@ Discord sends an ephemeral message only as the answer to a command or a button, 
 answered privately by itself. Each locked post therefore holds one notice with a button: whoever presses it privately
 gets back the text of their own messages deleted there in the last HELD_MESSAGE_SECONDS. A notice that someone
 deleted stays away until the post is locked again.
+
+Following a post notifies people of every message in it, so whatever the bot itself writes in a locked post is sent
+silently: only the people who may write there reach its followers.
 """
 
 import asyncio
@@ -140,6 +143,21 @@ class PostLocks:
             return False
         return member.guild_permissions.administrator or any(role.id in lock.roles for role in member.roles)
 
+    def is_locked(self, channel: Any) -> bool:
+        """True for a post that is locked now."""
+        guild = getattr(channel, "guild", None)
+        return guild is not None and self.store.lock_of(guild.id, channel.id) is not None
+
+    async def lock_new(self, message: discord.Message) -> None:
+        """Lock a new post of a forum that locks its posts automatically. It is done at the post's first message (the
+        one with the post's own id), not when the post is created: Discord takes no notice before that message."""
+        guild = message.guild
+        if guild is None or message.id != message.channel.id or not self.store.auto_forums(guild.id):
+            return
+        post = await self._post_of(message)
+        if post is not None and post.parent_id in self.store.auto_forums(guild.id):
+            await self.lock(post)
+
     async def enforce(self, message: discord.Message) -> bool:
         """Delete a message its author may not write in a locked post, and hold its text for them. True if it is gone.
         False leaves it alone: the post isn't locked, the author may talk (bots, webhooks and Discord's own system
@@ -191,7 +209,7 @@ class PostLocks:
 
     @staticmethod
     async def _post_of(message: discord.Message) -> Optional[discord.Thread]:
-        """The locked post a message was written in. discord.py forgets a post while it is archived, so the message
+        """The forum post a message was written in. discord.py forgets a post while it is archived, so the message
         that reopens one can arrive before the post is known again: it is fetched then. None (logged) if Discord doesn't
         give it or its forum is unknown: nobody can tell who its creator and moderators are, so nothing is deleted."""
         post = message.channel
@@ -199,10 +217,10 @@ class PostLocks:
             try:
                 post = await message.guild.fetch_channel(post.id)
             except (discord.HTTPException, discord.InvalidData) as exc:
-                logger.warning("Could not look up the locked post %s: %s", post.id, exc)
+                logger.warning("Could not look up the forum post %s: %s", post.id, exc)
                 return None
         if not isinstance(post, discord.Thread) or post.parent is None:
-            logger.warning("The forum of the locked post %s is unknown; its messages are left alone.", post.id)
+            logger.warning("The forum of the post %s is unknown; its messages are left alone.", post.id)
             return None
         return post
 
@@ -262,7 +280,8 @@ class PostLocks:
         notice changed or deleted meanwhile, the new one goes instead. False if Discord refused the new one."""
         view = self.notice_view()
         try:
-            notice = await post.send(_notice_text(post.owner_id), view=view, allowed_mentions=discord.AllowedMentions.none())
+            notice = await post.send(_notice_text(post.owner_id), view=view, silent=True,
+                                     allowed_mentions=discord.AllowedMentions.none())
         except discord.HTTPException as exc:
             logger.warning("Could not post the notice in the locked post %s: %s", post.id, exc)
             if isinstance(exc, discord.Forbidden):

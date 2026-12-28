@@ -405,3 +405,4 @@
 2026-12-25 02:45:12	48	built	W5-D8: reaction always answers; requested translations ignore the source label when the text differs; check 1462 PASS + 1 xfail, seams PASS
 2026-12-25 02:51:09	48	built	W5-D9: requested translations on every path; check 1466 PASS + 1 xfail, seams PASS, scope: prompt, payload, wording
 2026-12-25 11:20:44	48	built	W5-D10: review follow-ups 2, 4, 5; check 1493 PASS + 1 xfail, seams PASS, scope UNCHANGED
+2026-12-28 06:06:51	49	built	forums that lock new posts, silent bot messages in locked posts (W5-D12); check 1508 PASS + 1 xfail, seams PASS; branch task-49-autolock, not merged, not verified by a second agent

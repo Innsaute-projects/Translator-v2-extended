@@ -461,10 +461,12 @@ class TranslateBot(commands.Bot):
         )
 
     async def on_message(self, message: discord.Message):
-        """Delete a message that may not be written in a locked post (PostLocks.enforce). Queue any other one for
-        auto-translation if it applies and is in a foreign language."""
+        """Delete a message that may not be written in a locked post (PostLocks.enforce). Any other one locks the post it
+        opens, in a forum that locks new posts, and is queued for auto-translation if it applies and is in a foreign
+        language."""
         if await self.post_locks.enforce(message):
             return
+        await self.post_locks.lock_new(message)
         language = self._foreign_language(message)
         if language:
             await self._enqueue(PendingMessage(message, language))
@@ -665,6 +667,7 @@ class TranslateBot(commands.Bot):
         options = {"allowed_mentions": discord.AllowedMentions.none(),
                    "delete_after": REACTION_FAILURE_SECONDS if failure else None}
         channel = await self._public_channel(pending)
+        options["silent"] = self.post_locks.is_locked(channel)
         try:
             if channel is message.channel:
                 await message.reply(content, mention_author=False, **options)
@@ -1089,11 +1092,11 @@ class TranslateBot(commands.Bot):
         return translation_embed(result, text, settings.TARGET_LANGUAGE, pending.message, badge, footer)
 
     async def _send_public(self, channel: Any, embed: discord.Embed) -> Optional[discord.Message]:
-        """Send the embed; on failure log it (a missing permission is also alerted, see _alert_post_failure) and
-        return None."""
+        """Send the embed, silently in a locked post; on failure log it (a missing permission is also alerted, see
+        _alert_post_failure) and return None."""
         channel_id = getattr(channel, "id", "unknown")
         try:
-            return await channel.send(embed=embed)
+            return await channel.send(embed=embed, silent=self.post_locks.is_locked(channel))
         except discord.Forbidden:
             logger.error("Missing permission to send messages in %s", channel_id)
             await self._alert_post_failure(channel_id, f"⚠️ Missing permission to send messages in <#{channel_id}>.",

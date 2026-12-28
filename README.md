@@ -11,7 +11,7 @@ A Discord bot that automatically translates foreign-language messages into your 
 - **Per-server settings** with `/config show|set|reset`, with batching, context length, output channel and more.
 - **Glossary** of terms that must never be translated (`/glossary add|remove|list`).
 - **Moderation controls**: `/autotranslate server|channel|exclude|mute|unmute|list`.
-- **Post locks**: with `/postlock`, people can lock their own forum posts, in the forums an administrator allows, so that only they, people they pick and server admins can write there.
+- **Post locks**: with `/postlock`, people can lock their own forum posts, in the forums an administrator allows, so that only they, people they pick and server admins can write there. An administrator can also have every new post of a forum locked right away.
 - **Several API keys** with failover and cooldowns, managed with `/apikey add|list|reset|remove` (owner only).
 - **`/ask`**: a general AI chat for the owner and users the owner allows, with a daily quota; `/askusage` shows the owner how much it is used.
 - **Stats and status**: `/stats`, `/status`; servers are activated with `/password`.

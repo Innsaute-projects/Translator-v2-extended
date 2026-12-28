@@ -337,11 +337,13 @@ class PostLock:
 
 
 class PostLockStore(JsonStore):
-    """Per guild: the forums whose posts may be locked (none by default) and the state of their posts."""
+    """Per guild: the forums whose posts may be locked (none by default), which of those lock every new post by
+    themselves ("auto"), and the state of their posts."""
     filename = "post_locks.json"
 
     def load(self, raw: Any) -> None:
         self._forums: Dict[int, Set[int]] = {}
+        self._auto: Dict[int, Set[int]] = {}  # always part of _forums
         self._posts: Dict[int, Dict[int, PostLock]] = {}
         for gid, entry in raw.items():
             guild_id = None
@@ -351,6 +353,7 @@ class PostLockStore(JsonStore):
             if guild_id is None:
                 continue
             self._forums[guild_id] = self._id_set(entry, "forums")
+            self._auto[guild_id] = self._id_set(entry, "auto") & self._forums[guild_id]
             posts = self._posts[guild_id] = {}
             for pid, post in self._field(entry, "posts", {}, dict, what=f"guild {gid!r} posts").items():
                 with self._skip_if_bad(f"guild {gid!r} post {pid!r}"):
@@ -365,6 +368,7 @@ class PostLockStore(JsonStore):
         return {
             str(gid): {
                 "forums": sorted(forums),
+                "auto": self.auto_forums(gid),
                 "posts": {
                     str(pid): {"forum": post.forum_id, "locked": post.locked, "users": sorted(post.users),
                                "roles": sorted(post.roles), "notice": post.notice}
@@ -378,10 +382,23 @@ class PostLockStore(JsonStore):
         """The forums whose posts may be locked, sorted."""
         return sorted(self._forums.get(guild_id, ()))
 
+    def auto_forums(self, guild_id: int) -> List[int]:
+        """The forums whose new posts are locked automatically, sorted."""
+        return sorted(self._auto.get(guild_id, ()))
+
+    def set_auto_forums(self, guild_id: int, forum_ids: Iterable[int]) -> None:
+        """Replace the forums whose new posts are locked automatically; their posts may be locked from now on, too.
+        Posts that exist already stay as they are."""
+        auto = self._auto[guild_id] = set(forum_ids)
+        self._forums.setdefault(guild_id, set()).update(auto)
+        self.save()
+
     def set_forums(self, guild_id: int, forum_ids: Iterable[int]) -> Dict[int, PostLock]:
-        """Replace the server's list of forums. The posts of a forum that is no longer on it lose their lock and
-        settings; returns those that were locked (post id -> its last state), so their notices can be removed."""
+        """Replace the server's list of forums. A forum that is no longer on it stops locking new posts, and its posts
+        lose their lock and settings; returns those that were locked (post id -> its last state), so their notices can
+        be removed."""
         forums = self._forums[guild_id] = set(forum_ids)
+        self._auto[guild_id] = self._auto.get(guild_id, set()) & forums
         posts = self._posts.get(guild_id, {})
         dropped = {pid: post for pid, post in posts.items() if post.forum_id not in forums}
         self._posts[guild_id] = {pid: post for pid, post in posts.items() if pid not in dropped}
@@ -449,6 +466,7 @@ class PostLockStore(JsonStore):
         if channel_id not in forums and not gone:
             return False
         forums.discard(channel_id)
+        self._auto.get(guild_id, set()).discard(channel_id)
         for pid in gone:
             del posts[pid]
         self.save()
@@ -457,6 +475,7 @@ class PostLockStore(JsonStore):
     def forget_guild(self, guild_id: int) -> bool:
         """Drop everything kept for a server the bot has left. False if there was nothing."""
         self._posts.pop(guild_id, None)
+        self._auto.pop(guild_id, None)
         if self._forums.pop(guild_id, None) is None:
             return False
         self.save()

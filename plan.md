@@ -5,7 +5,8 @@ Goal: turn the single-file Discord translation bot (git tag `baseline`, 2,651-li
 it up for readability (deletions and behaviour changes only with the user's approval), hunt for bugs area by area to
 feed `/wave`, and design per-server (multi-guild) configuration for approval.
 
-## Contracts (version 2.2)
+## Contracts (version 2.3)
+Version 2.3 (2026-12-28, decisions.md W5-D12): `post_locks.json` gains `auto` (task 49).
 Version 2.2 (2026-12-24, decisions.md W5 lines): new command `/postlock`, new store `post_locks.json` and module `bot/post_lock.py` (task 48).
 Version 2.1 (2026-12-21, decisions.md W4 lines): `stats.json` and `ask_config.json` gain optional counters; new command `/askusage` (task 46).
 Version 2.0 (2026-12-17, decisions.md "Contract v2 approved" line): the multi-server contract under Tasks, "Multi-server build", is part of this section.
@@ -85,7 +86,7 @@ Command groups (task 3's internal files; each has `register(bot: TranslateBot) -
 | `command_sync.json` | `{"fingerprint": str}` |
 | `ask_config.json` | `{"system_prompt": str, "allowed_user_ids": [int], "access_enabled": bool, "usage_day": str, "usage_count": int}` (+ task 16's keys); from task 30: `usage_counts: {"<user>": int}` and `daily_limits: {"<user>": int}` replace `usage_count`; from v2.1 also `total_counts: {"<user>": int}` and `total_since: str (UTC date)` |
 | `guild_config.json` (v2, task 26) | `{"migrated_env": bool, "guilds": {"<guild>": {"<SETTING>": str raw value}}}` (tasks/proposals/multi-server.md 3.2) |
-| `post_locks.json` (v2.2, task 48) | `{"<guild>": {"forums": [int forum id], "posts": {"<post>": {"forum": int, "locked": bool, "users": [int], "roles": [int], "notice": int message id \| null}}}}` |
+| `post_locks.json` (v2.3, task 49) | `{"<guild>": {"forums": [int forum id], "auto": [int forum id, each also in forums], "posts": {"<post>": {"forum": int, "locked": bool, "users": [int], "roles": [int], "notice": int message id \| null}}}}` |
 | `api_keys.json` | `{"keys": [{"name": str, "url": str, "api_key": str, "model": str, "interval": float}]}` |
 
 IDs are Discord snowflakes. JSON keys are strings and in-memory keys are ints. `.env` holds the settings in
@@ -1050,6 +1051,15 @@ Produces:    - stores/guild.py: PostLock, PostLockStore (post_locks.json)
              - commands/postlock.py: `/postlock`, the panel; bot/forget.py also forgets post locks
              - tests/postlock: on the fakes, and through the real discord.py with only the network cut off
 Done-check:  `check` PASS; `check-seams` PASS; `check-scope --label task-48` areas explained
+
+
+### Task 49: Forums that lock new posts, silent messages in locked posts   [assistant, small]
+Decisions:   decisions.md 2026-12-28 W5-D12
+Produces:    - stores/guild.py: PostLockStore.auto_forums, set_auto_forums (`auto` in post_locks.json)
+             - bot/post_lock.py: PostLocks.lock_new (after `enforce` in on_message), is_locked; the notice is silent
+             - bot/core.py: translations and answers to a reaction are silent in a locked post
+             - commands/postlock.py: the second forum menu
+Done-check:  `check` PASS; `check-seams` PASS; `check-scope --label task-49` areas explained
 
 ---
 

@@ -130,7 +130,7 @@ async def test_the_panel_is_what_discord_accepts(bot, world):
     bot.post_locks.store.pick(111, FORUM, POST, [201, 202], [])
     _, view = await open_panel(world, 205)
     rows = view.to_components()
-    assert [row["components"][0]["type"] for row in rows] == [2, 7, 8]  # button, people and roles, channels
+    assert [row["components"][0]["type"] for row in rows] == [2, 7, 8, 8]  # button, people and roles, channels twice
     people, forums = rows[1]["components"][0], rows[2]["components"][0]
     assert (people["min_values"], people["max_values"]) == (0, POST_LOCK_PICKS) and POST_LOCK_PICKS <= 25
     assert people["default_values"] == [{"id": 201, "type": "user"}, {"id": 202, "type": "user"}]
@@ -718,3 +718,116 @@ async def test_the_menus_leave_out_deleted_roles_and_forums(bot, world):
     opened, view = await open_panel(world, 205)
     assert [v.id for v in item(view, discord.ui.MentionableSelect).default_values] == [201]
     assert [v.id for v in item(view, discord.ui.ChannelSelect).default_values] == [FORUM] and "6099" not in opened.last.content
+
+
+# --- forums that lock new posts (W5-D12) ---
+
+async def new_post(world, post_id=6020, forum_id=FORUM, owner_id=206, text="My new bot"):
+    """A new post and its first message, which has the post's id."""
+    post = world.thread(world.channels[forum_id], post_id, "New", owner_id=owner_id)
+    first = world.message(post, person(world, owner_id), text)
+    first.id = post_id
+    await world.bot.on_message(first)
+    return first
+
+
+def auto_menu(view):
+    return [child for child in view.children if isinstance(child, discord.ui.ChannelSelect)][1]
+
+
+async def test_a_new_post_is_locked_only_in_the_picked_forums(bot, world):
+    await new_post(world, 6020)
+    assert bot.post_locks.store.post(111, 6020) is None  # not by default
+    _, view = await open_panel(world, 205)
+    pressed = await press(world, 205, auto_menu(view), [world.channels[OTHER_FORUM]])
+    assert f"locked right away:** <#{OTHER_FORUM}>" in pressed.last.content
+    assert bot.post_locks.store.forums(111) == [FORUM, OTHER_FORUM]  # so its creators can unlock their posts
+    await new_post(world, 6021)
+    first = await new_post(world, 6022, OTHER_FORUM)
+    assert bot.post_locks.store.lock_of(111, 6021) is None and bot.post_locks.store.lock_of(111, 6022)
+    assert len(notices(world, 6022)) == 1 and not first.deleted
+    assert (await say(world, 201, "W bot", post_id=6022)).deleted
+    assert not (await say(world, 206, "thanks", post_id=6022)).deleted
+
+
+async def test_the_creator_can_unlock_a_post_that_locked_itself(bot, world):
+    bot.post_locks.store.set_auto_forums(111, [FORUM])
+    await new_post(world)
+    _, view = await open_panel(world, 206, channel_id=6020)
+    await press(world, 206, item(view, discord.ui.Button), channel_id=6020)
+    await say(world, 206, "talk to me", post_id=6020)
+    assert not (await say(world, 201, "hello", post_id=6020)).deleted and notices(world, 6020) == []
+
+
+async def test_later_messages_never_lock_an_open_post(bot, world):
+    bot.post_locks.store.set_auto_forums(111, [FORUM])
+    for user_id in (206, 201):
+        assert not (await say(world, user_id, "from before the setting")).deleted
+    assert bot.post_locks.store.post(111, POST) is None
+
+
+async def test_forums_taken_off_the_list_or_deleted_stop_locking_new_posts(bot, world):
+    store = bot.post_locks.store
+    store.set_auto_forums(111, [FORUM, OTHER_FORUM])
+    store.set_forums(111, [OTHER_FORUM])
+    assert store.auto_forums(111) == [OTHER_FORUM]
+    store.forget_channel(111, OTHER_FORUM)
+    assert store.auto_forums(111) == [] and store.forums(111) == []
+    store.set_auto_forums(111, [FORUM])
+    store.forget_guild(111)
+    assert store.auto_forums(111) == [] and 111 not in store.known_guilds()
+
+
+async def test_the_forums_are_kept_and_an_older_file_has_none(bot, world):
+    store = bot.post_locks.store
+    store.set_auto_forums(111, [FORUM])
+    assert PostLockStore().auto_forums(111) == [FORUM]
+    data = json.loads(store.path.read_text(encoding="utf-8"))
+    del data["111"]["auto"]
+    store.path.write_text(json.dumps(data), encoding="utf-8")
+    assert PostLockStore().auto_forums(111) == [] and PostLockStore().forums(111) == [FORUM]
+
+
+async def test_only_admins_change_the_forums_that_lock_and_there_is_a_limit(bot, world):
+    store = bot.post_locks.store
+    store.set_forums(111, range(8000, 8000 + POST_LOCK_PICKS))
+    _, view = await open_panel(world, 205)
+    pressed = await press(world, 205, auto_menu(view), [world.channels[FORUM]])
+    assert "at most 25 forums" in pressed.last.content and store.auto_forums(111) == []
+    store.set_forums(111, [FORUM])
+    _, view = await open_panel(world, 205)
+    world.guilds[111].owner_id, person(world, 205).base_permissions = 100, discord.Permissions.none()
+    await press(world, 205, auto_menu(view), [world.channels[FORUM]])
+    assert store.auto_forums(111) == []
+
+
+# --- followers of a locked post are not notified of what the bot writes (W5-D12) ---
+
+async def test_the_notice_is_silent_every_time(bot, world):
+    await lock(world)
+    await say(world, 206, "buries the notice")
+    await say(world, 201, "hello")
+    sent = [s for s in world.channels[POST].sent if "This post is locked" in s.text]
+    assert len(sent) == 2 and all(s.extra["silent"] for s in sent)
+
+
+@pytest.mark.parametrize("locked", [True, False])
+async def test_translations_are_silent_only_in_a_locked_post(bot, world, fake_model, locked):
+    bot.auto_translate.set_channel(111, FORUM, True)
+    fake_model.handler = echo_translator("EN: ")
+    if locked:
+        await lock(world)
+    await say(world, 206, GERMAN)
+    await world.settle()
+    [sent] = [s for s in world.channels[POST].sent if s.embed]
+    assert sent.extra["silent"] is locked
+
+
+@pytest.mark.parametrize("locked", [True, False])
+async def test_an_answer_to_a_reaction_is_silent_only_in_a_locked_post(bot, world, locked):
+    if locked:
+        await lock(world)
+    message = await say(world, 206, "")
+    await bot._translate_reacted_message(world.channels[POST], message.id, person(world, 201), bot.settings_for(111))
+    [sent] = [s for s in world.channels[POST].sent if "Nothing to translate" in s.text]
+    assert sent.extra["silent"] is locked

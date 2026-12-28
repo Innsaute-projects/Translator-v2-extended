@@ -199,3 +199,8 @@ The bot can now work in many servers at once, each with independent settings. Be
 - **A reaction is public, a command is private.** Reacting with the force-translate emoji now posts the translation every time, also when one is already up (reused from the cache when possible). This replaces the silent "Repeat reactions" rule above.
 - The 5 second cooldown is unchanged: a cached translation is not held back by it.
 - A private translation (right-click Translate) no longer makes the bot post publicly when the author later edits the message.
+
+## Forums that lock new posts (28 Dec 2026)
+
+- `/postlock` has a second forum menu for administrators: every new post of the forums picked there is locked right away. The creator can still unlock it. Posts that exist already are not touched, and neither are posts made while the bot is off.
+- In a locked post the bot now writes silently (its notice, translations and answers to a reaction), so people who follow the post are only notified of what the people allowed to write there post.

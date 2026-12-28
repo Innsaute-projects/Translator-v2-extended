@@ -167,6 +167,7 @@ async def test_lock_delete_and_give_back(wire):
     assert [(m, p.rsplit("/", 1)[-1]) for m, p, _ in sent] == [("POST", "callback"), ("POST", "messages"), ("PATCH", "@original")]
     assert sent[0][2]["type"] == 6
     notice = sent[1][2]
+    assert notice["flags"] & 4096  # silent: followers of the post are not notified
     assert "This post is locked" in notice["content"] and notice["allowed_mentions"] == {"parse": []}
     assert component(sent[2][2], 2)["label"] == "Unlock this post"
     notice_id = wire.bot.post_locks.store.lock_of(GUILD, POST).notice
@@ -285,3 +286,31 @@ async def test_only_the_panel_shown_last_expires(wire, set_constant):
     expired = [b for m, p, b in wire.requests if m == "PATCH" and "expired" in (b.get("content") or "")]
     assert len(expired) == 1 and expired[0]["components"] == []
     assert set(wire.state._view_store._views) == {None}
+
+
+@pytest.mark.parametrize("cached", [True, False])
+async def test_a_new_post_locks_itself_at_its_first_message(wire, cached):
+    """Discord announces the post, then its first message, which has the same id (W5-D12)."""
+    wire.state._get_guild(GUILD)._threads.clear()
+    wire.bot.post_locks.store.set_auto_forums(GUILD, [FORUM])
+    if cached:
+        wire.state.parse_thread_create(dict(thread(), newly_created=True))
+        await wire.settled()
+        assert wire.requests == []  # Discord refuses messages before the creator's first one
+    first = dict(wire.message(POST, OP, "Radiance is out"), member={k: v for k, v in member(OP).items() if k != "user"})
+    wire.state.parse_message_create(first)
+    await wire.settled()
+    [notice] = [body for method, path, body in wire.requests if method == "POST"]
+    assert "This post is locked" in notice["content"] and f"<@{OP}>" in notice["content"] and notice["flags"] & 4096
+    gone = await wire.say(STRANGER, "first!")
+    assert wire.deleted_ids == [gone]
+
+
+async def test_the_second_forum_menu_takes_forums(wire):
+    [(_, _, body)] = await wire.command(ADMIN)
+    menus = [c for row in body["data"]["components"] for c in row["components"] if c["type"] == 8]
+    await wire.interact(ADMIN, 3, {
+        "component_type": 8, "custom_id": menus[1]["custom_id"], "values": [str(FORUM)],
+        "resolved": {"channels": {str(FORUM): {"id": str(FORUM), "name": "extensions-sharing", "type": 15, "permissions": "0"}}},
+    }, message=wire.message(PANEL, BOT, "", body["data"]["components"]))
+    assert wire.bot.post_locks.store.auto_forums(GUILD) == [FORUM]

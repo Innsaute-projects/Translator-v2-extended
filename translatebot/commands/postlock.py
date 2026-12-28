@@ -1,8 +1,8 @@
 """The /postlock command: a private panel to lock a forum post, pick who may still talk in it and, for server admins,
-choose the forums where posts can be locked."""
+choose the forums where posts can be locked and those where every new post is."""
 
 import asyncio
-from typing import List, Optional, Tuple
+from typing import Awaitable, Callable, List, Optional, Tuple
 
 import discord
 
@@ -66,7 +66,8 @@ class _PanelMessage:
 
 class PostLockPanel(AnsweringView):
     """The private panel of /postlock. In a post its user may lock: the lock button and the menu of who else may
-    talk. For the server's owner and administrators, anywhere: the menu of the forums that allow locks.
+    talk. For the server's owner and administrators, anywhere: the menus of the forums that allow locks and of those
+    that lock every new post by themselves.
 
     A panel never changes: it shows what was stored when it was made, as `interaction`'s user may see it. Each press
     checks the rights again (they, or the forum list, may have changed since) and shows a new panel in its place.
@@ -91,14 +92,18 @@ class PostLockPanel(AnsweringView):
                 parts.append("-# The notice with the button isn't in the post any more. Unlock and lock again to bring it back.")
             self._add_post_controls(guild, state)
         if is_admin(interaction):
-            forums = [forum_id for forum_id in self._store.forums(guild_id) if guild.get_channel(forum_id) is not None]
+            forums, auto = ([forum_id for forum_id in ids if guild.get_channel(forum_id) is not None]
+                            for ids in (self._store.forums(guild_id), self._store.auto_forums(guild_id)))
             parts.append("**Forums where people can lock their own posts:** "
                          + (", ".join(f"<#{forum_id}>" for forum_id in forums) or "none yet. Pick some below."))
+            parts.append("**Forums where every new post is locked right away:** "
+                         + (", ".join(f"<#{forum_id}>" for forum_id in auto) or "none."))
             if post is None and _in_forum_post(interaction):
                 parts.insert(0, refusal)
             elif post is None and forums:
                 parts.append("-# To lock a post, use `/postlock` inside it.")
-            self._add_forum_menu(forums)
+            self._forums = self._add_forum_menu("Forums where people can lock their own posts", forums, 2, self._pick_forums)
+            self._auto = self._add_forum_menu("Forums where every new post is locked", auto, 3, self._pick_auto)
         elif post is None:
             parts.append(refusal)
         self.text = "\n\n".join(parts)
@@ -129,14 +134,16 @@ class PostLockPanel(AnsweringView):
         self._people.callback = self._pick_people
         self.add_item(self._people)
 
-    def _add_forum_menu(self, forums: List[int]) -> None:
-        self._forums = discord.ui.ChannelSelect(
-            placeholder="Forums where people can lock their own posts", min_values=0, max_values=POST_LOCK_PICKS,
+    def _add_forum_menu(self, placeholder: str, forums: List[int], row: int,
+                        callback: Callable[[discord.Interaction], Awaitable[None]]) -> discord.ui.ChannelSelect:
+        menu = discord.ui.ChannelSelect(
+            placeholder=placeholder, min_values=0, max_values=POST_LOCK_PICKS,
             channel_types=[discord.ChannelType.forum, discord.ChannelType.media],
             default_values=[discord.SelectDefaultValue(id=forum_id, type=discord.SelectDefaultValueType.channel)
-                            for forum_id in forums[:POST_LOCK_PICKS]], row=2)
-        self._forums.callback = self._pick_forums
-        self.add_item(self._forums)
+                            for forum_id in forums[:POST_LOCK_PICKS]], row=row)
+        menu.callback = callback
+        self.add_item(menu)
+        return menu
 
     async def _show(self, interaction: discord.Interaction, note: str = "") -> None:
         """Show the state as it is now, after a press (which is already acknowledged)."""
@@ -194,6 +201,20 @@ class PostLockPanel(AnsweringView):
         for post_id, lock in unlocked.items():
             if lock.notice is not None:
                 await self._bot.post_locks.delete_notice(self._bot.get_partial_messageable(post_id), lock.notice)
+
+    async def _pick_auto(self, interaction: discord.Interaction) -> None:
+        picks = {forum.id for forum in self._auto.values}
+        await interaction.response.defer()
+        if not is_admin(interaction):
+            await self._show(interaction)
+            return
+        guild_id = _guild_id(interaction)
+        if len(picks.union(self._store.forums(guild_id))) > POST_LOCK_PICKS:
+            await self._show(interaction, f"\n\n❌ Posts can be locked in at most {POST_LOCK_PICKS} forums. Take one off the "
+                                          "first list, then try again.")
+            return
+        self._store.set_auto_forums(guild_id, picks)
+        await self._show(interaction, _save_note(self._store))
 
     async def on_timeout(self) -> None:
         """Take the controls away once they stop working."""
